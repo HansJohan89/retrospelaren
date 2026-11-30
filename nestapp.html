@@ -184,6 +184,22 @@ body.mini #mini{display:flex}
 #learn .got.bad{color:var(--acc)}
 #learn .row{width:100%;max-width:760px}
 #learn .sum{font-size:19px;color:var(--mut);max-height:260px;overflow:auto;text-align:left;columns:2;width:100%;max-width:820px}
+/* spelaren på Nest Hub (tv-delen: SVT och Plex) */
+#pl{position:absolute;inset:0;z-index:60;background:#000;display:none}
+#pl.on{display:block}
+#pl video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+#pl .ui{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:18px 22px;background:linear-gradient(#000a,transparent 30%,transparent 65%,#000c);transition:opacity .3s}
+#pl.hide .ui{opacity:0}
+#pl .top{display:flex;align-items:center;gap:16px}
+#pl .top b{flex:1;font-size:24px;font-weight:750;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pl .mid{display:flex;align-items:center;justify-content:center;gap:40px}
+#pl .mid button,#pl .top button{width:84px;height:84px;border-radius:50%;background:#ffffff26;color:#fff;font-size:22px;font-weight:800;display:flex;align-items:center;justify-content:center}
+#pl .mid button.big{width:120px;height:120px}
+#pl .mid svg{font-size:54px}
+#pl .bot{display:flex;align-items:center;gap:14px;font-size:18px;font-variant-numeric:tabular-nums}
+#pl .bot .tr{flex:1;height:10px;border-radius:5px;background:#ffffff33;overflow:hidden}
+#pl .bot .tr i{display:block;height:100%;background:var(--acc);width:0}
+#pl .msg{position:absolute;left:0;right:0;top:24%;text-align:center;font-size:24px;color:#ddd}
 /* markören från handkontrollen */
 .kf{outline:5px solid #fff !important;outline-offset:3px;z-index:3;position:relative}
 .bar.kf{outline-color:var(--acc) !important}
@@ -245,6 +261,10 @@ body.night #idle .d,body.night #idle .s{color:#55534f}
 <div id="idle"><div class="c" id="iC"></div><div class="d" id="iD"></div><div class="s" id="iS"></div></div>
 <div class="toast" id="toast"></div>
 <div id="padk"></div>
+<div id="pl"><video playsinline></video><div class="msg" id="plMsg"></div><div class="ui">
+  <div class="top"><b id="plT"></b><button class="press" data-tap="plClose()">✕</button></div>
+  <div class="mid"><button class="press" id="plBk" data-tap="plSeek(-30)">−30</button><button class="big press" data-tap="plToggle()" id="plPP"></button><button class="press" id="plFw" data-tap="plSeek(30)">+30</button></div>
+  <div class="bot"><span id="plA">0:00</span><div class="tr" id="plTr"><i></i></div><span id="plB"></span></div></div></div>
 <div id="learn"><div class="st" id="lnSt"></div><div class="q" id="lnQ"></div><div class="got" id="lnGot"></div><div class="sum" id="lnSum"></div>
   <div class="row" id="lnBtns"></div></div>
 
@@ -504,7 +524,8 @@ function rTvPage(pg){
     const c = TV.ch[pg.i] || {};
     el.innerHTML = backBar("SVT") + `<div class="ch" style="background:${esc(c.color)};min-height:230px;cursor:default">${c.img ? `<img src="${esc(c.img)}" alt="">` : ""}<span class="live">DIREKT</span>
         <div><b style="font-size:52px">${esc(c.name)}</b>${c.now ? `<small style="font-size:24px;margin-top:10px;display:block">Just nu: ${esc(c.now)}</small>` : `<small style="font-size:20px;margin-top:10px;display:block">Det som sänds just nu</small>`}</div></div>
-      <div class="row" style="margin-top:18px"><button class="btn pri press" data-tap="tvPlayChan(${pg.i})">${ic("play")} Spela på Blaupunkt-skärmen</button><button class="btn press" style="flex:.6" data-tap="tvStop()">Stäng på skärmen</button></div>`;
+      <div style="margin-top:16px">${whereSeg()}</div>
+      <div class="row"><button class="btn pri press" data-tap="tvPlayChan(${pg.i})">${ic("play")} Spela${TV.where === "nest" ? " här" : " på Blaupunkt-skärmen"}</button>${TV.where === "bp" ? `<button class="btn press" style="flex:.6" data-tap="tvStop()">Stäng på skärmen</button>` : ""}</div>`;
     return;
   }
   const m = TV.meta[pg.key];
@@ -512,7 +533,7 @@ function rTvPage(pg){
   const meta = [m.type === "episode" && m.parent != null ? "Säsong " + m.parent + ", avsnitt " + m.index : "", m.year, m.minutes ? mins(m.minutes) : "",
     m.type === "show" && m.seasons ? m.seasons + (m.seasons === 1 ? " säsong" : " säsonger") : "", m.rated, m.imdb ? "IMDb " + m.imdb : "", m.seen ? "Sedd" : ""].filter(Boolean).join(" · ");
   const pic = m.type === "episode" && m.thumb ? `<div class="pimg" style="aspect-ratio:16/9;width:300px"><img src="${esc(m.thumb)}" alt=""></div>` : `<div class="pimg">${m.poster ? `<img src="${esc(m.poster)}" alt="">` : ""}</div>`;
-  const play = m.type === "show" ? "" : `<div class="row" style="margin-top:6px">${m.offset > 60 ? `<button class="btn pri press" data-tap="tvPlay('${m.key}',${m.offset})">${ic("play")} Fortsätt (${mins(Math.round(m.offset / 60))} in)</button><button class="btn press" data-tap="tvPlay('${m.key}',0)">Från början</button>` : `<button class="btn pri press" data-tap="tvPlay('${m.key}',0)">${ic("play")} Spela på Blaupunkt-skärmen</button>`}</div>`;
+  const play = m.type === "show" ? "" : whereSeg() + `<div class="row" style="margin-top:6px">${m.offset > 60 ? `<button class="btn pri press" data-tap="tvPlay('${m.key}',${m.offset})">${ic("play")} Fortsätt (${mins(Math.round(m.offset / 60))} in)</button><button class="btn press" data-tap="tvPlay('${m.key}',0)">Från början</button>` : `<button class="btn pri press" data-tap="tvPlay('${m.key}',0)">${ic("play")} Spela${TV.where === "nest" ? " här" : " på Blaupunkt-skärmen"}</button>`}</div>`;
   let html = backBar(m.type === "episode" ? m.show : pg.k === "show" ? "Serie" : "Film") + `<div class="det">${pic}<div style="flex:1;min-width:0">
       ${m.type === "episode" ? `<div class="mut" style="font-size:20px;font-weight:700">${esc(m.show)}</div>` : ""}
       <h2 style="margin:0;font-size:32px;line-height:1.1">${esc(m.title)}</h2>
@@ -539,8 +560,94 @@ function rTvPage(pg){
 function tvSeason(k){ const pg = TV.stack[TV.stack.length - 1]; pg.season = k; tvFetch({ k: "season", key: k }); render(true); }
 function tvEp(k){ const pg = TV.stack[TV.stack.length - 1]; (TV.kids[pg.season] || []).forEach(e => { if (e.key === k && !(TV.meta[k] || {}).full) TV.meta[k] = Object.assign({}, e); }); tvOpen({ k: "item", key: k }); }
 function bpEnsure(){ if (!bpOpen){ bpOpen = true; store.set("bp", true); send("open"); } }
-function tvPlayChan(i){ const c = TV.ch[i]; if (!c) return; bpEnsure(); send("svtlive:" + JSON.stringify({ id: c.id, name: c.name, now: c.now })); toast(c.name + " på Blaupunkt-skärmen"); }
-function tvPlay(key, offset){ const m = TV.meta[key] || {}; bpEnsure(); send("plexplay:" + JSON.stringify({ key, offset: offset || 0 })); toast((m.title || "Startar") + " på Blaupunkt-skärmen"); }
+// Var det ska spelas: Blaupunkt-skärmen (hubben) eller här på Nest Hub
+TV.where = store.get("tvwhere", "bp");
+function tvWhere(w){ TV.where = w; store.set("tvwhere", w); render(true); }
+const whereSeg = () => `<div class="seg" style="margin:4px 0 12px"><span class="mut" style="align-self:center;font-size:18px;margin-right:6px">Spela på</span>
+  <button class="press${TV.where === "bp" ? " on" : ""}" data-tap="tvWhere('bp')">${ic("tv")} Blaupunkt</button><button class="press${TV.where === "nest" ? " on" : ""}" data-tap="tvWhere('nest')">${ic("home")} Nest Hub</button></div>`;
+function tvPlayChan(i){ const c = TV.ch[i]; if (!c) return;
+  if (TV.where === "nest") return plOpen({ src:"svt", id: c.id, title: c.name + (c.now ? " – " + c.now : ""), live: true });
+  bpEnsure(); send("svtlive:" + JSON.stringify({ id: c.id, name: c.name, now: c.now })); toast(c.name + " på Blaupunkt-skärmen"); }
+function tvPlay(key, offset){ const m = TV.meta[key] || {};
+  if (TV.where === "nest") return plOpen({ src:"plex", key, offset: offset || 0, title: (m.type === "episode" && m.show ? m.show + ": " : "") + (m.title || "") });
+  bpEnsure(); send("plexplay:" + JSON.stringify({ key, offset: offset || 0 })); toast((m.title || "Startar") + " på Blaupunkt-skärmen"); }
+// ---------- spelaren på Nest Hub ----------
+const PL = { on: false, hls: null, stop: "", it: null, uiT: 0 };
+const plFmt = t => { t = Math.max(0, Math.floor(t || 0)); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s2 = t % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(s2).padStart(2, "0"); };
+function plMsg(t){ $("#plMsg").textContent = t || ""; }
+function plUi(){ const el = $("#pl"); el.classList.remove("hide"); clearTimeout(PL.uiT); PL.uiT = setTimeout(() => { if (!$("#pl video").paused) el.classList.add("hide"); }, 4000); }
+async function plHls(){ if (!window.Hls) await new Promise(res => { const sc = document.createElement("script"); sc.src = "https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"; sc.onload = res; sc.onerror = res; document.head.append(sc); }); }
+async function plOpen(it){
+  plClose(true);
+  PL.on = true; PL.it = it; wake();
+  const el = $("#pl"), v = $("#pl video");
+  el.classList.add("on"); $("#plT").textContent = it.title || "";
+  $("#plBk").style.visibility = $("#plFw").style.visibility = it.live ? "hidden" : "visible";
+  $("#plB").textContent = it.live ? "DIREKT" : "";
+  $("#plTr").style.visibility = it.live ? "hidden" : "visible";
+  plMsg(it.src === "plex" ? "Plex förbereder filmen …" : "Startar …"); plUi();
+  await plHls();
+  let urls = [];
+  try {
+    if (it.src === "svt"){
+      const j = await getJ("https://api.svt.se/video/" + encodeURIComponent(it.id));
+      const refs = j.videoReferences || [];
+      const ref = refs.find(r => r.format === "hls-cmaf-avc") || refs.find(r => r.format === "hls") || refs.find(r => /^hls/.test(r.format));
+      if (!ref) throw new Error("SVT skickade ingen ström");
+      urls = [ref.url];
+    } else {
+      const d = await getJ("/api/tv?" + new URLSearchParams({ stream: it.key, offset: it.offset || 0 }));
+      if (!d.urls || !d.urls.length) throw new Error(d.error || "Plex svarade inte");
+      urls = d.urls.slice();
+    }
+  } catch(e){ plMsg(e.message || "Gick inte att starta"); return; }
+  const next = async () => {
+    if (!PL.on || PL.it !== it) return;
+    const u = urls.shift();
+    if (!u){ plMsg("Gick inte att spela här"); return; }
+    if (PL.hls){ try { PL.hls.destroy(); } catch(e){} PL.hls = null; }
+    if (it.src === "plex"){
+      // Plex vill ha frågan om "beslut" först, annars svarar den 400
+      try { const r = await fetch(u.replace("/start.m3u8?", "/decision?")); if (!r.ok) return next(); } catch(e){ return next(); }
+      PL.stop = u.replace("/start.m3u8?", "/stop?");
+    }
+    if (!(window.Hls && Hls.isSupported())){ v.src = u; v.play().catch(() => {}); return; }
+    const hls = PL.hls = new Hls({ maxBufferLength: 30, startLevel: -1, capLevelToPlayerSize: true, manifestLoadingTimeOut: 30000, levelLoadingTimeOut: 120000, fragLoadingTimeOut: 90000, fragLoadingMaxRetry: 6 });
+    let ok = false;
+    hls.on(Hls.Events.MANIFEST_PARSED, () => { ok = true; v.play().catch(() => {}); });
+    hls.on(Hls.Events.ERROR, (_, data) => { if (data.fatal){ if (!ok) next(); else plMsg("Strömmen avbröts"); } });
+    hls.loadSource(u); hls.attachMedia(v);
+  };
+  next();
+}
+function plClose(quiet){
+  const v = $("#pl video");
+  if (PL.hls){ try { PL.hls.destroy(); } catch(e){} PL.hls = null; }
+  try { v.pause(); v.removeAttribute("src"); v.load(); } catch(e){}
+  if (PL.stop){ fetch(PL.stop).catch(() => {}); PL.stop = ""; }      // Plex slutar koda om
+  PL.on = false; PL.it = null; $("#pl").classList.remove("on"); plMsg("");
+  if (!quiet) wake();
+}
+function plToggle(){ const v = $("#pl video"); if (v.paused) v.play().catch(() => {}); else v.pause(); plUi(); plPaint(); }
+function plSeek(d){ const v = $("#pl video"); if (PL.it && !PL.it.live && isFinite(v.duration)) v.currentTime = Math.max(0, Math.min(v.duration - 2, v.currentTime + d)); plUi(); }
+function plPaint(){
+  const v = $("#pl video");
+  $("#plPP").innerHTML = ic(v.paused ? "play" : "pause");
+  if (PL.it && !PL.it.live){
+    const base = PL.it.offset || 0;              // Plex börjar strömmen vid offset
+    $("#plA").textContent = plFmt(base + v.currentTime);
+    if (isFinite(v.duration)) $("#plB").textContent = plFmt(base + v.duration);
+    $("#plTr i").style.width = isFinite(v.duration) && v.duration ? (v.currentTime / v.duration * 100) + "%" : "0";
+  } else $("#plA").textContent = "";
+}
+(function(){
+  const v = $("#pl video");
+  ["playing", "pause", "timeupdate"].forEach(ev => v.addEventListener(ev, () => { if (ev === "playing") plMsg(""); plPaint(); }));
+  v.addEventListener("waiting", () => plMsg("Laddar …"));
+  v.addEventListener("ended", () => plClose());
+  $("#pl").addEventListener("pointerdown", e => { if (!e.target.closest("button")) plUi(); });
+  $("#plTr").addEventListener("pointerup", e => { const r = e.currentTarget.getBoundingClientRect(); if (isFinite(v.duration) && PL.it && !PL.it.live) v.currentTime = (e.clientX - r.left) / r.width * v.duration; plUi(); });
+})();
 function tvStop(){ send("svtlive:" + JSON.stringify({ id: "stop" })); toast("Stängt på skärmen"); }
 // Ljus
 const TEMPS = [["Varm", 10, "#ffb35c"], ["Neutral", 50, "#ffe2b3"], ["Kall", 90, "#e6f0ff"]];
@@ -670,6 +777,11 @@ function kfBack(){
   setTimeout(() => kfSet(kfCur()), 80);
 }
 function nav(c){
+  if (PL.on){                                     // spelaren: A paus, B stäng, vänster/höger 30 s
+    plUi();
+    if (c === "ok") plToggle(); else if (c === "back") plClose(); else if (c === "left") plSeek(-30); else if (c === "right") plSeek(30);
+    return;
+  }
   const idle = $("#idle").classList.contains("on"); wake();
   if (idle){ go("hem"); setTimeout(() => kfSet(kfCur()), 80); return; }       // första trycket väcker bara skärmen
   if (c === "ok") kfOk();
@@ -746,7 +858,7 @@ async function cmdLoop(){
 
 // ---------- vila: en lugn klocka när ingen rört skärmen på två minuter ----------
 let idleT = 0;
-function wake(){ $("#idle").classList.remove("on"); clearTimeout(idleT); idleT = setTimeout(() => { $("#idle").classList.add("on"); paintIdle(); }, 120000); }
+function wake(){ $("#idle").classList.remove("on"); clearTimeout(idleT); idleT = setTimeout(() => { if (PL.on) return wake(); $("#idle").classList.add("on"); paintIdle(); }, 120000); }
 function paintIdle(){
   const d = new Date(), n = NOW(), na = nextAlarm();
   $("#iC").textContent = pad2(d.getHours()) + ":" + pad2(d.getMinutes());
