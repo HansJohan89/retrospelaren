@@ -82,7 +82,11 @@ class BlaupunktNest extends HTMLElement {
   getCardSize(){ return 12; }
   connectedCallback(){ if (!this._done){ this._done = true; this.render(); } }
   render(){
+    // bara EN ram, hur många gånger Home Assistant än ritar om kortet
+    document.querySelectorAll("iframe[data-bp]").forEach((x, i) => { if (i) x.remove(); });
+    if (document.querySelector("iframe[data-bp]")) return;
     const f = document.createElement("iframe");
+    f.setAttribute("data-bp", "1");
     f.src = "__BASE__/nestapp";
     f.setAttribute("allow", "autoplay");
     f.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;border:0;z-index:2147483647;background:#0e0f11";

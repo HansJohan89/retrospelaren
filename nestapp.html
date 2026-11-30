@@ -887,6 +887,12 @@ async function slow(){
     D.wx = { t: j.current.temperature_2m, c: j.current.weather_code, day: j.current.is_day === 1, hi: j.daily.temperature_2m_max[0], lo: j.daily.temperature_2m_min[0] }; } catch(err){}
   render();
 }
+// bara en levande kopia av appen: en nyare kopia stänger av de äldre
+try {
+  const ME = Date.now() + Math.random(), bc = new BroadcastChannel("bp-nestapp");
+  bc.onmessage = (e) => { if (e.data && e.data.hello && e.data.hello > ME) location.replace("about:blank"); };
+  bc.postMessage({ hello: ME });
+} catch(e){}
 (async () => {
   go("hem"); wake();
   await Promise.all([slow(), poll()]);
