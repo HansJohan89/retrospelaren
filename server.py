@@ -636,6 +636,22 @@ def set_sonos_now(patch):
     return {"ok": True, "now": d}
 
 
+TRADFRI_FILE = os.path.join(DATA_DIR, "tradfri-list.json")
+TRADFRI_KEEP = ("groups", "lamps", "other", "inputs", "speakers")   # sparas på disk: överlever omstarter
+
+
+def _tradfri_load():
+    try:
+        with open(TRADFRI_FILE, encoding="utf-8") as f:
+            d = json.load(f)
+        with TRADFRI_LOCK:
+            for k in TRADFRI_KEEP:
+                if isinstance(d.get(k), list) and not TRADFRI_LIST.get(k):
+                    TRADFRI_LIST[k] = d[k]
+    except Exception:
+        pass
+
+
 def get_tradfri_list():
     """Hamtas av sidans installningspanel for att fylla i forslag pa
     Tradfri-grupper/scener (moods) - sjalva valet sparas som vanligt i
@@ -697,6 +713,11 @@ def set_tradfri_list(patch):
             TRADFRI_LIST["statesAt"] = time.time()
         TRADFRI_LIST["at"] = time.time()
         d = dict(TRADFRI_LIST)
+    if any(isinstance(patch.get(k), list) for k in TRADFRI_KEEP):
+        try:
+            _write_json(TRADFRI_FILE, {k: d.get(k) or [] for k in TRADFRI_KEEP})
+        except Exception:
+            pass
     return {"ok": True, "now": d}
 
 
@@ -2319,6 +2340,7 @@ def main():
     ap.add_argument("--host", default="0.0.0.0" if env_port else "127.0.0.1")
     ap.add_argument("--port", type=int, default=int(env_port or 8888))
     a = ap.parse_args()
+    _tradfri_load()                       # lampor och grupper från förra körningen (tills hubben hör av sig)
     srv = ThreadingHTTPServer((a.host, a.port), Handler)
     srv.daemon_threads = True
     print(f"Retrospelaren: http://{'127.0.0.1' if a.host in ('0.0.0.0', '') else a.host}:{a.port}/")
