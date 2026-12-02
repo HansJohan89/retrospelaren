@@ -47,7 +47,8 @@ from appsupport import AppSupport  # noqa: E402
 from gamepad import Gamepad        # noqa: E402
 from clipstream import ClipStream  # noqa: E402
 
-VERSION = "2.8"
+VERSION = "2.9"
+START_AT = time.time()
 HUB_CMD_PREFIXES = ("screen-on", "screen-off", "screen-toggle", "dx80:", "screen-shot", "hub-update", "gamepad:", "lightgroups", "watch:", "sonos-focus:", "timer:", "timer-off:", "nest:", "alarm:", "sleep:", "clip-sonos:", "clip-audio:", "scene-stop:", "plug:", "light:", "sonos-vol:", "sonos:", "mqtt:", "http:", "sys:", "deck:", "scene:", "lamps-set:")
 _log_lock = threading.Lock()
 
@@ -204,6 +205,37 @@ class Hub:
                 since = j.get("seq", since)
             except Exception:
                 time.sleep(3)
+
+    def _health(self):
+        """Hur allt mår, till statussidan i appen."""
+        h = {"hub": {"ok": True, "version": VERSION, "up": time.time() - START_AT}}
+        dx = getattr(self.dx80, "health", {}) or {}
+        h["dx80"] = dict(dx, enabled=self.dx80.enabled, want=self.dx80.want_on)
+        try:
+            h["tradfri"] = {"ok": bool(self.lights.enabled and self.lights.lamp_list()), "enabled": self.lights.enabled,
+                            "lamps": len([l for l in self.lights.lamp_list() if not l.get("tapo")])}
+        except Exception as e:
+            h["tradfri"] = {"ok": False, "err": str(e)[:100]}
+        t = getattr(self.lights, "tapo", None)
+        h["tapo"] = {"enabled": bool(t and t.enabled), "lamps": len(t.lamp_list()) if t else 0, "ok": bool(t and t.lamps)}
+        try:
+            rooms = self.sonos.room_names()
+            h["sonos"] = {"ok": bool(rooms), "rooms": len(rooms)}
+        except Exception as e:
+            h["sonos"] = {"ok": False, "err": str(e)[:100]}
+        h["deck"] = {"ok": bool(self.deck and self.deck.connected), "enabled": self.deck is not None}
+        gp = getattr(self, "gamepad", None)
+        h["gamepad"] = {"ok": bool(gp and gp.dev_name), "name": gp.dev_name if gp else ""}
+        h["jalusi"] = {"enabled": self.jalusi.enabled}
+        return h
+
+    def _health_loop(self):
+        while True:
+            try:
+                self.post_json("/api/tradfri-list", {"health": self._health()}, timeout=8)
+            except Exception:
+                pass
+            time.sleep(30)
 
     def _remote_log_loop(self):
         """Hubbens logg till servern var tredje sekund (de senaste raderna, utan de pratigaste)."""
@@ -820,7 +852,7 @@ class Hub:
 
     # ---- start ----
     def start(self):
-        loops = [self._live_post_loop, self._out_loop, self._remote_log_loop, self._scrcol_loop, self.dx80.loop]
+        loops = [self._live_post_loop, self._out_loop, self._remote_log_loop, self._scrcol_loop, self.dx80.loop, self._health_loop]
         if self.deck:
             loops += [self.deck.run, self._live_poll_loop]
         if self.cfg.get("handle_queue", True):

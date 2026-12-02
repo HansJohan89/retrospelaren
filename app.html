@@ -36,6 +36,7 @@ nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:50;display:flex;padding:
 /* kort och kontroller */
 .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 16px;margin-bottom:14px}
 .lbl{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--acc);font-weight:750;margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.stdot{flex:none;width:12px;height:12px;border-radius:50%;background:var(--dim)}.stdot.ok{background:var(--ok);box-shadow:0 0 8px var(--ok)}.stdot.bad{background:var(--bad);box-shadow:0 0 8px var(--bad)}
 .lbl .more{margin-left:auto;letter-spacing:normal;text-transform:none;color:var(--mut);font-weight:600;font-size:13px;background:none;border:0;padding:0}
 .sub{font-size:12.5px;color:var(--mut);font-weight:650;margin:12px 0 7px}
 .hint{font-size:12.5px;color:var(--mut);margin:6px 0;line-height:1.45}
@@ -364,7 +365,8 @@ async function tick(){
     const [st, rm] = await Promise.all([getJ("/api/tradfri-list"), getJ("/api/sonos-rooms")]);
     D.st = st || {}; D.rooms = rm || {};
   } catch(e){}
-  const hub = $("#hub"); hub.classList.toggle("ok", !!hubOnline()); hub.title = hubOnline() ? "Hubben är ansluten" : "Ingen kontakt med hubben";
+  const hub = $("#hub"); const bad = statusBad(); hub.classList.toggle("ok", !!hubOnline() && !bad); hub.title = !hubOnline() ? "Ingen kontakt med hubben" : bad ? "Något är inte anslutet – tryck för status" : "Allt är anslutet"; hub.onclick = () => openInst("hubb");
+  if (TAB === "inst" && SETPAGE === "hubb") renderInst();
   document.querySelector('.tab[data-t="larm"]').classList.toggle("alert", ringing().length > 0);
   if (NEST && ringing().length && document.body.classList.contains("idle")){ wake(); showTab("larm"); }
   updatePlayer();
@@ -385,6 +387,26 @@ async function saveDeck(part){
   try { await postJ("/api/deck-patch", part); return true; }
   catch(e){ toast(String(e.message).includes("inloggning") ? "Logga in igen i mobilen" : "Kunde inte spara: " + e.message, 3500); return false; }
 }
+
+// statussidan: en rad per del av systemet [ok (true/false/null = inte inkopplat), namn, beskrivning]
+function statusRows(){
+  const H = D.st.health || {}, fresh = D.st.healthAt && Date.now() / 1000 - D.st.healthAt < 120, hub = hubOnline();
+  const dx = H.dx80 || {}, tr = H.tradfri || {}, tp = H.tapo || {}, so = H.sonos || {}, dk = H.deck || {}, gp = H.gamepad || {};
+  const na = D.st.nestAge;
+  const up = s => s > 86400 ? Math.floor(s / 86400) + " d" : s > 3600 ? Math.floor(s / 3600) + " h" : Math.floor(s / 60) + " min";
+  return [
+    [hub, "Hubben (Pi:n)", hub ? "Ansluten" + (H.hub ? " · version " + H.hub.version + " · igång " + up(H.hub.up) : "") : "Svarar inte – är Pi:n på?"],
+    [!fresh ? null : !dx.enabled ? null : dx.ok === false ? false : dx.want === false ? true : !!dx.pc, "Blaupunkt-skärmen (DX80)",
+      !fresh ? "–" : !dx.enabled ? "Hubben styr inte DX80:n" : dx.ok === false ? "Svarar inte: " + (dx.err || "") : dx.want === false ? "Släckt (vilar)" : dx.pc ? "Tänd, visar Pi:ns bild" : "Tänd men visar inte Pi:ns bild (" + (dx.standby || "?") + ")"],
+    [!fresh ? null : tr.ok, "Trådfri-lamporna", !fresh ? "–" : tr.ok ? tr.lamps + " lampor" : tr.enabled ? "Ingen kontakt med gatewayen" : "Inte inställt"],
+    [!fresh || !tp.enabled ? null : tp.ok, "Tapo-lampor", !fresh ? "–" : !tp.enabled ? "Inte inställt (kör uppdatera-pi.bat när listen är på plats)" : tp.ok ? tp.lamps + " st" : "Hittar inga i nätet"],
+    [!fresh ? null : so.ok, "Sonos", !fresh ? "–" : so.ok ? so.rooms + " rum" : "Hittar inga högtalare"],
+    [na == null ? null : na < 90, "Nest Hub", na == null ? "Har inte hörts av" : na < 90 ? "Visar appen" : "Hördes senast för " + up(na) + " sedan"],
+    [!fresh || !dk.enabled ? null : dk.ok, "Stream Controller", !fresh ? "–" : dk.ok ? "Ansluten" : "Inte ansluten (USB)"],
+    [!fresh ? null : gp.ok ? true : null, "Handkontrollen", !fresh ? "–" : gp.ok ? "Ansluten: " + gp.name : "Inte ansluten (tryck på Stadia-knappen)"],
+  ];
+}
+const statusBad = () => statusRows().some(r => r[0] === false);
 
 // ======================================================================
 // SKÄRMEN: bild av Blaupunkt-skärmen, snabbkontroller, Stream Controller
@@ -971,7 +993,7 @@ const SETP = [
     ["nest", "cast", "Nest Hub", "Appen på Nest Hub", "", "nest hub google cast"],
   ]],
   ["System", [
-    ["hubb", "hub", "Hubben", "Status för Pi:n", "", "hubb pi status version"],
+    ["hubb", "hub", "Status", "Hubben, skärmen, ljus, ljud och kontroller", "", "hubb pi status version anslutna dx80 sonos trådfri tapo nest handkontroll stream controller"],
     ["kort", "grid", "Testa och kortkommandon", "Testa väckningen, tangenter", "kort", "test väckning kortkommandon"],
     ["aterstall", "lock", "Återställ skärmen", "Alla skärmens inställningar", "aterstall", "återställ"],
   ]],
@@ -1008,11 +1030,9 @@ function renderSetPage(p){
       <div class="row"><a class="btn pri big" href="/deck" target="_blank" rel="noopener">Öppna deck-redigeraren</a></div></div>`;
   else if (r[0] === "nest") body = `<div class="card"><div class="hint">Hubben castar den här appen till Google Nest Hub. Där kan du styra musik, ljus, scener och larm med touch. Efter två minuter utan tryck visas klockvyn.</div>
       <div class="row"><button class="btn pri" onclick="send('nest:now');toast('Castar till Nest Hub')">Visa på Nest Hub nu</button><button class="btn" onclick="send('nest:on');toast('På')">Slå på</button><button class="btn" onclick="send('nest:off');toast('Av')">Slå av</button></div></div>`;
-  else if (r[0] === "hubb") body = `<div class="card">
-      <div class="setrow"><div class="t">Kontakt</div><div class="mut">${hubOnline() ? "Ansluten" : "Svarar inte"}</div></div>
-      <div class="setrow"><div class="t">Senast hörd</div><div class="mut">${D.st.at ? hhmm(D.st.at) : "–"}</div></div>
-      <div class="setrow"><div class="t">Lampor</div><div class="mut">${(D.st.lamps || []).length}</div></div>
-      <div class="setrow"><div class="t">Högtalare</div><div class="mut">${esc(rooms().join(", "))}</div></div>
+  else if (r[0] === "hubb") body = `<div class="card"><div class="lbl">Hur allt mår</div>${statusRows().map(([ok, t, s]) => `<div class="setrow"><div><div class="t">${esc(t)}</div><div class="s">${esc(s)}</div></div><span class="stdot ${ok === true ? "ok" : ok === false ? "bad" : "na"}"></span></div>`).join("")}
+      <div class="hint">Uppdateras var 30:e sekund av hubben på Pi:n.</div></div>
+    <div class="card">
       <div class="row"><button class="btn" onclick="send('tradfri-refresh');toast('Läser om lamporna')">Läs om lampor och grupper</button><button class="btn" onclick="send('lamps-read');toast('Läser av')">Läs av nu</button></div>
       <div class="hint">Uppdatera hubben med uppdatera-pi.bat på datorn.</div></div>`;
   p.innerHTML = `<div class="pagehead"><button class="back" onclick="SETPAGE=null;LG=null;renderInst()">‹</button><div class="pagetitle">${esc(r[2])}</div></div>` + body;

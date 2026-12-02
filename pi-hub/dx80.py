@@ -56,6 +56,7 @@ class DX80:
         except Exception:
             pass
         self.last_state = None
+        self.health = {}
         self.fails = 0
         self.lock = threading.Lock()
         self.ctx = ssl.create_default_context()
@@ -281,9 +282,13 @@ class DX80:
                         self._cmd('<Standby><ResetTimer command="True"><Delay>480</Delay></ResetTimer></Standby>')
                         with self.lock:
                             self.show_pc()
+                    self.health = {"ok": True, "standby": st, "pc": st == "Off" and self._presenting(), "at": time.time()}
+                else:
+                    self.health = {"ok": True, "standby": "vila (släckt)", "pc": False, "at": time.time()}
                 self.fails = 0
             except Exception as e:
                 self._fail(e)
+                self.health = {"ok": False, "err": str(e)[:120], "at": time.time()}
             time.sleep(30)
 
 

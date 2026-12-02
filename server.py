@@ -663,6 +663,7 @@ def get_tradfri_list():
         deck = DECK_CACHE["deck"] if isinstance(DECK_CACHE.get("deck"), dict) else {}
         own = [g for g in (deck.get("lightGroups") or []) if isinstance(g, dict) and str(g.get("name") or "").strip()]
         out["screen"] = (DECK_LIVE.get("vals") or {}).get("screen")     # Blaupunkt-skärmen på/av (hubben vet)
+    out["nestAge"] = time.time() - NEST_BEAT["at"] if NEST_BEAT["at"] else None   # Nest Hub-appen hördes av senast
     if own:
         # Egna ljusgrupper (byggda i appen) ersätter Trådfris grupper överallt. Trådfris finns kvar
         # under tradfriGroups, för deras Trådfri-scener (en egen grupp med samma namn får dem också).
@@ -695,6 +696,9 @@ def set_tradfri_list(patch):
         if isinstance(patch.get("runs"), list) and len(patch["runs"]) <= 100:
             TRADFRI_LIST["runs"] = [r for r in patch["runs"] if isinstance(r, dict)]
             TRADFRI_LIST["runsAt"] = time.time()
+        if isinstance(patch.get("health"), dict):
+            TRADFRI_LIST["health"] = patch["health"]          # statussidan: hur hubben och enheterna mår
+            TRADFRI_LIST["healthAt"] = time.time()
         if isinstance(patch.get("gamepad"), dict):
             TRADFRI_LIST["gamepad"] = patch["gamepad"]        # handkontrollen: ansluten, senaste knapp
         if isinstance(patch.get("sonos"), dict):
