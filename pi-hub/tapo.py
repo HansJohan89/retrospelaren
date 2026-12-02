@@ -1,0 +1,375 @@
+"""
+Tapo-lampor (TP-Link), t.ex. ljuslisten Tapo L900. Styrs direkt i hemnätet med python-kasa;
+TP-Link-kontot behövs bara för inloggningen mot lampan, inget går via molnet.
+
+Inloggningen ligger i tapo_login.json bredvid den här filen (bara hubbens användare kan läsa den).
+Den skapas av uppdatera-pi.bat första gången:  python3 tapo.py --setup
+
+Lamporna får id "tapo-<mac>" och finns sedan bland de andra lamporna (egna ljusgrupper, scener,
+effekter, apparna). Tapo-lampor tar inte glidtider, så hubben glider själv: den skickar mellanlägen
+några gånger i sekunden tills lampan nått målet.
+
+Läget beskrivs som i scenerna: {"on", "dim" 1-100, "kind": "color"|"white", "color": "#rrggbb", "temp" 0-100}
+(temp 0 = varmast).
+"""
+import asyncio
+import colorsys
+import json
+import os
+import sys
+import threading
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+LOGIN = os.path.join(HERE, "tapo_login.json")
+STEP = 0.15                 # minsta tid mellan två kommandon till samma lampa (sekunder)
+
+try:
+    from kasa import Discover, Credentials, Module, LightState
+    HAVE_KASA = True
+except Exception:            # python-kasa saknas (eller för gammal Python)
+    HAVE_KASA = False
+
+
+def _hex_to_hs(c):
+    c = str(c or "").lstrip("#")
+    try:
+        r, g, b = (int(c[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    except ValueError:
+        return None
+    h, s, _ = colorsys.rgb_to_hsv(r, g, b)
+    return h * 360, s
+
+
+def _hs_to_hex(h, s):
+    r, g, b = colorsys.hsv_to_rgb((h % 360) / 360, max(0, min(1, s)), 1)
+    return "#%02x%02x%02x" % (round(r * 255), round(g * 255), round(b * 255))
+
+
+def load_login():
+    try:
+        with open(LOGIN, encoding="utf-8") as f:
+            j = json.load(f)
+        if j.get("user") and j.get("password"):
+            return j
+    except Exception:
+        pass
+    return None
+
+
+class _Lamp:
+    def __init__(self, lid, dev):
+        self.id, self.dev = lid, dev
+        self.lock = threading.Lock()
+        self.cur = None          # det senast skickade läget {on, dim, mode, h, s, t}
+        self.start = None        # glidningens början
+        self.target = None
+        self.t0 = self.t1 = 0.0
+        self.wake = threading.Event()
+        self.fails = 0
+
+
+class Tapo:
+    def __init__(self, log, cfg=None):
+        self.log = log
+        self.cfg = cfg or {}
+        self.lamps = {}            # id -> _Lamp
+        self.info = {}             # id -> lampans uppgifter för lamplistan
+        self.loop = None
+        self.creds = None
+        self.ready = threading.Event()
+        if not HAVE_KASA:
+            if load_login():
+                log("(varning: Tapo: python-kasa saknas, kör uppdatera-pi.bat)")
+            return
+        login = load_login()
+        if not login:
+            return                 # ingen Tapo inställd: tyst
+        self.creds = Credentials(login["user"], login["password"])
+        self.loop = asyncio.new_event_loop()
+        threading.Thread(target=self.loop.run_forever, daemon=True, name="tapo").start()
+        threading.Thread(target=self._discover_loop, daemon=True, name="tapo-sök").start()
+
+    @property
+    def enabled(self):
+        return self.loop is not None
+
+    def _run(self, coro, timeout=8):
+        return asyncio.run_coroutine_threadsafe(coro, self.loop).result(timeout)
+
+    # ---- hitta lamporna ----
+    def _discover_loop(self):
+        wait = 5
+        while True:
+            try:
+                self.discover()
+            except Exception as e:
+                self.log("(varning: Tapo: sökningen misslyckades: %s)" % e)
+            self.ready.set()
+            # inga lampor än: sök ofta; annars någon gång i timmen (ny IP-adress, ny lampa)
+            time.sleep(60 if not self.lamps else 3600)
+
+    def discover(self):
+        found = self._run(Discover.discover(credentials=self.creds, discovery_timeout=5), 30) or {}
+        n_new = 0
+        for host, dev in found.items():
+            try:
+                self._run(dev.update(), 10)
+            except Exception as e:
+                self.log('  (varning: Tapo: %s svarar inte på inloggningen: %s. Är "Tredjepartskompatibilitet" på i Tapo-appen och stämmer kontot?)' % (host, e))
+                continue
+            if Module.Light not in dev.modules:
+                continue
+            lid = "tapo-" + str(dev.mac).replace(":", "").replace("-", "").lower()
+            mods = dev.modules
+            temp = Module.ColorTemperature in mods
+            krange = (2500, 6500)
+            if temp:
+                try:
+                    r = mods[Module.ColorTemperature].valid_temperature_range
+                    if r and r[1] > r[0] > 0:
+                        krange = (int(r[0]), int(r[1]))
+                except Exception:
+                    pass
+            info = {"id": lid, "name": dev.alias or "Tapo-lampa", "model": dev.model or "Tapo",
+                    "color": "hs" if Module.Color in mods else None, "temp": temp,
+                    "dim": Module.Brightness in mods, "tapo": True, "host": host, "krange": krange,
+                    "room": self.cfg.get("room") or "Tapo"}
+            old = self.lamps.get(lid)
+            if old is None:
+                lamp = _Lamp(lid, dev)
+                self.lamps[lid] = lamp
+                threading.Thread(target=self._worker, args=(lamp,), daemon=True, name="tapo-" + lid[-4:]).start()
+                n_new += 1
+                self.log('  Tapo "%s": %s [%s; %s] på %s' % (info["name"], lid, info["model"],
+                         "färg" + (" och vitt" if temp else "") if info["color"] else "bara ljusstyrka", host))
+            else:
+                old.dev = dev
+            self.info[lid] = info
+        if not found and not self.lamps:
+            self.log("  Tapo: hittar inga Tapo-lampor i nätet än (är listen inkopplad och på samma wifi?)")
+        return n_new
+
+    def lamp_list(self):
+        return [{k: v for k, v in i.items() if k not in ("host", "krange")} for i in self.info.values()]
+
+    def has(self, lid):
+        return str(lid) in self.lamps
+
+    # ---- läsa ----
+    def read(self, lid):
+        lamp = self.lamps.get(str(lid))
+        if lamp is None:
+            return None
+        try:
+            self._run(lamp.dev.update(), 6)
+            st = lamp.dev.modules[Module.Light].state
+        except Exception:
+            return self.cached(lid)
+        out = {"on": bool(st.light_on)}
+        if st.brightness:
+            out["dim"] = max(1, int(st.brightness))
+        if st.color_temp:
+            k0, k1 = self.info[lamp.id]["krange"]
+            out.update(kind="white", temp=max(0, min(100, round((st.color_temp - k0) / (k1 - k0) * 100))))
+        elif st.hue is not None:
+            out.update(kind="color", color=_hs_to_hex(st.hue, (st.saturation or 0) / 100))
+        with lamp.lock:
+            if lamp.target is None or time.time() > lamp.t1 + 1:
+                lamp.cur = self._internal(out, None)       # lampan kan ha ändrats i Tapo-appen
+                lamp.target = None
+        return out
+
+    def cached(self, lid):
+        lamp = self.lamps.get(str(lid))
+        if lamp is None:
+            return None
+        with lamp.lock:
+            c = lamp.target or lamp.cur
+        if not c:
+            return {"on": False, "dim": 60}
+        out = {"on": c["on"], "dim": c["dim"]}
+        if c["mode"] == "white":
+            out.update(kind="white", temp=c["t"])
+        else:
+            out.update(kind="color", color=_hs_to_hex(c["h"], c["s"]))
+        return out
+
+    # ---- ställa in ----
+    @staticmethod
+    def _internal(s, base):
+        """Scenformat -> internt läge, med base (nuvarande) för det som inte anges."""
+        b = dict(base or {"on": False, "dim": 60, "mode": "white", "h": 30, "s": 0.0, "t": 35})
+        if "on" in s:
+            b["on"] = bool(s["on"])
+        if s.get("dim") is not None:
+            b["dim"] = max(1.0, min(100.0, float(s["dim"])))
+        if s.get("kind") == "white":
+            b["mode"], b["t"] = "white", max(0.0, min(100.0, float(s.get("temp", 35))))
+        elif s.get("kind") == "color":
+            hs = s.get("hs") or _hex_to_hs(s.get("color"))
+            if hs:
+                b["mode"], b["h"], b["s"] = "color", hs[0], hs[1]
+        return b
+
+    def set(self, lid, s, transition=None):
+        """Nytt läge för en lampa (scenformat, gärna bara en del). transition i sekunder."""
+        lamp = self.lamps.get(str(lid))
+        if lamp is None or not isinstance(s, dict):
+            return False
+        with lamp.lock:
+            base = lamp.target or lamp.cur
+            tgt = self._internal(s, base)
+            now = time.time()
+            lamp.start = self._now(lamp, now) if lamp.cur else None
+            if lamp.start and not lamp.start["on"] and tgt["on"]:
+                lamp.start = dict(lamp.start, on=True, dim=1.0)    # tänds: glid upp från svagt
+            lamp.target = tgt
+            lamp.t0, lamp.t1 = now, now + max(0.0, float(transition or 0))
+        lamp.wake.set()
+        return True
+
+    def set_trad(self, lid, v, attrs):
+        """Samma värden som till en Trådfri-lampa (lights.py:s attribut) -> Tapo."""
+        s, tr = {}, None
+        if attrs["state"] in v:
+            s["on"] = bool(v[attrs["state"]])
+        if attrs["dimmer"] in v:
+            s["dim"] = max(1, round(v[attrs["dimmer"]] / 254 * 100))
+        if attrs["mireds"] in v:
+            s.update(kind="white", temp=(attrs["warm"] - v[attrs["mireds"]]) / (attrs["warm"] - attrs["cold"]) * 100)
+        elif attrs["hue"] in v:
+            s.update(kind="color", hs=(v[attrs["hue"]] / attrs["hue_max"] * 360, v.get(attrs["sat"], 0) / attrs["sat_max"]))
+        elif attrs["x"] in v and attrs.get("xy_to_hs"):
+            s.update(kind="color", hs=attrs["xy_to_hs"](v[attrs["x"]], v.get(attrs["y"])))
+        if attrs["transition"] in v:
+            tr = v[attrs["transition"]] / 10.0
+        return self.set(lid, s, tr)
+
+    @staticmethod
+    def _mix(a, b, f):
+        if a is None:
+            return dict(b)
+        out = dict(b)
+        out["dim"] = a["dim"] + (b["dim"] - a["dim"]) * f
+        if a["mode"] == b["mode"] == "color":
+            dh = ((b["h"] - a["h"] + 180) % 360) - 180          # kortaste vägen runt färghjulet
+            out["h"] = (a["h"] + dh * f) % 360
+            out["s"] = a["s"] + (b["s"] - a["s"]) * f
+        elif a["mode"] == b["mode"] == "white":
+            out["t"] = a["t"] + (b["t"] - a["t"]) * f
+        if a["on"] and not b["on"]:
+            out["on"] = f < 1.0                                  # släck när glidningen är klar
+        return out
+
+    def _now(self, lamp, now):
+        if lamp.target is None or lamp.t1 <= lamp.t0 or now >= lamp.t1:
+            return dict(lamp.target or lamp.cur)
+        f = (now - lamp.t0) / (lamp.t1 - lamp.t0)
+        return self._mix(lamp.start, lamp.target, f)
+
+    def _params(self, lamp, st):
+        if not st["on"]:
+            return {"device_on": False}
+        info = self.info.get(lamp.id) or {}
+        p = {"device_on": True, "brightness": int(round(max(1, min(100, st["dim"]))))}
+        if st["mode"] == "white" and info.get("temp"):
+            k0, k1 = info.get("krange") or (2500, 6500)
+            p["color_temp"] = int(round(k0 + (k1 - k0) * st["t"] / 100))
+        elif info.get("color"):
+            if st["mode"] == "white":                              # vitt på en ren färglampa
+                h, s = 29, 0.70 - 0.65 * st["t"] / 100
+            else:
+                h, s = st["h"], st["s"]
+            p.update(color_temp=0, hue=int(round(h)) % 360, saturation=int(round(max(0, min(1, s)) * 100)))
+        return p
+
+    def _worker(self, lamp):
+        last_p, last_at = None, 0.0
+        while True:
+            lamp.wake.wait(STEP)
+            lamp.wake.clear()
+            with lamp.lock:
+                if lamp.target is None:
+                    continue
+                now = time.time()
+                st = self._now(lamp, now)
+                done = now >= lamp.t1
+            p = self._params(lamp, st)
+            if p == last_p and done:
+                continue
+            gap = STEP - (time.time() - last_at)
+            if gap > 0:
+                time.sleep(gap)
+            if p == last_p:
+                continue
+            try:
+                self._run(lamp.dev.modules[Module.Light].set_state(LightState(
+                    light_on=p["device_on"], brightness=p.get("brightness"), hue=p.get("hue"),
+                    saturation=p.get("saturation"), color_temp=p.get("color_temp"))), 5)
+                last_p, last_at = p, time.time()
+                lamp.fails = 0
+                with lamp.lock:
+                    lamp.cur = st
+            except Exception as e:
+                lamp.fails += 1
+                last_at = time.time()
+                if lamp.fails in (1, 10):
+                    self.log('  (varning: Tapo "%s" svarade inte: %s)' % ((self.info.get(lamp.id) or {}).get("name", lamp.id), e))
+                if lamp.fails >= 3:
+                    time.sleep(2)
+                    try:
+                        self._run(lamp.dev.update(), 8)     # ny inloggning mot lampan
+                    except Exception:
+                        pass
+                lamp.wake.set()                            # försök igen
+
+
+def _setup():
+    """Frågar efter TP-Link-kontot och sparar det (körs av uppdatera-pi.bat)."""
+    import getpass
+    old = load_login()
+    if old and "--new" not in sys.argv:
+        print("Tapo: inloggningen finns redan (kör  python3 tapo.py --setup --new  för att byta).")
+        return
+    print("Tapo-lampor: ange ditt TP-Link-konto (samma som i Tapo-appen). Lämna tomt för att hoppa över.")
+    user = input("  E-post: ").strip()
+    if not user:
+        print("  Hoppar över Tapo.")
+        return
+    pw = getpass.getpass("  Lösenord (syns inte när du skriver): ")
+    fd = os.open(LOGIN + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump({"user": user, "password": pw}, f)
+    os.replace(LOGIN + ".tmp", LOGIN)
+    os.chmod(LOGIN, 0o600)
+    print("  Sparat. Söker efter Tapo-lampor ...")
+    if not HAVE_KASA:
+        print("  python-kasa saknas, kan inte söka nu.")
+        return
+
+    async def find():
+        found = await Discover.discover(credentials=Credentials(user, pw), discovery_timeout=5)
+        for host, dev in found.items():
+            try:
+                await dev.update()
+                print("  Hittade: %s (%s) på %s" % (dev.alias, dev.model, host))
+            except Exception as e:
+                print("  %s svarar men inloggningen gick inte: %s" % (host, e))
+                print('  Kolla: Tapo-appen > Jag > Tapo Lab > Tredjepartskompatibilitet = på, och samma konto.')
+            finally:
+                try:
+                    await dev.disconnect()
+                except Exception:
+                    pass
+        if not found:
+            print("  Hittade inga Tapo-lampor (är listen på och på samma wifi som Pi:n?). Hubben fortsätter leta.")
+    try:
+        asyncio.run(find())
+    except Exception as e:
+        print("  Sökningen misslyckades: %s" % e)
+
+
+if __name__ == "__main__":
+    if "--setup" in sys.argv:
+        _setup()

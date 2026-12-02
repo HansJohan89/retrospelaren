@@ -266,6 +266,8 @@ def patch_deck(data):
 # Skivomslag som hubben hämtat från en Sonos-högtalare (som bara går att nå hemma) och lagt upp
 # här, så att sidan kan visa dem. Bara i minnet, de senaste 30.
 SONOS_ART = {}
+SCRCOL = {"seq": 0, "r": None, "at": 0.0, "want": 0.0}   # skärmens färger från Blaupunkt/Nest Hub-spelaren
+SCRCOL_COND = threading.Condition()
 NEST_BEAT = {"at": 0.0}           # när appen på Nest Hub senast hörde av sig (hubben kollar att den syns)
 HUB_LOG = []                      # senaste raderna från hubbens och skärmens logg (se /api/hublog)
 PLEX_LIST = {}                    # filmtips från Plex, skickade av hubben (bara i minnet)
@@ -1542,6 +1544,17 @@ class Handler(SimpleHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(data)
                 return
+            if path == "/api/scrcol":
+                # Hubben hämtar skärmens färger (Skärmfärg-effekten) när någon lampa följer skärmen
+                since = int(q.get("since", ["0"])[0] or 0)
+                wait = max(0.0, min(15.0, float(q.get("wait", ["0"])[0] or 0)))
+                with SCRCOL_COND:
+                    SCRCOL["want"] = time.time()
+                    end = time.time() + wait
+                    while SCRCOL["seq"] <= since and time.time() < end:
+                        SCRCOL_COND.wait(end - time.time())
+                    out = {"seq": SCRCOL["seq"], "r": SCRCOL["r"], "age": time.time() - SCRCOL["at"] if SCRCOL["at"] else 1e9}
+                return self._json(out)
             if path == "/api/nestbeat":
                 if q.get("ping"):
                     NEST_BEAT["at"] = time.time()
@@ -1603,7 +1616,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json({"error": "Spotify svarade %s: %s" % (e.code, e.read()[:200].decode("utf-8", "replace"))}, 502)
             except Exception as e:
                 return self._json({"error": str(e)}, 400)
-        if path not in ("/api/gamepad-map", "/api/hublog", "/api/clipstate", "/api/login", "/api/state", "/api/sonos-now", "/api/tradfri-list", "/api/deck", "/api/deck/live", "/api/sonos-art", "/api/plex"):
+        if path not in ("/api/scrcol", "/api/gamepad-map", "/api/hublog", "/api/clipstate", "/api/login", "/api/state", "/api/sonos-now", "/api/tradfri-list", "/api/deck", "/api/deck/live", "/api/sonos-art", "/api/plex"):
             return self._json({"error": "hittades inte"}, 404)
         limit = DECK_MAX_BYTES if path == "/api/deck" else 2500 * 1024 if path == "/api/sonos-art" else 512 * 1024
         try:
@@ -1639,6 +1652,20 @@ class Handler(SimpleHTTPRequestHandler):
                 DECK_COND.notify_all()
                 _write_json(DECK_FILE, {"rev": DECK_CACHE["rev"], "deck": deck})
             return self._json({"ok": True, "n": len(clean)})
+        if path == "/api/scrcol":
+            # Spelaren på Blaupunkt (eller Nest Hub) skickar bildens färger; svaret säger om hubben vill ha dem
+            r = data.get("r") if isinstance(data.get("r"), dict) else {}
+            clean = {}
+            for k in ("all", "left", "right", "top", "bottom", "center"):
+                v = r.get(k)
+                if isinstance(v, list) and 4 <= len(v) <= 5 and all(isinstance(x, (int, float)) for x in v):
+                    clean[k] = [float(x) for x in v]
+            with SCRCOL_COND:
+                if clean:
+                    SCRCOL.update(seq=SCRCOL["seq"] + 1, r=clean, at=time.time())
+                    SCRCOL_COND.notify_all()
+                want = time.time() - SCRCOL["want"] < 20
+            return self._json({"want": want})
         if path == "/api/hublog":
             # Hubbens och skärmens logg (det viktiga): skrivs ut här så att den syns i Railways logg
             lines = data.get("lines") if isinstance(data.get("lines"), list) else []

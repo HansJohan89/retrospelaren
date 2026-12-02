@@ -46,7 +46,7 @@ from appsupport import AppSupport  # noqa: E402
 from gamepad import Gamepad        # noqa: E402
 from clipstream import ClipStream  # noqa: E402
 
-VERSION = "2.4"
+VERSION = "2.5"
 HUB_CMD_PREFIXES = ("screen-shot", "hub-update", "gamepad:", "lightgroups", "watch:", "sonos-focus:", "timer:", "timer-off:", "nest:", "alarm:", "sleep:", "clip-sonos:", "clip-audio:", "scene-stop:", "plug:", "light:", "sonos-vol:", "sonos:", "mqtt:", "http:", "sys:", "deck:", "scene:", "lamps-set:")
 _log_lock = threading.Lock()
 
@@ -182,6 +182,23 @@ class Hub:
             os._exit(3)                                   # systemd startar hubben igen
         except Exception as e:
             log("(varning: uppdateringen: %s)" % e)
+
+    def _scrcol_loop(self):
+        """Skärmfärg: när någon lampa följer skärmen hämtas färgerna från spelaren på Blaupunkt/Nest Hub
+        (sidan skickar dem till servern bara medan hubben frågar efter dem)."""
+        since = 0
+        while True:
+            feed = getattr(getattr(self.timeline, "effects", None), "feed", None)
+            if feed is None or not feed.wanted():
+                time.sleep(2)
+                continue
+            try:
+                j = self.get_json("/api/scrcol?since=%d&wait=10" % since, timeout=16)
+                if j.get("seq", 0) > since and j.get("r") and j.get("age", 99) < 3:
+                    feed.inject(j["r"], j.get("age", 0))
+                since = j.get("seq", since)
+            except Exception:
+                time.sleep(3)
 
     def _remote_log_loop(self):
         """Hubbens logg till servern var tredje sekund (de senaste raderna, utan de pratigaste)."""
@@ -777,7 +794,7 @@ class Hub:
 
     # ---- start ----
     def start(self):
-        loops = [self._live_post_loop, self._out_loop, self._remote_log_loop]
+        loops = [self._live_post_loop, self._out_loop, self._remote_log_loop, self._scrcol_loop]
         if self.deck:
             loops += [self.deck.run, self._live_poll_loop]
         if self.cfg.get("handle_queue", True):

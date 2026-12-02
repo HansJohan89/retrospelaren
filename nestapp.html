@@ -906,6 +906,60 @@ try {
   setInterval(() => send("sonos-focus:" + room()), 30000);
   setInterval(() => location.reload(), 6 * 3600 * 1000);      // ny version av sidan då och då
 })();
+// ---------- Skärmfärg: bildens färger till lamporna ----------
+// Medan en video spelas här läses bildens färger av (liten bild, några gånger i sekunden) och skickas
+// till hubben via servern, men bara när någon lampa följer skärmen (svaret "want"). Annars ett litet
+// livstecken varannan sekund, så att sidan märker när hubben vill ha färgerna.
+const SCRCOL = { want:false, last:0, cv:null, cx:null, bad:new WeakSet() };
+function scrcolVideo(){
+  let best = null, area = 0;
+  document.querySelectorAll("video").forEach(v => {
+    if (v.paused || v.ended || v.readyState < 2 || !v.videoWidth || SCRCOL.bad.has(v)) return;
+    const r = v.getBoundingClientRect(), a = r.width * r.height;
+    if (a > area){ best = v; area = a; }
+  });
+  return best;
+}
+function scrcolSample(v){
+  const W = 32, H = 18;
+  if (!SCRCOL.cv){ SCRCOL.cv = Object.assign(document.createElement("canvas"), { width:W, height:H }); SCRCOL.cx = SCRCOL.cv.getContext("2d", { willReadFrequently:true }); }
+  let d;
+  try { SCRCOL.cx.drawImage(v, 0, 0, W, H); d = SCRCOL.cx.getImageData(0, 0, W, H).data; }
+  catch(e){ SCRCOL.bad.add(v); return null; }       // videon får inte läsas av (annan webbplats)
+  const R = { all:[], left:[], right:[], top:[], bottom:[], center:[] };
+  for (const k in R) R[k] = [0, 0, 0, 0, 0, 0, 0];   // r, g, b (viktade), vikt, ljus, färgrika, antal
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++){
+    const i = (y * W + x) * 4, r = d[i], g = d[i + 1], b = d[i + 2];
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), sat = mx ? (mx - mn) / mx : 0, val = mx / 255;
+    const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+    const w = 0.05 + sat * sat * val * 3;              // färgstarka pixlar väger mest (som Ambilight)
+    const rich = sat > 0.3 && val > 0.15 ? 1 : 0;
+    const zones = ["all"];
+    if (x < W / 3) zones.push("left"); else if (x >= W * 2 / 3) zones.push("right"); else if (y >= H / 3 && y < H * 2 / 3) zones.push("center");
+    if (y < H / 3) zones.push("top"); else if (y >= H * 2 / 3) zones.push("bottom");
+    for (const z of zones){ const a = R[z]; a[0] += r * w; a[1] += g * w; a[2] += b * w; a[3] += w; a[4] += lum; a[5] += rich; a[6]++; }
+  }
+  const out = {};
+  for (const k in R){ const a = R[k]; if (!a[6]) continue;
+    out[k] = [Math.round(a[0] / a[3]), Math.round(a[1] / a[3]), Math.round(a[2] / a[3]), +(a[4] / a[6]).toFixed(3), +(a[5] / a[6]).toFixed(3)]; }
+  return out;
+}
+async function scrcolTick(){
+  const v = scrcolVideo();
+  const now = Date.now();
+  if (v && (SCRCOL.want || now - SCRCOL.last > 2000)){
+    SCRCOL.last = now;
+    const r = scrcolSample(v);
+    if (r){
+      try {
+        const j = await (await fetch("/api/scrcol", { method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify({ r }) })).json();
+        SCRCOL.want = !!j.want;
+      } catch(e){ SCRCOL.want = false; }
+    }
+  } else if (!v) SCRCOL.want = false;
+  setTimeout(scrcolTick, SCRCOL.want ? 250 : 1000);
+}
+setTimeout(scrcolTick, 3000);
 </script>
 </body>
 </html>

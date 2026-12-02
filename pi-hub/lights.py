@@ -33,6 +33,11 @@ try:
 except ImportError:
     HAVE_TRADFRI = False
 
+try:
+    from tapo import Tapo
+except Exception:
+    Tapo = None
+
 class _OpenSession:
     """Håller EN krypterad anslutning till gatewayen öppen (pytradfris aiocoap-variant), så att
     ett kommando tar några hundradelar i stället för att varje gång starta coap-client och
@@ -127,12 +132,27 @@ class Lights:
         self.own_at = 0.0
         self.busy_until = 0.0                 # lamporna glider fortfarande mot förra värdet till dess
         self.q = queue.Queue()
+        self.tapo = None
+        if Tapo is not None:
+            try:
+                self.tapo = Tapo(log, self.cfg.get("tapo") or {})
+            except Exception as e:
+                log("(varning: Tapo: %s)" % e)
         self._load_ids()
         threading.Thread(target=self._worker, name="lights", daemon=True).start()
 
     @property
     def enabled(self):
         return HAVE_TRADFRI and bool(self.cfg.get("host") and self.cfg.get("identity") and self.cfg.get("psk"))
+
+    def _is_tapo(self, lid):
+        return self.tapo is not None and str(lid).startswith("tapo-")
+
+    def _tapo_attrs(self):
+        return {"state": ATTR_DEVICE_STATE, "dimmer": ATTR_LIGHT_DIMMER, "mireds": ATTR_LIGHT_MIREDS,
+                "hue": ATTR_LIGHT_COLOR_HUE, "sat": ATTR_LIGHT_COLOR_SATURATION, "x": ATTR_LIGHT_COLOR_X,
+                "y": ATTR_LIGHT_COLOR_Y, "transition": ATTR_TRANSITION_TIME, "warm": MIRED_WARM, "cold": MIRED_COLD,
+                "hue_max": HUE_MAX, "sat_max": SAT_MAX, "xy_to_hs": xy_to_hs}
 
     # ---- id-cachen ----
     def _load_ids(self):
@@ -275,8 +295,9 @@ class Lights:
         return ids
 
     def group_list(self):
+        tapo = [{"name": t["name"], "moods": [], "lamps": [t["id"]]} for t in (self.tapo.lamp_list() if self.tapo else [])]
         with self.ids_lock:
-            return [{"name": v["name"], "moods": [m["name"] for m in v["moods"].values()],
+            return tapo + [{"name": v["name"], "moods": [m["name"] for m in v["moods"].values()],
                      "lamps": [str(l.get("id")) for l in v.get("lights") or [] if isinstance(l, dict)]} for v in self.ids.values()]
 
     # ---- enskilda lampor (egna scener) ----
@@ -299,6 +320,9 @@ class Lights:
                     room = next((e["name"] for e in sorted(self.ids.values(), key=lambda e: len(e.get("sockets") or []))
                                  if o["id"] in (e.get("sockets") or []) and not e["name"].lower().startswith("tradfri group")), "Uttag")
             seen[o["id"]] = dict(o, room=room)
+        if self.tapo is not None:
+            for t in self.tapo.lamp_list():
+                seen[t["id"]] = t
         return sorted(seen.values(), key=lambda l: (l["room"].lower(), l["name"].lower()))
 
     def _lamp_colour_values(self, lamp, s, transition=5):
@@ -322,9 +346,18 @@ class Lights:
         """En egen scen: varje lampa får sitt eget läge. settings = { lampans id: { on, dim, kind, temp, color } }.
         Först tänds, släcks och dimras alla; därefter sätts färgerna, eftersom en släckt lampa inte
         tar emot färg och en lampa inte byter ljusstyrka och färg i samma kommando."""
+        tapo_ok = 0
+        if self.tapo is not None and settings:
+            for lid in [k for k in settings if self._is_tapo(k)]:
+                s = settings[lid]
+                if self.tapo.set(lid, s, 0.5 if transition is None else transition):
+                    tapo_ok += 1
+            settings = {k: v for k, v in settings.items() if not self._is_tapo(k)}
+            if tapo_ok:
+                self.own_at = time.time()
         api = self._get_api()
         if api is None or not settings:
-            return 0
+            return tapo_ok
         lamps = {str(l["id"]): l for l in self.lamp_list()}
         if not lamps:
             try:
@@ -374,17 +407,22 @@ class Lights:
         self.track.clear()
         if missing:
             self.log("  (scenen innehåller %d lampor som inte längre finns hos gatewayen)" % missing)
-        return done
+        return done + tapo_ok
 
     def fast_set(self, items, transition=0.3):
         """Snabba ändringar (Skärmfärg): exakt ett kommando per lampa, antingen ljusstyrka eller
         färg, utan väntan mellan. items = { lampans id: {"dim": ...} eller {"kind": ..., ...} }."""
+        ok = 0
+        if self.tapo is not None and items:
+            for lid in [k for k in items if self._is_tapo(k)]:
+                if self.tapo.set(lid, dict(items[lid], on=True), transition):
+                    ok += 1
+            items = {k: v for k, v in items.items() if not self._is_tapo(k)}
         api = self._get_api()
         if api is None or not items:
-            return 0
+            return ok
         lamps = {str(l["id"]): l for l in self.lamp_list()}
         tt = max(0, min(600, round(transition * 10)))
-        ok = 0
         if True:
             for lid, s in items.items():
                 lamp = lamps.get(str(lid))
@@ -411,10 +449,18 @@ class Lights:
         ids: bara de här lamporna."""
         api = self._get_api()
         out = {}
+        want = None if ids is None else {str(i) for i in ids}
+        if self.tapo is not None:
+            for t in self.tapo.lamp_list():
+                if want is None or t["id"] in want:
+                    r = self.tapo.read(t["id"])
+                    if r:
+                        out[t["id"]] = r
         if api is None:
             return out
-        want = None if ids is None else {str(i) for i in ids}
         for lamp in self.lamp_list():
+            if lamp.get("tapo"):
+                continue
             if want is not None and str(lamp["id"]) not in want:
                 continue
             try:
@@ -475,7 +521,12 @@ class Lights:
         with self.ids_lock:
             if key in self.ids:
                 return self.ids[key], key
-            return next((v for k, v in self.ids.items() if key in k), None), key
+            hit = next((v for k, v in self.ids.items() if key in k), None)
+        if hit is None and self.tapo is not None:
+            t = next((t for t in self.tapo.lamp_list() if t["name"].strip().lower() == key), None)
+            if t is not None:
+                return {"id": None, "name": t["name"], "moods": {}, "custom": True, "lights": [t], "sockets": []}, "tapo:" + key
+        return hit, key
 
     def _entry(self, name):
         entry, key = self._lookup(name)
@@ -510,10 +561,14 @@ class Lights:
         if "lights" not in entry:
             self._put(entry["id"], values)
             return -1
-        cmds = []
+        cmds, tapo_n = [], 0
         for l in entry["lights"]:
             if pick is None or pick(l):
                 v = values_for(l) if values_for else values
+                if v and l.get("tapo"):
+                    if self.tapo is not None and self.tapo.set_trad(l["id"], dict(v, **({ATTR_DEVICE_STATE: values[ATTR_DEVICE_STATE]} if ATTR_DEVICE_STATE in values else {})), self._tapo_attrs()):
+                        tapo_n += 1
+                    continue
                 if v:
                     cmds.append(Command("put", [ROOT_DEVICES, str(l["id"])], {ATTR_LIGHT_CONTROL: [dict(v)]}))
         if ATTR_DEVICE_STATE in values and len(values) == 1:       # rena tänd/släck gäller även uttag
@@ -529,11 +584,11 @@ class Lights:
                     err = e
         self.last_ms = int((time.time() - t0) * 1000)
         self._mark_busy(values.get(ATTR_TRANSITION_TIME))
-        if cmds and not ok:
+        if cmds and not ok and not tapo_n:
             raise err
         if err is not None:
             self.log("  (varning: %d av %d lampor svarade inte: %s)" % (len(cmds) - ok, len(cmds), err))
-        return ok
+        return ok + tapo_n
 
     def _wait_idle(self):
         left = self.busy_until - time.time()
@@ -597,6 +652,11 @@ class Lights:
         on, got = False, False
         with self.lock:
             for l in entry["lights"]:
+                if l.get("tapo"):
+                    c = self.tapo.cached(l["id"]) if self.tapo else None
+                    if c:
+                        on, got = on or c["on"], True
+                    continue
                 try:
                     on = on or bool(api(self.gateway.get_device(l["id"])).light_control.raw[0].state)
                     got = True
@@ -621,6 +681,14 @@ class Lights:
                 on, dims = False, []
                 with self.lock:
                     for l in entry["lights"]:
+                        if l.get("tapo"):
+                            c = self.tapo.cached(l["id"]) if self.tapo else None
+                            if c:
+                                if c["on"]:
+                                    on = True
+                                if c["on"] or not on:
+                                    dims.append(round(c.get("dim", 60) / 100 * 254))
+                            continue
                         try:
                             raw = api(self.gateway.get_device(l["id"])).light_control.raw[0]
                         except Exception:

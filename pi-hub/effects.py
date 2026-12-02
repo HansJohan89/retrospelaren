@@ -352,6 +352,12 @@ class Effects:
                 # ett kommando per lampa och varv: det som ligger mest efter. Ljuset räknas relativt
                 # (2 -> 4 % är lika stort som 40 -> 80 %), så mörka scener följs också.
                 st["dbg"] = (v[3], dim)
+                if str(lid).startswith("tapo-"):
+                    # Tapo: eget wifi, ingen gateway att dela på; ljus och färg i samma kommando
+                    if col_moved or dim_moved:
+                        send[lid] = dict(want.get("set") or {}, dim=dim)
+                        st["sent"] = {"dim": dim, "hs": want["hs"], "kind": (want.get("set") or {}).get("kind")}
+                    continue
                 if col_moved and (not dim_moved or col_err > dim_err * (1.5 if st.get("last") == "col" else 0.7)):
                     cand.append((min(col_err, 50), lid, dict(want["set"]), "col",
                                  {"dim": prev["dim"] if prev else -99, "hs": want["hs"], "kind": want["set"].get("kind")}))

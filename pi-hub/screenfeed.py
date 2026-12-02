@@ -5,6 +5,9 @@ hemnätverket, UDP-port 8766.
 Datorn skickar ett litet paket: {"r": {"all": [r, g, b, ljus, färgmängd], "left": [...], ...}}
 (r, g, b 0-255, ljus 0-1). Hubben svarar "on" när någon lampa följer skärmen just nu, annars
 "off"; då skickar datorn bara ett paket varannan sekund så att den nästan inte gör något.
+
+Spelaren på Blaupunkt-skärmen (och på Nest Hub) skickar också färger, via servern (/api/scrcol).
+Visar den något går dess färger före datorns.
 """
 import json
 import socket
@@ -22,6 +25,7 @@ class ScreenFeed:
         self.latest = {}            # område -> (r, g, b, ljus)
         self.at = 0.0               # när senaste paketet kom
         self.sender = None
+        self.web, self.web_at = {}, 0.0   # från spelaren på Blaupunkt/Nest Hub
         self.wanted = lambda: False  # sätts av Effects: följer någon lampa skärmen?
         try:
             self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -60,8 +64,29 @@ class ScreenFeed:
             except OSError:
                 pass
 
+    @staticmethod
+    def parse(r):
+        vals = {}
+        for k in REGIONS:
+            v = (r or {}).get(k)
+            if isinstance(v, list) and len(v) >= 4:
+                vals[k] = (float(v[0]), float(v[1]), float(v[2]), float(v[3]), float(v[4]) if len(v) > 4 else 1.0)
+        return vals
+
+    def inject(self, r, age=0.0):
+        """Färger från spelaren (via servern)."""
+        vals = self.parse(r)
+        if vals:
+            with self.lock:
+                if not self.web_at or time.time() - self.web_at > 30:
+                    self.log("  -> skärmfärg: tar emot från spelaren på skärmen")
+                self.web, self.web_at = vals, time.time() - max(0.0, age)
+
     def get(self, region):
         """(r, g, b, ljus) för ett område och hur gammalt värdet är i sekunder."""
         with self.lock:
+            if self.web_at and time.time() - self.web_at < 3:
+                v = self.web.get(region) or self.web.get("all")
+                return v, time.time() - self.web_at
             v = self.latest.get(region) or self.latest.get("all")
             return v, (time.time() - self.at) if self.at else 1e9
