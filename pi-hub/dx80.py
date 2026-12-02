@@ -43,8 +43,10 @@ def load_login():
 
 
 class DX80:
-    def __init__(self, log, hdmi_on=None):
+    def __init__(self, log, hdmi_on=None, hdmi_mode=None):
         self.log = log
+        self.hdmi_mode = hdmi_mode             # läser/byter Pi:ns skärmläge (appsupport)
+        self.mode_tries = []
         self.hdmi_on = hdmi_on                 # tänder Pi:ns HDMI-utgång (appsupport)
         self.login = load_login()
         self.want_on = True
@@ -98,6 +100,30 @@ class DX80:
                 best = best or cid
         return best, ", ".join(desc)
 
+    def _fix_mode(self):
+        """DX80:n får Pi:ns bild men klarar inte läget: prova vanliga lägen ett i taget."""
+        try:
+            out, cur, modes = self.hdmi_mode()
+        except Exception as e:
+            self.log("(varning: kan inte läsa Pi:ns skärmläge: %s)" % e)
+            return
+        if not self.mode_tries:
+            want = ["1920x1080@60", "1920x1080@50", "1280x720@60", "1920x1080@30"]
+            for w in want:
+                hit = next((m for m in modes if m.startswith(w.split("@")[0] + "@") and abs(float(m.split("@")[1]) - float(w.split("@")[1])) < 0.6), None)
+                if hit and hit not in self.mode_tries:
+                    self.mode_tries.append(hit)
+            self.log("  DX80 klarar inte Pi:ns skärmläge %s (utgång %s). Provar: %s" % (cur, out, ", ".join(self.mode_tries) or "inga passande lägen"))
+            self._tried = []
+        nxt = next((m for m in self.mode_tries if m not in self._tried and m != cur), None)
+        if nxt is None:
+            if not getattr(self, "_gave_up", False):
+                self.log("(varning: DX80 tog inget av lägena %s)" % ", ".join(self.mode_tries))
+                self._gave_up = True
+            return
+        self._tried.append(nxt)
+        self.hdmi_mode(nxt)
+
     def _presenting(self):
         x = self._req("/getxml?location=/Status/Conference/Presentation")
         return bool(re.search(r"<LocalInstance", x)) or bool(re.search(r"<Mode[^>]*>(Sending|LocalOnly)<", x))
@@ -108,6 +134,9 @@ class DX80:
             if self._presenting():
                 return True
             cid, desc = self._pc_connector()
+            if not cid and "HDMI/True/Unsupported" in desc and self.hdmi_mode:
+                self._fix_mode()
+                return False
             if not cid:
                 if desc != getattr(self, "_last_desc", None):
                     self.log("  (varning: DX80 ser ingen signal från Pi:n på någon ingång: %s)" % desc)

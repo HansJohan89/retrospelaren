@@ -12,6 +12,7 @@ Det hubben gör åt appen (app.html):
 import glob
 import json
 import os
+import re
 import subprocess
 import threading
 import time
@@ -50,7 +51,33 @@ class AppSupport:
                 out.append("%s saknas" % cmd[0])
             except Exception as e:
                 out.append("%s: %s" % (cmd[0], e))
+        try:
+            o, cur, modes = self.hdmi_mode()
+            out.append("läge %s på %s" % (cur, o))
+        except Exception as e:
+            out.append("wlr-randr: %s" % e)
         self.log("  Skärmutgång: " + "; ".join(out))
+
+    def hdmi_mode(self, mode=None):
+        """Utan mode: (utgång, nuvarande läge, alla lägen) från wlr-randr. Med mode: byt till det."""
+        env = self._wayland_env()
+        r = subprocess.run(["wlr-randr"], capture_output=True, timeout=8, env=env)
+        txt = r.stdout.decode("utf-8", "replace")
+        out = next((ln.split()[0] for ln in txt.splitlines() if ln and not ln[0].isspace()), None)
+        modes, cur = [], None
+        for ln in txt.splitlines():
+            m = re.match(r"\s+(\d+x\d+) px, ([\d.]+) Hz(.*)", ln)
+            if m:
+                mm = "%s@%s" % (m.group(1), m.group(2))
+                modes.append(mm)
+                if "current" in m.group(3):
+                    cur = mm
+        if mode and out:
+            r = subprocess.run(["wlr-randr", "--output", out, "--mode", mode if mode.endswith("Hz") else mode + "Hz"], capture_output=True, timeout=10, env=env)
+            ok = r.returncode == 0
+            self.log("  -> Pi:ns skärmläge %s -> %s%s" % (cur, mode, "" if ok else " (misslyckades: %s)" % r.stderr.decode("utf-8", "replace").strip()[:120]))
+            return ok
+        return out, cur, modes
 
     def hdmi_on(self, quiet=False):
         """Tänd Pi:ns HDMI-utgång (släckt utgång = ingen signal = DX80:n visar sin egen skärm)

@@ -103,7 +103,7 @@ class Hub:
         self.clip_audio = ClipAudio(self.sonos, log)    # (äldre: klippens ljud via AirPlay)
         self.nest = NestCast(self, log)                  # Nest Hub som visningsskärm
         self.app = AppSupport(self, log)                 # appen: skärmbild, rummet, timers
-        self.dx80 = DX80(log, self.app.hdmi_on)          # skärmen i skåpet: håll den vaken
+        self.dx80 = DX80(log, self.app.hdmi_on, self.app.hdmi_mode)          # skärmen i skåpet: håll den vaken
         self.gamepad = Gamepad(self, log)                # handkontrollen (Stadia eller annan spelkontroll)
         self.clip_stream = ClipStream(self, log)        # klippens ljud spelas av Sonos som en ljudström
         self.timeline = Timeline(self, os.path.join(HERE, "timeline_state.json"), log)
