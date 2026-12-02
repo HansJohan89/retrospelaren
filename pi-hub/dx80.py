@@ -83,6 +83,48 @@ class DX80:
     def _cmd(self, xml):
         return self._req("/putxml", "<Command>%s</Command>" % xml)
 
+    # ---- visa Pi:ns bild (HDMI-ingången) ----
+    def _pc_connector(self):
+        """Den HDMI-ingång som har signal (Pi:n), som (id, beskrivning av alla ingångar)."""
+        x = self._req("/getxml?location=/Status/Video/Input")
+        best, desc = None, []
+        for m in re.finditer(r'<Connector item="(\d+)"[^>]*>(.*?)</Connector>', x, re.S):
+            cid, body = m.group(1), m.group(2)
+            sig = re.search(r"<SignalState[^>]*>([^<]+)<", body)
+            con = re.search(r"<Connected[^>]*>([^<]+)<", body)
+            typ = re.search(r"<Type[^>]*>([^<]+)<", body)
+            desc.append("%s:%s/%s/%s" % (cid, typ.group(1) if typ else "?", con.group(1) if con else "?", sig.group(1) if sig else "?"))
+            if sig and sig.group(1).strip() == "OK" and (not typ or "HDMI" in typ.group(1) or "DVI" in typ.group(1)):
+                best = best or cid
+        return best, ", ".join(desc)
+
+    def _presenting(self):
+        x = self._req("/getxml?location=/Status/Conference/Presentation")
+        return bool(re.search(r"<LocalInstance", x)) or bool(re.search(r"<Mode[^>]*>(Sending|LocalOnly)<", x))
+
+    def show_pc(self, why=""):
+        """Ser till att DX80:n visar Pi:ns bild i helskärm (som 'Visa PC' på skärmen)."""
+        try:
+            if self._presenting():
+                return True
+            cid, desc = self._pc_connector()
+            if not cid:
+                if desc != getattr(self, "_last_desc", None):
+                    self.log("  (varning: DX80 ser ingen signal från Pi:n på någon ingång: %s)" % desc)
+                    self._last_desc = desc
+                return False
+            for xml in ('<Presentation><Start command="True"><ConnectorId>%s</ConnectorId><SendingMode>LocalOnly</SendingMode></Start></Presentation>' % cid,
+                        '<Presentation><Start command="True"><ConnectorId>%s</ConnectorId></Start></Presentation>' % cid):
+                r = self._cmd(xml)
+                if "Error" not in r and "status=\"Error\"" not in r:
+                    self.log("  -> DX80: visar Pi:ns bild (ingång %s%s)" % (cid, ", " + why if why else ""))
+                    return True
+                err = re.sub(r"<[^>]+>", " ", r)
+            self.log("(varning: DX80 ville inte visa ingång %s: %s)" % (cid, " ".join(err.split())[:200]))
+        except Exception as e:
+            self._fail(e)
+        return False
+
     def _set_want(self, on):
         if self.want_on != on:
             self.want_on = on
@@ -110,8 +152,10 @@ class DX80:
                 if st != "Off":
                     self._cmd('<Standby><Deactivate command="True"/></Standby>')
                     self.log("  -> DX80: väckt ur viloläget (%s%s)" % (st, ", " + why if why else ""))
+                    time.sleep(2)
                 else:
                     self._cmd('<Standby><ResetTimer command="True"><Delay>480</Delay></ResetTimer></Standby>')
+                self.show_pc(why)
                 self.fails = 0
             except Exception as e:
                 self._fail(e)
@@ -162,6 +206,11 @@ class DX80:
                     pass
             time.sleep(30)
         self.log("DX80-skärmen styrs på %s (håller den vaken medan skärmen är på)." % self.login["host"])
+        try:
+            cid, desc = self._pc_connector()
+            self.log("  DX80: viloläge %s, ingångar %s, visar Pi:n: %s" % (self.standby_state(), desc, "ja" if self._presenting() else "nej"))
+        except Exception as e:
+            self._fail(e)
         while True:
             try:
                 if self.want_on:
@@ -175,6 +224,8 @@ class DX80:
                         self._wake("höll på att somna")
                     else:
                         self._cmd('<Standby><ResetTimer command="True"><Delay>480</Delay></ResetTimer></Standby>')
+                        with self.lock:
+                            self.show_pc()
                 self.fails = 0
             except Exception as e:
                 self._fail(e)
