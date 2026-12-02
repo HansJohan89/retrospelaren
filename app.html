@@ -847,7 +847,8 @@ function schedWhenBig(w){ w = w || {}; if ((w.kind || "time") === "time") return
 function schedList(){
   const list = D.deck.schedules || [];
   // kommande: tider och larm i tidsordning (hubben räknar ut nästa gång, även sol-tider)
-  const up = (D.st.upcoming || []).slice().sort((a, b) => a.at - b.at).filter(u => u.at * 1000 - Date.now() < 7 * 864e5).slice(0, 6);
+  const up = (D.st.upcoming || []).slice().sort((a, b) => a.at - b.at).filter(u => u.at * 1000 - Date.now() < 7 * 864e5)
+    .filter(u => String(u.id).startsWith("alarm-") || sceneOf((list.find(s => String(s.id) === String(u.id)) || {}).scene)).slice(0, 6);
   let h = "";
   if (up.length) h += `<div class="card"><div class="lbl">Det här händer härnäst</div>${up.map(u => { const isAl = String(u.id).startsWith("alarm-");
       const a = isAl ? alarmOf(String(u.id).slice(6)) : null, x = isAl ? null : list.find(s => String(s.id) === String(u.id));
