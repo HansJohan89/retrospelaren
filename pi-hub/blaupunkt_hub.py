@@ -88,7 +88,6 @@ class Hub:
         self.plex = Plex(cfg.get("plex"), log, self.sonos.art_upload, lambda lst: self.post_json("/api/plex", lst, timeout=20))
         deck_cfg = cfg.get("deck") or {}
         self.deck = DeckRuntime(self, deck_cfg, log, device_factory) if deck_cfg.get("enabled", True) else None
-        self.dx80 = DX80(log)                            # skärmen i skåpet: håll den vaken
         self.jalusi = Jalusi(cfg.get("jalusi"), log, self.on_jalusi)
         self._tl = threading.local()
         self.out_q = queue.Queue()           # kommandon till sidan (/api/send)
@@ -104,6 +103,7 @@ class Hub:
         self.clip_audio = ClipAudio(self.sonos, log)    # (äldre: klippens ljud via AirPlay)
         self.nest = NestCast(self, log)                  # Nest Hub som visningsskärm
         self.app = AppSupport(self, log)                 # appen: skärmbild, rummet, timers
+        self.dx80 = DX80(log, self.app.hdmi_on)          # skärmen i skåpet: håll den vaken
         self.gamepad = Gamepad(self, log)                # handkontrollen (Stadia eller annan spelkontroll)
         self.clip_stream = ClipStream(self, log)        # klippens ljud spelas av Sonos som en ljudström
         self.timeline = Timeline(self, os.path.join(HERE, "timeline_state.json"), log)
@@ -812,6 +812,7 @@ class Hub:
         if self.lights.enabled:
             loops += [self._tradfri_list_loop, self._inputs_loop]
         self.timeline.start_loops()
+        threading.Thread(target=self.app.display_diag, daemon=True).start()
         if self.plex.enabled:
             loops.append(self._plex_loop)
         if (self.cfg.get("mqtt") or {}).get("listen"):

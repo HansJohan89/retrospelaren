@@ -37,6 +37,43 @@ class AppSupport:
                 env["WAYLAND_DISPLAY"] = os.path.basename(socks[0])
         return env
 
+    # ---------- Pi:ns HDMI-utgång ----------
+    def display_diag(self):
+        """Loggar om Pi:ns skärmutgång är på och om något släcker den (swayidle)."""
+        env = self._wayland_env()
+        out = []
+        for cmd in (["wlopm"], ["pgrep", "-a", "swayidle"]):
+            try:
+                r = subprocess.run(cmd, capture_output=True, timeout=5, env=env)
+                out.append("%s: %s" % (cmd[0], (r.stdout or r.stderr).decode("utf-8", "replace").strip().replace("\n", " | ")[:200] or "-"))
+            except FileNotFoundError:
+                out.append("%s saknas" % cmd[0])
+            except Exception as e:
+                out.append("%s: %s" % (cmd[0], e))
+        self.log("  Skärmutgång: " + "; ".join(out))
+
+    def hdmi_on(self, quiet=False):
+        """Tänd Pi:ns HDMI-utgång (släckt utgång = ingen signal = DX80:n visar sin egen skärm)
+        och stoppa skärmsläckaren (swayidle) så att den inte släcker den igen."""
+        env = self._wayland_env()
+        try:
+            k = subprocess.run(["pkill", "-x", "swayidle"], capture_output=True, timeout=5)
+            if k.returncode == 0:
+                self.log("  -> stängde av Pi:ns skärmsläckare (swayidle)")
+        except Exception:
+            pass
+        try:
+            r = subprocess.run(["wlopm"], capture_output=True, timeout=5, env=env)
+            txt = r.stdout.decode("utf-8", "replace")
+            if " off" in txt or not quiet:
+                subprocess.run(["wlopm", "--on", "*"], capture_output=True, timeout=5, env=env)
+                if " off" in txt:
+                    self.log("  -> tände Pi:ns HDMI-utgång (den var släckt)")
+        except FileNotFoundError:
+            pass
+        except Exception as e:
+            self.log("(varning: HDMI-utgången: %s)" % e)
+
     def screenshot(self):
         if not self.shot_lock.acquire(blocking=False):
             return

@@ -17,6 +17,8 @@ if [ -f "$CONF" ]; then
 fi
 # Nest Hub som visningsskärm (hub/nestcast.py)
 python3 -c "import pychromecast" 2>/dev/null || pip3 install --break-system-packages -q pychromecast
+# Pi:ns skärmsläckare av: släckt HDMI = ingen signal = DX80:n visar sin egen skärm (hubben sköter vilan)
+command -v raspi-config >/dev/null && sudo raspi-config nonint do_blanking 1 || true
 # Tapo-lampor, t.ex. ljuslisten (hub/tapo.py): python-kasa (kräver Python 3.11 eller nyare)
 python3 -c "import kasa" 2>/dev/null || pip3 install --break-system-packages -q python-kasa || echo "VARNING: python-kasa gick inte att installera (Tapo-lamporna fungerar inte)"
 # Handkontrollen (hub/gamepad.py): läsa spelkontroller och para med Bluetooth

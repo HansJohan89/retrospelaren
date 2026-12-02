@@ -43,8 +43,9 @@ def load_login():
 
 
 class DX80:
-    def __init__(self, log):
+    def __init__(self, log, hdmi_on=None):
         self.log = log
+        self.hdmi_on = hdmi_on                 # tänder Pi:ns HDMI-utgång (appsupport)
         self.login = load_login()
         self.want_on = True
         try:
@@ -93,11 +94,16 @@ class DX80:
 
     def wake(self, why=""):
         self._set_want(True)
-        if not self.enabled:
-            return
         threading.Thread(target=self._wake, args=(why,), daemon=True).start()
 
     def _wake(self, why):
+        if self.hdmi_on:
+            try:
+                self.hdmi_on(True)
+            except Exception:
+                pass
+        if not self.enabled:
+            return
         with self.lock:
             try:
                 st = self.standby_state()
@@ -148,8 +154,13 @@ class DX80:
             self.wake(c.split(":")[0])
 
     def loop(self):
-        if not self.enabled:
-            return
+        while not self.enabled:                    # ingen DX80-inloggning: håll ändå Pi:ns utgång tänd
+            if self.want_on and self.hdmi_on:
+                try:
+                    self.hdmi_on(True)
+                except Exception:
+                    pass
+            time.sleep(30)
         self.log("DX80-skärmen styrs på %s (håller den vaken medan skärmen är på)." % self.login["host"])
         while True:
             try:
@@ -158,6 +169,8 @@ class DX80:
                     if st != self.last_state and self.last_state is not None:
                         self.log("  DX80: viloläge %s -> %s" % (self.last_state, st))
                     self.last_state = st
+                    if self.hdmi_on:
+                        self.hdmi_on(True)
                     if st != "Off":
                         self._wake("höll på att somna")
                     else:
