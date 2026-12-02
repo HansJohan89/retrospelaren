@@ -23,7 +23,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOGIN = os.path.join(HERE, "tapo_login.json")
 HOSTS = os.path.join(HERE, "tapo_hosts.json")      # adresserna där lamporna fanns förra gången
-STEP = 0.25                 # minsta tid mellan två kommandon till samma lampa (oftare ger timeouts)
+STEP_MIN = 0.07             # kortaste tid mellan två kommandon till samma lampa (annars styr svarstiden)
 
 try:
     from kasa import Discover, Credentials, Module, LightState
@@ -347,36 +347,45 @@ class Tapo:
         return p
 
     def _worker(self, lamp):
-        last_p, last_at = None, 0.0
+        """Skickar lampans läge medan det glider. Så tätt som listen hinner svara (anropen går ett i
+        taget, så takten styrs av svarstiden), men glesare en stund om den börjar krångla."""
+        last_p, last_at, step = None, 0.0, STEP_MIN
+        n, lat_sum, stat_at = 0, 0.0, time.time()
         while True:
-            lamp.wake.wait(STEP)
+            lamp.wake.wait(step)
             lamp.wake.clear()
+            gap = step - (time.time() - last_at)
+            if gap > 0:
+                time.sleep(gap)
             with lamp.lock:
                 if lamp.target is None:
                     continue
                 now = time.time()
-                st = self._now(lamp, now)
+                st = self._now(lamp, now)                   # läget just nu (efter väntan, inte före)
                 done = now >= lamp.t1
             p = self._params(lamp, st)
-            if p == last_p and done:
-                continue
-            gap = STEP - (time.time() - last_at)
-            if gap > 0:
-                time.sleep(gap)
             if p == last_p:
+                if not done:
+                    lamp.wake.set()
                 continue
+            t0 = time.time()
             try:
                 with lamp.io:
                     self._run(lamp.dev.modules[Module.Light].set_state(LightState(
                         light_on=p["device_on"], brightness=p.get("brightness"), hue=p.get("hue"),
                         saturation=p.get("saturation"), color_temp=p.get("color_temp"))), 5)
                 last_p, last_at = p, time.time()
+                n, lat_sum = n + 1, lat_sum + (last_at - t0)
+                step = max(STEP_MIN, step * 0.85)              # går bra: tillbaka mot full takt
                 lamp.fails = 0
                 with lamp.lock:
                     lamp.cur = st
+                if not done:
+                    lamp.wake.set()
             except Exception as e:
                 lamp.fails += 1
                 last_at = time.time()
+                step = min(1.0, step * 2)                      # krånglar: glesare en stund
                 if lamp.fails in (1, 10):
                     self.log('  (varning: Tapo "%s" svarade inte: %s)' % ((self.info.get(lamp.id) or {}).get("name", lamp.id), str(e) or type(e).__name__))
                 if lamp.fails >= 3:
@@ -387,6 +396,10 @@ class Tapo:
                     except Exception:
                         pass
                 lamp.wake.set()                            # försök igen
+            if n and time.time() - stat_at > 300:
+                self.log('  Tapo "%s": %d ändringar senaste %d min, svarstid %d ms' % ((self.info.get(lamp.id) or {}).get("name", lamp.id),
+                         n, round((time.time() - stat_at) / 60), round(lat_sum / n * 1000)))
+                n, lat_sum, stat_at = 0, 0.0, time.time()
 
 
 def _test(user, pw):
