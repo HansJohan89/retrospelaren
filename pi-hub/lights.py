@@ -415,7 +415,8 @@ class Lights:
         ok = 0
         if self.tapo is not None and items:
             for lid in [k for k in items if self._is_tapo(k)]:
-                if self.tapo.set(lid, dict(items[lid], on=True), transition):
+                # listen glider en sekund mot varje nytt mål (målet byts oftare än så): mjukt, inga hopp
+                if self.tapo.set(lid, dict(items[lid], on=True), max(1.0, transition or 0)):
                     ok += 1
             items = {k: v for k, v in items.items() if not self._is_tapo(k)}
         api = self._get_api()

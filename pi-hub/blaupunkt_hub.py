@@ -47,7 +47,7 @@ from appsupport import AppSupport  # noqa: E402
 from gamepad import Gamepad        # noqa: E402
 from clipstream import ClipStream  # noqa: E402
 
-VERSION = "3.2"
+VERSION = "3.3"
 START_AT = time.time()
 HUB_CMD_PREFIXES = ("kiosk:", "bpmenu:", "screen-on", "screen-off", "screen-toggle", "dx80:", "screen-shot", "hub-update", "gamepad:", "lightgroups", "watch:", "sonos-focus:", "timer:", "timer-off:", "nest:", "alarm:", "sleep:", "clip-sonos:", "clip-audio:", "scene-stop:", "plug:", "light:", "sonos-vol:", "sonos:", "mqtt:", "http:", "sys:", "deck:", "scene:", "lamps-set:")
 _log_lock = threading.Lock()

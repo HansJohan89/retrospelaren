@@ -23,7 +23,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOGIN = os.path.join(HERE, "tapo_login.json")
 HOSTS = os.path.join(HERE, "tapo_hosts.json")      # adresserna där lamporna fanns förra gången
-STEP = 0.4                  # minsta tid mellan två kommandon till samma lampa (oftare ger timeouts)
+STEP = 0.3                  # minsta tid mellan två kommandon till samma lampa (oftare ger timeouts)
 
 try:
     from kasa import Discover, Credentials, Module, LightState
@@ -272,6 +272,11 @@ class Tapo:
         lamp = self.lamps.get(str(lid))
         if lamp is None or not isinstance(s, dict):
             return False
+        info = self.info.get(lamp.id) or {}
+        if s.get("kind") == "white" and not info.get("temp") and info.get("color"):
+            # färglist utan vitt: varmvitt görs som en färg, så att övergången mot färger blir mjuk (inget hopp)
+            t = max(0.0, min(100.0, float(s.get("temp", 35))))
+            s = dict(s, kind="color", hs=(29.0, 0.70 - 0.65 * t / 100))
         with lamp.lock:
             base = lamp.target or lamp.cur
             tgt = self._internal(s, base)
