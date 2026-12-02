@@ -50,6 +50,8 @@ class AppSupport:
                 self.log("(varning: skärmbilden: grim saknas, kör uppdatera-pi.bat)")
                 self.last_shot = time.time() + 600
                 return
+            if r.returncode != 0 and b"jpeg" in r.stderr:      # grim byggd utan jpeg: ta png i stället
+                r = subprocess.run(["grim", "-s", "0.5", "-t", "png", "-l", "6", "-"], capture_output=True, timeout=10, env=self._wayland_env())
             if r.returncode != 0 or not r.stdout:
                 self.log("(varning: skärmbilden: %s)" % (r.stderr.decode("utf-8", "replace").strip()[:200] or "grim misslyckades"))
                 return
