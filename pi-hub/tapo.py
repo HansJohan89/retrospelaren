@@ -22,6 +22,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOGIN = os.path.join(HERE, "tapo_login.json")
+HOSTS = os.path.join(HERE, "tapo_hosts.json")      # adresserna där lamporna fanns förra gången
 STEP = 0.4                  # minsta tid mellan två kommandon till samma lampa (oftare ger timeouts)
 
 try:
@@ -115,17 +116,46 @@ class Tapo:
                 self.log("(varning: Tapo: sökningen misslyckades: %s)" % e)
             self.ready.set()
             # inga lampor än: sök ofta; annars någon gång i timmen (ny IP-adress, ny lampa)
-            time.sleep(60 if not self.lamps else 3600)
+            time.sleep(30 if not self.lamps else 3600)
+
+    def _known_hosts(self):
+        try:
+            with open(HOSTS, encoding="utf-8") as f:
+                return [str(h) for h in json.load(f) if h]
+        except Exception:
+            return []
 
     def discover(self):
         found = self._run(Discover.discover(credentials=self.creds, discovery_timeout=5), 30) or {}
+        # sändningen i nätet missar ibland en lampa: fråga adresserna där de fanns förra gången direkt
+        for host in self._known_hosts():
+            if host not in found:
+                try:
+                    dev = self._run(Discover.discover_single(host, credentials=self.creds, discovery_timeout=5), 20)
+                    if dev is not None:
+                        found[host] = dev
+                except Exception:
+                    pass
         n_new = 0
+        ok_hosts = []
         for host, dev in found.items():
-            try:
-                self._run(dev.update(), 10)
-            except Exception as e:
-                self.log('  (varning: Tapo: %s svarar inte på inloggningen: %s. Är Tredjepartskompatibilitet på (Tapo-appen: Jag > Tredjepartstjänster) och stämmer kontot? Kör uppdatera-pi.bat för att skriva in det igen)' % (host, e))
+            err = None
+            for attempt in range(3):
+                try:
+                    self._run(dev.update(), 15)
+                    err = None
+                    break
+                except Exception as e:
+                    err = e
+                    time.sleep(3)
+            if err is not None:
+                msg = str(err) or type(err).__name__
+                if "challenge" in msg or "credential" in msg.lower():
+                    self.log('  (varning: Tapo: %s godkänner inte inloggningen. Är Tredjepartskompatibilitet på (Tapo-appen: Jag > Tredjepartstjänster) och stämmer kontot? Kör uppdatera-pi.bat för att skriva in det igen)' % host)
+                else:
+                    self.log('  (varning: Tapo: %s svarar inte (%s). Dra ur listens ström i 10 s om det håller i sig.)' % (host, msg))
                 continue
+            ok_hosts.append(host)
             if Module.Light not in dev.modules:
                 continue
             lid = "tapo-" + str(dev.mac).replace(":", "").replace("-", "").lower()
@@ -154,6 +184,12 @@ class Tapo:
             else:
                 old.dev = dev
             self.info[lid] = info
+        if ok_hosts:
+            try:
+                with open(HOSTS, "w", encoding="utf-8") as f:
+                    json.dump(sorted(set(ok_hosts + [i.get("host") for i in self.info.values() if i.get("host")])), f)
+            except Exception:
+                pass
         if n_new and self.on_new:
             try:
                 self.on_new()
