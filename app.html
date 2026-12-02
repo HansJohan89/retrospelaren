@@ -398,6 +398,7 @@ function statusRows(){
     [hub, "Hubben (Pi:n)", hub ? "Ansluten" + (H.hub ? " · version " + H.hub.version + " · igång " + up(H.hub.up) : "") : "Svarar inte – är Pi:n på?"],
     [!fresh ? null : !dx.enabled ? null : dx.ok === false ? false : dx.want === false ? true : !!dx.pc, "Blaupunkt-skärmen (DX80)",
       !fresh ? "–" : !dx.enabled ? "Hubben styr inte DX80:n" : dx.ok === false ? "Svarar inte: " + (dx.err || "") : dx.want === false ? "Släckt (vilar)" : dx.pc ? "Tänd, visar Pi:ns bild" : "Tänd men visar inte Pi:ns bild (" + (dx.standby || "?") + ")"],
+    [!fresh || !H.screen ? null : H.screen.ok, "Blaupunkt-sidan (webbläsaren på Pi:n)", !fresh || !H.screen ? "–" : H.screen.ok ? "Igång" : "Svarar inte – hubben startar om webbläsaren"],
     [!fresh ? null : tr.ok, "Trådfri-lamporna", !fresh ? "–" : tr.ok ? tr.lamps + " lampor" : tr.enabled ? "Ingen kontakt med gatewayen" : "Inte inställt"],
     [!fresh || !tp.enabled ? null : tp.ok, "Tapo-lampor", !fresh ? "–" : !tp.enabled ? "Inte inställt (kör uppdatera-pi.bat när listen är på plats)" : tp.ok ? tp.lamps + " st" : "Hittar inga i nätet"],
     [!fresh ? null : so.ok, "Sonos", !fresh ? "–" : so.ok ? so.rooms + " rum" : "Hittar inga högtalare"],

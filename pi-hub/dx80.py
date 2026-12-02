@@ -109,7 +109,8 @@ class DX80:
             self.log("(varning: kan inte läsa Pi:ns skärmläge: %s)" % e)
             return
         if not self.mode_tries:
-            want = ["1920x1080@60", "1920x1080@50", "1280x720@60", "1920x1080@30"]
+            # 1280x720 först: i 1920x1080 får Chromium på Pi:n (1 GB) slut på minne; DX80:n skalar upp själv
+            want = ["1280x720@60", "1280x720@50", "1920x1080@60", "1920x1080@50"]
             for w in want:
                 hit = next((m for m in modes if m.startswith(w.split("@")[0] + "@") and abs(float(m.split("@")[1]) - float(w.split("@")[1])) < 0.6), None)
                 if hit and hit not in self.mode_tries:
@@ -124,6 +125,22 @@ class DX80:
             return
         self._tried.append(nxt)
         self.hdmi_mode(nxt)
+
+    def prefer_720(self):
+        """En gång per start: står Pi:n i 1920x1080 (för tungt för Chromium) byts den till 1280x720 i 60 Hz.
+        Klarar inte DX80:n det tar _fix_mode över som vanligt."""
+        if getattr(self, "_pref_done", False) or not self.hdmi_mode:
+            return
+        self._pref_done = True
+        try:
+            out, cur, modes = self.hdmi_mode()
+            hit = next((m for m in modes if m.startswith("1280x720@") and abs(float(m.split("@")[1]) - 60) < 0.6), None)
+            if cur and not cur.startswith("1280x720@") and hit:
+                self.log("  Pi:ns skärmläge %s är för tungt för Chromium, byter till %s" % (cur, hit))
+                self.mode_tries, self._tried = [], [hit]
+                self.hdmi_mode(hit)
+        except Exception as e:
+            self.log("(varning: skärmläget: %s)" % e)
 
     def _presenting(self):
         x = self._req("/getxml?location=/Status/Conference/Presentation")
@@ -280,6 +297,7 @@ class DX80:
                         self._wake("höll på att somna")
                     else:
                         self._cmd('<Standby><ResetTimer command="True"><Delay>480</Delay></ResetTimer></Standby>')
+                        self.prefer_720()
                         with self.lock:
                             self.show_pc()
                     self.health = {"ok": True, "standby": st, "pc": st == "Off" and self._presenting(), "at": time.time()}

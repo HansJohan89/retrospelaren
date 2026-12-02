@@ -47,7 +47,7 @@ from appsupport import AppSupport  # noqa: E402
 from gamepad import Gamepad        # noqa: E402
 from clipstream import ClipStream  # noqa: E402
 
-VERSION = "3.0"
+VERSION = "3.1"
 START_AT = time.time()
 HUB_CMD_PREFIXES = ("bpmenu:", "screen-on", "screen-off", "screen-toggle", "dx80:", "screen-shot", "hub-update", "gamepad:", "lightgroups", "watch:", "sonos-focus:", "timer:", "timer-off:", "nest:", "alarm:", "sleep:", "clip-sonos:", "clip-audio:", "scene-stop:", "plug:", "light:", "sonos-vol:", "sonos:", "mqtt:", "http:", "sys:", "deck:", "scene:", "lamps-set:")
 _log_lock = threading.Lock()
@@ -248,11 +248,26 @@ class Hub:
         return h
 
     def _health_loop(self):
+        last_restart = 0.0
         while True:
+            h = None
             try:
-                self.post_json("/api/tradfri-list", {"health": self._health()}, timeout=8)
-            except Exception:
-                pass
+                h = self._health()
+                age = (self.get_json("/api/screenbeat", timeout=8) or {}).get("age")
+                h["screen"] = {"ok": age is not None and age < 90, "age": age}
+                # Blaupunkt-sidan har slutat höra av sig (Chromium kraschade eller hängde sig): starta om webbläsaren.
+                # kiosk.sh startar den igen av sig själv. Inte oftare än var 5:e minut, och inte precis efter start.
+                if age is not None and age > 120 and time.time() - START_AT > 240 and time.time() - last_restart > 300:
+                    last_restart = time.time()
+                    r = subprocess.run(["pkill", "-f", "chromium"], capture_output=True, timeout=10)
+                    log("  -> Blaupunkt-sidan har inte hörts av på %d s: startar om webbläsaren%s" % (age, "" if r.returncode == 0 else " (hittade ingen Chromium)"))
+            except Exception as e:
+                log("(varning: statuskollen: %s)" % e)
+            if h is not None:
+                try:
+                    self.post_json("/api/tradfri-list", {"health": h}, timeout=8)
+                except Exception:
+                    pass
             time.sleep(30)
 
     def _remote_log_loop(self):

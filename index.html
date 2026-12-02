@@ -4253,6 +4253,8 @@ function hideHighlights(quick, keepAudio){
 // När en ny version av sidan har lagts ut laddar sidan om sig själv, så att skärmen i skåpet
 // alltid har den senaste utan att någon behöver röra den. Det väntar tills det passar: inte mitt
 // i väckningen, och inte medan radion spelar i den här webbläsaren (då skulle ljudet avbrytas).
+// livstecken från skärmen i skåpet: kraschar Chromium (Aw, Snap!) slutar det, och hubben startar om webbläsaren
+if (LITE) setInterval(() => { fetch("/api/screenbeat?ping=1", { cache:"no-store" }).catch(() => {}); }, 20000);
 function watchVersion(){
   let mine = "";
   const check = async () => {

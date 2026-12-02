@@ -398,6 +398,7 @@ function nestProblems(){
   const dx = H.dx80 || {};
   if (dx.enabled && dx.ok === false) out.push("Blaupunkt-skärmen svarar inte");
   else if (dx.enabled && dx.want !== false && dx.ok && !dx.pc) out.push("Blaupunkt visar inte Pi:ns bild");
+  if (H.screen && !H.screen.ok) out.push("Blaupunkt-sidan startar om");
   if (H.tradfri && H.tradfri.enabled && !H.tradfri.ok) out.push("Ingen kontakt med Trådfri");
   if (H.sonos && !H.sonos.ok) out.push("Hittar inte Sonos");
   return out;

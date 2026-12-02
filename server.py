@@ -269,7 +269,8 @@ def patch_deck(data):
 SONOS_ART = {}
 SCRCOL = {"seq": 0, "r": None, "at": 0.0, "want": 0.0}   # skärmens färger från Blaupunkt/Nest Hub-spelaren
 SCRCOL_COND = threading.Condition()
-NEST_BEAT = {"at": 0.0}           # när appen på Nest Hub senast hörde av sig (hubben kollar att den syns)
+NEST_BEAT = {"at": 0.0}
+SCREEN_BEAT = {"at": time.time()}         # när Blaupunkt-sidan på Pi:n senast hörde av sig (hubben startar om Chromium annars)           # när appen på Nest Hub senast hörde av sig (hubben kollar att den syns)
 HUB_LOG = []                      # senaste raderna från hubbens och skärmens logg (se /api/hublog)
 PLEX_LIST = {}                    # filmtips från Plex, skickade av hubben (bara i minnet)
 
@@ -1582,6 +1583,10 @@ class Handler(SimpleHTTPRequestHandler):
                         SCRCOL_COND.wait(end - time.time())
                     out = {"seq": SCRCOL["seq"], "r": SCRCOL["r"], "age": time.time() - SCRCOL["at"] if SCRCOL["at"] else 1e9}
                 return self._json(out)
+            if path == "/api/screenbeat":
+                if q.get("ping"):
+                    SCREEN_BEAT["at"] = time.time()
+                return self._json({"age": time.time() - SCREEN_BEAT["at"] if SCREEN_BEAT["at"] else None})
             if path == "/api/nestbeat":
                 if q.get("ping"):
                     NEST_BEAT["at"] = time.time()
