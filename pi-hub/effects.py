@@ -51,6 +51,11 @@ class Effects:
             e = self.running.pop(str(lid), None)
         if e:
             e["stop"].set()
+            # vänta tills effekten släppt lampan: annars kan dess sista kommando komma fram efter
+            # det nya läget (t.ex. en släckt lampa som tänds igen av en eld-effekt som höll på)
+            th = e.get("th")
+            if th is not None and th is not threading.current_thread() and th.is_alive():
+                th.join(3.0)
 
     def stop_run(self, run):
         with self.lock:
@@ -76,8 +81,12 @@ class Effects:
         sp = SPEED.get((eff or {}).get("speed") or "normal", 1.0)
         lamp = dict(lamp or {}, id=str(lid), region=(eff or {}).get("region") or "all",
                     csat=float((eff or {}).get("sat", 70)) / 100, cbri=float((eff or {}).get("bri", 70)) / 100)
-        threading.Thread(target=self._wrap, args=(fn, str(lid), b, sp, lamp, stop, run),
-                         daemon=True, name="effekt-%s-%s" % (kind, lid)).start()
+        th = threading.Thread(target=self._wrap, args=(fn, str(lid), b, sp, lamp, stop, run),
+                              daemon=True, name="effekt-%s-%s" % (kind, lid))
+        with self.lock:
+            if self.running.get(str(lid), {}).get("stop") is stop:
+                self.running[str(lid)]["th"] = th
+        th.start()
 
     def _wrap(self, fn, lid, base, sp, lamp, stop, run):
         self.log("    effekt %s på lampa %s" % (fn.__name__[1:], lid))
@@ -97,6 +106,8 @@ class Effects:
                     raise
                 except Exception:
                     pass
+            if stop.is_set() or run.stop.is_set():
+                raise StopIteration
             self.lights.apply_lamps({lid: dict(val, on=True)}, transition=tr)
 
         def wait(s):

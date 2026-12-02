@@ -22,7 +22,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOGIN = os.path.join(HERE, "tapo_login.json")
-STEP = 0.15                 # minsta tid mellan två kommandon till samma lampa (sekunder)
+STEP = 0.4                  # minsta tid mellan två kommandon till samma lampa (oftare ger timeouts)
 
 try:
     from kasa import Discover, Credentials, Module, LightState
@@ -187,7 +187,7 @@ class Tapo:
             lamp.io.release()
         out = {"on": bool(st.light_on)}
         if st.brightness:
-            out["dim"] = max(1, int(st.brightness))
+            out["dim"] = max(1, round((int(st.brightness) - 10) / 0.9))   # tillbaka till scenernas 1–100
         if st.color_temp:
             k0, k1 = self.info[lamp.id]["krange"]
             out.update(kind="white", temp=max(0, min(100, round((st.color_temp - k0) / (k1 - k0) * 100))))
@@ -291,7 +291,8 @@ class Tapo:
         if not st["on"]:
             return {"device_on": False}
         info = self.info.get(lamp.id) or {}
-        p = {"device_on": True, "brightness": int(round(max(1, min(100, st["dim"]))))}
+        # Ljuslisten syns knappt under ~10 %: 1–100 i scenerna blir 10–100 på listen
+        p = {"device_on": True, "brightness": int(round(10 + 0.9 * max(1, min(100, st["dim"]))))}
         if st["mode"] == "white" and info.get("temp"):
             k0, k1 = info.get("krange") or (2500, 6500)
             p["color_temp"] = int(round(k0 + (k1 - k0) * st["t"] / 100))
