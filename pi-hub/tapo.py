@@ -23,7 +23,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOGIN = os.path.join(HERE, "tapo_login.json")
 HOSTS = os.path.join(HERE, "tapo_hosts.json")      # adresserna där lamporna fanns förra gången
-STEP = 0.3                  # minsta tid mellan två kommandon till samma lampa (oftare ger timeouts)
+STEP = 0.25                 # minsta tid mellan två kommandon till samma lampa (oftare ger timeouts)
 
 try:
     from kasa import Discover, Credentials, Module, LightState
@@ -326,6 +326,7 @@ class Tapo:
         if lamp.target is None or lamp.t1 <= lamp.t0 or now >= lamp.t1:
             return dict(lamp.target or lamp.cur)
         f = (now - lamp.t0) / (lamp.t1 - lamp.t0)
+        f = f * f * (3 - 2 * f)                     # mjuk start och mjukt slut, som en riktig toning
         return self._mix(lamp.start, lamp.target, f)
 
     def _params(self, lamp, st):
