@@ -117,7 +117,7 @@ class Tapo:
             try:
                 self._run(dev.update(), 10)
             except Exception as e:
-                self.log('  (varning: Tapo: %s svarar inte på inloggningen: %s. Är "Tredjepartskompatibilitet" på i Tapo-appen och stämmer kontot?)' % (host, e))
+                self.log('  (varning: Tapo: %s svarar inte på inloggningen: %s. Är Tredjepartskompatibilitet på (Tapo-appen: Jag > Tredjepartstjänster) och stämmer kontot? Kör uppdatera-pi.bat för att skriva in det igen)' % (host, e))
                 continue
             if Module.Light not in dev.modules:
                 continue
@@ -331,49 +331,75 @@ class Tapo:
                 lamp.wake.set()                            # försök igen
 
 
-def _setup():
-    """Frågar efter TP-Link-kontot och sparar det (körs av uppdatera-pi.bat)."""
-    import getpass
-    old = load_login()
-    if old and "--new" not in sys.argv:
-        print("Tapo: inloggningen finns redan (kör  python3 tapo.py --setup --new  för att byta).")
-        return
-    print("Tapo-lampor: ange ditt TP-Link-konto (samma som i Tapo-appen). Lämna tomt för att hoppa över.")
-    user = input("  E-post: ").strip()
-    if not user:
-        print("  Hoppar över Tapo.")
-        return
-    pw = getpass.getpass("  Lösenord (syns inte när du skriver): ")
-    fd = os.open(LOGIN + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump({"user": user, "password": pw}, f)
-    os.replace(LOGIN + ".tmp", LOGIN)
-    os.chmod(LOGIN, 0o600)
-    print("  Sparat. Söker efter Tapo-lampor ...")
-    if not HAVE_KASA:
-        print("  python-kasa saknas, kan inte söka nu.")
-        return
-
+def _test(user, pw):
+    """Söker Tapo-lampor och provar inloggningen. Ger (antal som svarade, antal där inloggningen gick)."""
     async def find():
+        ok = 0
         found = await Discover.discover(credentials=Credentials(user, pw), discovery_timeout=5)
         for host, dev in found.items():
             try:
                 await dev.update()
                 print("  Hittade: %s (%s) på %s" % (dev.alias, dev.model, host))
+                ok += 1
             except Exception as e:
-                print("  %s svarar men inloggningen gick inte: %s" % (host, e))
-                print('  Kolla: Tapo-appen > Jag > Tapo Lab > Tredjepartskompatibilitet = på, och samma konto.')
+                print("  %s svarar, men inloggningen gick inte." % host)
             finally:
                 try:
                     await dev.disconnect()
                 except Exception:
                     pass
-        if not found:
-            print("  Hittade inga Tapo-lampor (är listen på och på samma wifi som Pi:n?). Hubben fortsätter leta.")
+        return len(found), ok
     try:
-        asyncio.run(find())
+        return asyncio.run(find())
     except Exception as e:
         print("  Sökningen misslyckades: %s" % e)
+        return 0, 0
+
+
+def _setup():
+    """Frågar efter TP-Link-kontot och sparar det (körs av uppdatera-pi.bat). Finns det redan en
+    inloggning provas den först; går den inte frågar den efter kontot igen."""
+    import getpass
+    old = load_login()
+    if old and HAVE_KASA:
+        print("Tapo: provar den sparade inloggningen ...")
+        n, ok = _test(old["user"], old["password"])
+        if ok or not n:
+            if not n:
+                print("  Hittade inga Tapo-lampor just nu (är listen på?). Inloggningen sparas som den är.")
+            return
+        print("  Inloggningen fungerar inte. Skriv in kontot igen.")
+    elif old and "--new" not in sys.argv:
+        print("Tapo: inloggningen finns redan.")
+        return
+    print("Tapo-lampor: ange ditt TP-Link-konto, exakt som i Tapo-appen (stora och små bokstäver räknas).")
+    print("  Lämna tomt för att hoppa över.")
+    for attempt in range(3):
+        user = input("  E-post: ").strip()
+        if not user:
+            print("  Hoppar över Tapo.")
+            return
+        pw = getpass.getpass("  Lösenord (syns inte när du skriver): ")
+        fd = os.open(LOGIN + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump({"user": user, "password": pw}, f)
+        os.replace(LOGIN + ".tmp", LOGIN)
+        os.chmod(LOGIN, 0o600)
+        print("  Sparat. Söker efter Tapo-lampor ...")
+        if not HAVE_KASA:
+            print("  python-kasa saknas, kan inte söka nu.")
+            return
+        n, ok = _test(user, pw)
+        if ok:
+            print("  Klart.")
+            return
+        if not n:
+            print("  Hittade inga Tapo-lampor (är listen på och på samma wifi som Pi:n?). Hubben fortsätter leta.")
+            return
+        print("  Inloggningen gick inte. Kolla e-post och lösenord, och att Tredjepartskompatibilitet är på")
+        print("  (Tapo-appen: Jag > Tredjepartstjänster). Dra ur listens ström i 10 s om du nyss slog på den.")
+        if attempt < 2:
+            print("  Försök igen:")
 
 
 if __name__ == "__main__":
