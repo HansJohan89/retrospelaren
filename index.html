@@ -3486,7 +3486,12 @@ function scrLog(msg){
   try { fetch("/api/hublog", { method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify({ src:"skärm", lines:[String(msg).slice(0, 380)] }), keepalive:true }).catch(() => {}); } catch(e){}
 }
 let NEWVER = false;
+function unblankFor(c){
+  // TV, film och klipp ska synas: tänd bilden om den var släckt (svarta skiktet ligger över videon)
+  if (/^(svtlive:(?!\{"id":\s*"stop")|plexplay:|hl:|svt:)/.test(c) && state.blanked){ $("#blank").classList.remove("on"); state.blanked = false; start(); }
+}
 function runCmd(c){
+  unblankFor(c);
   // Ny version av sidan ute: ladda om först och utför sedan kommandot (annars kör en kanal som
   // står på i timmar den gamla versionen hela tiden)
   if (NEWVER && /^(svtlive|plexplay|svt|hl):/.test(c)){

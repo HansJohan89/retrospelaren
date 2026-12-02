@@ -415,7 +415,7 @@ function renderSkarm(){
     <div class="card"><div class="lbl">Just nu på skärmen</div>
       <div class="shot" onclick="shotTick(true)"><img id="shotImg" alt="" ${D.shotAt ? `src="/api/screenshot?t=${D.shotAt}"` : ""}><div class="ph" id="shotPh">Hubben tar en bild av Blaupunkt-skärmen medan appen är öppen.</div></div>
       <div class="shotmeta" id="shotMeta"></div>
-      <div class="row"><button class="btn big pri" onclick="send('open');toast('Skärmen öppnas')">${ic("power")} Öppna</button><button class="btn big" onclick="send('close');toast('Skärmen stängs')">Stäng</button><button class="btn sq" onclick="send('playpause')" aria-label="Spela/paus">${ic("play")}</button></div>
+      <div class="row"><button class="btn big pri" onclick="send('screen-on');toast('Skärmen tänds')">${ic("power")} Tänd</button><button class="btn big" onclick="send('screen-off');toast('Skärmen släcks')">Släck</button><button class="btn sq" onclick="send('playpause')" aria-label="Spela/paus">${ic("play")}</button></div>
     </div>
     <div class="card" id="nowCard"></div>
     <div class="card"><div class="lbl">Klipp och sändningar</div>

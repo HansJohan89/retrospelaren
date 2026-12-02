@@ -328,8 +328,7 @@ class Gamepad:
         elif cmd == "gp:vol-":
             sonos("vol-rel", -2)
         elif cmd == "gp:screen":
-            self.screen_open = not self.screen_open
-            h.run_cmd("open" if self.screen_open else "close", "local")
+            h.run_cmd("screen-toggle", "local")      # hubben vet om skärmen är på eller av
         elif cmd == "gp:tv-off":
             h.run_cmd('svtlive:{"id":"stop"}', "local")
         elif cmd == "gp:light":

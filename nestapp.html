@@ -378,7 +378,7 @@ function rHem(){
         ${sl ? `<button class="pill hot press" data-tap="go('larm')">${ic("moon")}<span>Tystnar ${hhmm(sl.end)}</span></button>` : ""}
         ${tm.map(t => `<button class="pill hot press" data-tap="go('larm')">${ic("timer")}<span>${esc(t.name)} <b class="cd" data-end="${t.end}"></b></span></button>`).join("")}
         ${runs.length ? `<button class="pill hot press" data-tap="go('scener')">${ic("spark")}<span>${runs.map(r => esc(r.name)).join(", ")}</span></button>` : ""}
-        <button class="pill press" id="bpBtn" data-tap="bpToggle()">${ic("tv")}<span>Blaupunkt-skärmen</span></button>
+        <button class="pill press${bpOpen ? " on" : ""}" id="bpBtn" data-tap="bpToggle()">${ic("tv")}<span>Blaupunkt-skärmen ${bpOpen ? "på" : "av"}</span></button>
         <button class="pill press" data-tap="learnStart()">${ic("star")}<span>Lär in handkontrollen</span></button>
       </div></div>
     <div class="np card">
@@ -389,8 +389,16 @@ function rHem(){
     </div></div>`;
   paintPlayer(true); tickCountdowns();
 }
-let bpOpen = store.get("bp", true);
-function bpToggle(){ bpOpen = !bpOpen; store.set("bp", bpOpen); send(bpOpen ? "open" : "close"); toast(bpOpen ? "Blaupunkt-skärmen öppnas" : "Blaupunkt-skärmen stängs"); }
+// Blaupunkt-skärmens läge kommer från hubben (vals.screen), inte från ett eget minne här
+let bpOpen = true;
+function bpToggle(){ bpOpen = !bpOpen; send("screen-toggle"); bpPaint(); toast(bpOpen ? "Blaupunkt-skärmen tänds" : "Blaupunkt-skärmen släcks"); }
+function bpPaint(){ const b = document.getElementById("bpBtn"); if (b){ b.classList.toggle("on", bpOpen); const t = b.querySelector("span"); if (t) t.textContent = bpOpen ? "Blaupunkt-skärmen på" : "Blaupunkt-skärmen av"; } }
+async function bpPoll(){
+  try { const j = await (await fetch("/api/deck/live?ev=0", { cache:"no-store" })).json();
+    const v = j.vals && j.vals.screen; if (v === "on" || v === "off"){ bpOpen = v === "on"; bpPaint(); } } catch(e){}
+  setTimeout(bpPoll, 5000);
+}
+setTimeout(bpPoll, 1500);
 // spelaren (Hem och mini-raden): målas om var gång, utan att bygga om något
 let lastPaint = "";
 function paintPlayer(force){
@@ -559,7 +567,7 @@ function rTvPage(pg){
 }
 function tvSeason(k){ const pg = TV.stack[TV.stack.length - 1]; pg.season = k; tvFetch({ k: "season", key: k }); render(true); }
 function tvEp(k){ const pg = TV.stack[TV.stack.length - 1]; (TV.kids[pg.season] || []).forEach(e => { if (e.key === k && !(TV.meta[k] || {}).full) TV.meta[k] = Object.assign({}, e); }); tvOpen({ k: "item", key: k }); }
-function bpEnsure(){ if (!bpOpen){ bpOpen = true; store.set("bp", true); send("open"); } }
+function bpEnsure(){ if (!bpOpen){ bpOpen = true; bpPaint(); send("screen-on"); } }
 // Var det ska spelas: Blaupunkt-skärmen (hubben) eller här på Nest Hub
 TV.where = store.get("tvwhere", "bp");
 function tvWhere(w){ TV.where = w; store.set("tvwhere", w); render(true); }

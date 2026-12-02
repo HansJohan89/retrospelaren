@@ -47,8 +47,8 @@ from appsupport import AppSupport  # noqa: E402
 from gamepad import Gamepad        # noqa: E402
 from clipstream import ClipStream  # noqa: E402
 
-VERSION = "2.6"
-HUB_CMD_PREFIXES = ("screen-shot", "hub-update", "gamepad:", "lightgroups", "watch:", "sonos-focus:", "timer:", "timer-off:", "nest:", "alarm:", "sleep:", "clip-sonos:", "clip-audio:", "scene-stop:", "plug:", "light:", "sonos-vol:", "sonos:", "mqtt:", "http:", "sys:", "deck:", "scene:", "lamps-set:")
+VERSION = "2.7"
+HUB_CMD_PREFIXES = ("screen-on", "screen-off", "screen-toggle", "dx80:", "screen-shot", "hub-update", "gamepad:", "lightgroups", "watch:", "sonos-focus:", "timer:", "timer-off:", "nest:", "alarm:", "sleep:", "clip-sonos:", "clip-audio:", "scene-stop:", "plug:", "light:", "sonos-vol:", "sonos:", "mqtt:", "http:", "sys:", "deck:", "scene:", "lamps-set:")
 _log_lock = threading.Lock()
 
 
@@ -104,6 +104,7 @@ class Hub:
         self.nest = NestCast(self, log)                  # Nest Hub som visningsskärm
         self.app = AppSupport(self, log)                 # appen: skärmbild, rummet, timers
         self.dx80 = DX80(log, self.app.hdmi_on, self.app.hdmi_mode)          # skärmen i skåpet: håll den vaken
+        self.dx80.on_change = lambda on: self.live_post({"vals": {"screen": "on" if on else "off"}})
         self.gamepad = Gamepad(self, log)                # handkontrollen (Stadia eller annan spelkontroll)
         self.clip_stream = ClipStream(self, log)        # klippens ljud spelas av Sonos som en ljudström
         self.timeline = Timeline(self, os.path.join(HERE, "timeline_state.json"), log)
@@ -233,6 +234,21 @@ class Hub:
             self.out_q.put(cmd)
             return
         try:
+            if cmd in ("screen-on", "screen-off", "screen-toggle"):
+                # Blaupunkt-skärmen på/av: hubben vet läget (DX80:n), bara bilden ändras, inte musiken
+                on = (not self.dx80.want_on) if cmd == "screen-toggle" else cmd == "screen-on"
+                if on:
+                    self.dx80.wake("tänd")
+                    self.out_q.put('screen:{"anim":"warm","pic":"on"}')
+                else:
+                    self.dx80.sleep("släck")
+                    self.out_q.put('screen:{"anim":"off","pic":"off"}')
+                self.live_post({"vals": {"screen": "on" if on else "off"}})
+                log("  -> Blaupunkt-skärmen %s" % ("tänds" if on else "släcks"))
+                return
+            if cmd == "dx80:status":
+                self.dx80.status()
+                return
             if cmd.startswith("light:"):
                 self.lights.submit(json.loads(cmd[6:]))
             elif cmd.startswith("plug:"):
@@ -813,6 +829,7 @@ class Hub:
             loops += [self._tradfri_list_loop, self._inputs_loop]
         self.timeline.start_loops()
         threading.Thread(target=self.app.display_diag, daemon=True).start()
+        self.live_post({"vals": {"screen": "on" if self.dx80.want_on else "off"}})
         if self.plex.enabled:
             loops.append(self._plex_loop)
         if (self.cfg.get("mqtt") or {}).get("listen"):

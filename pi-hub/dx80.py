@@ -154,9 +154,16 @@ class DX80:
             self._fail(e)
         return False
 
+    on_change = None                       # hubben: publicera skärmens läge (på/av) till apparna
+
     def _set_want(self, on):
         if self.want_on != on:
             self.want_on = on
+            if self.on_change:
+                try:
+                    self.on_change(on)
+                except Exception:
+                    pass
             try:
                 with open(STATE, "w", encoding="utf-8") as f:
                     json.dump({"on": on}, f)
@@ -201,6 +208,25 @@ class DX80:
                     self.log("  -> DX80: viloläge (%s)" % (why or "stängd"))
                 except Exception as e:
                     self._fail(e)
+        threading.Thread(target=go, daemon=True).start()
+
+    def status(self):
+        """Loggar allt om DX80:n (kommandot dx80:status)."""
+        def go():
+            try:
+                cid, desc = self._pc_connector() if self.enabled else (None, "ingen inloggning")
+                extra = ""
+                if self.hdmi_mode:
+                    try:
+                        o, cur, modes = self.hdmi_mode()
+                        extra = ", Pi:ns läge %s på %s" % (cur, o)
+                    except Exception as e:
+                        extra = ", Pi:ns läge okänt (%s)" % e
+                self.log("  DX80: ska vara %s, viloläge %s, ingångar %s, visar Pi:n: %s%s" % (
+                    "på" if self.want_on else "av", self.standby_state() if self.enabled else "?", desc,
+                    ("ja" if self._presenting() else "nej") if self.enabled else "?", extra))
+            except Exception as e:
+                self.log("(varning: DX80-status: %s)" % e)
         threading.Thread(target=go, daemon=True).start()
 
     def _fail(self, e):
