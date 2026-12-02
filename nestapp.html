@@ -690,14 +690,26 @@ function rScener(){
 }
 function scene(i){ const s = D.deck.scenes[i]; const was = held("sc:" + s.id, sceneRuns().some(r => String(r.id) === String(s.id))); hold("sc:" + s.id, !was, 8000); send("scene:" + s.id); toast(was ? s.name + ": tillbaka som innan" : s.name); render(true); }
 // Larm
-rLarm.sig = () => JSON.stringify([(D.deck.alarms || []).map(a => [a.id, a.time, a.on, a.days]), nextAlarm(), sleepOn(), timers().map(t => t.id)]);
+rLarm.sig = () => JSON.stringify([(D.deck.alarms || []).map(a => [a.id, a.time, a.on, a.days]), (D.deck.schedules || []).map(x => [x.id, x.on, x.scene, x.when, x.days]), (D.st.upcoming || []).map(u => u.at), nextAlarm(), sleepOn(), timers().map(t => t.id)]);
+// scener på tid: visas och slås på/av här (ändras i appen i mobilen)
+const sceneName = id => ((D.deck.scenes || []).find(s => String(s.id) === String(id)) || {}).name;
+function whenTxt(w){ w = w || {}; const off = +w.offset || 0; if ((w.kind || "time") === "time") return w.time || "00:00"; const s = w.kind === "sunrise" ? "Soluppgång" : "Solnedgång"; return off ? s + (off > 0 ? " +" : " −") + Math.abs(off) + " min" : s; }
+async function schedToggle(kind, id, on){
+  const L = kind === "alarm" ? D.deck.alarms : D.deck.schedules, x = (L || []).find(a => String(a.id) === String(id)); if (x) x.on = on; render(true);
+  try { await fetch("/api/sched-toggle", { method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify({ kind, id, on }) }); toast(on ? "På" : "Av"); } catch(e){ toast("Kunde inte spara"); }
+}
+const nextAt = id => ((D.st.upcoming || []).find(u => String(u.id) === String(id)) || {}).at;
 const DAYL = ["mån","tis","ons","tor","fre","lör","sön"];
 function daysText(d){ d = Array.isArray(d) && d.length ? d.slice().sort() : [0,1,2,3,4,5,6]; return d.length === 7 ? "varje dag" : d.join() === "0,1,2,3,4" ? "vardagar" : d.join() === "5,6" ? "helger" : d.map(i => DAYL[i]).join(", "); }
 function rLarm(){
   const al = D.deck.alarms || [], sl = sleepOn(), tm = timers();
   $("#v-larm").innerHTML = `<div class="alarmgrid"><div>
       <div class="h">Larm</div>
-      ${al.length ? al.map(a => `<div class="alm${a.on === false ? " off" : ""}"><b>${esc(a.time)}</b><span>${esc([a.name, daysText(a.days)].filter(Boolean).join(" · "))}</span></div>`).join("") : `<div class="empty" style="padding:20px">Inga larm. Lägg till dem i appen i mobilen.</div>`}
+      ${al.length ? al.map(a => `<div class="alm press${a.on === false ? " off" : ""}" data-tap="schedToggle('alarm','${esc(a.id)}',${a.on === false})"><b>${esc(a.time)}</b><span>${esc([a.name, daysText(a.days), a.on === false ? "av" : ""].filter(Boolean).join(" · "))}</span></div>`).join("") : `<div class="empty" style="padding:20px">Inga larm. Lägg till dem i appen i mobilen.</div>`}
+      <div class="h" style="margin-top:14px">Scener på tid</div>
+      ${(D.deck.schedules || []).length ? D.deck.schedules.map(x => { const nm = x.name || sceneName(x.scene), nx = nextAt(x.id);
+        return `<div class="alm press${x.on === false ? " off" : ""}" data-tap="schedToggle('sched','${esc(x.id)}',${x.on === false})"><b>${esc(whenTxt(x.when))}</b><span>${esc([nm || "Scenen finns inte", daysText(x.days), x.on === false ? "av" : nx ? "nästa " + hhmm(nx) : ""].filter(Boolean).join(" · "))}</span></div>`; }).join("")
+        : `<div class="empty" style="padding:20px">Inga scener på tid. Lägg till dem i appen i mobilen (Larm › Scener).</div>`}
     </div><div>
       <div class="h">Sov-timer</div>
       ${sl ? `<div class="card" style="margin-bottom:12px"><div class="count">${Math.max(0, Math.round((sl.end * 1000 - Date.now()) / 60000))} min</div><div class="mut" style="font-size:19px">${esc(sl.room)} tystnar ${hhmm(sl.end)}</div>

@@ -750,9 +750,10 @@ function renderLjus(){
       ${on && l.color ? `<div class="dots">${SWATCH.map((c, i) => `<button class="dot" style="background:${c}" onclick='lamp("${id}", ${JSON.stringify(i < 3 ? { kind:"white", temp: [15, 35, 75][i] } : { kind:"color", color:c })})'></button>`).join("")}</div>`
         : on && l.temp ? `<input type="range" class="range" min="0" max="100" value="${s.temp ?? 50}" oninput="busy();lampT('${id}',{kind:'white',temp:+this.value})">` : ""}</div>`; }).join("")}</div>`;
   const sch = D.deck.schedules || [];
-  html += `<div class="card"><div class="lbl">Tider</div>${sch.length ? sch.map((x, i) => { const sc = scenes.find(s => String(s.id) === String(x.scene));
-    return `<div class="setrow"><div><div class="t">${esc(x.name || (sc && sc.name) || "Tid")}</div><div class="s">${esc(whenText(x.when))} · ${esc(daysText(x.days))}${x.on !== false && nextOf(x.id) ? " · nästa " + hhmm(nextOf(x.id)) : ""}</div></div><button class="sw${x.on !== false ? " on" : ""}" onclick="toggleSched(${i})"></button></div>`; }).join("") : '<div class="hint">Inga tider ännu.</div>'}
-    <div class="row"><a class="btn ghost" href="/deck" target="_blank" rel="noopener">Bygg scener, tider och lampregler ›</a></div>
+  html += `<div class="card"><div class="lbl">Scener på tid <button class="more" onclick="openSched()">Alla ›</button></div>${sch.length ? sch.map((x, i) => { const sc = scenes.find(s => String(s.id) === String(x.scene));
+    return `<div class="setrow" style="cursor:pointer" onclick="openSched('${esc(x.id)}')"><div><div class="t">${esc(schedWhenBig(x.when))} · ${esc(x.name || (sc && sc.name) || "Tid")}</div><div class="s">${sc ? "" : '<span style="color:var(--bad);font-weight:700">scenen finns inte · </span>'}${esc(daysText(x.days))}${x.on !== false && nextOf(x.id) ? " · nästa " + hhmm(nextOf(x.id)) : ""}</div></div><button class="sw${x.on !== false ? " on" : ""}" onclick="event.stopPropagation();toggleSched(${i})"></button></div>`; }).join("") : '<div class="hint">Inga scener på tid ännu.</div>'}
+    <div class="row"><button class="btn" onclick="openSched();newSched()">${ic("plus")} Ny scen på tid</button></div>
+    <div class="row"><a class="btn ghost" href="/deck" target="_blank" rel="noopener">Bygg scener och lampregler ›</a></div>
     <div class="row"><button class="btn ghost" onclick="openInst('ljusgrupper')">${D.st.customGroups ? "Ändra dina ljusgrupper ›" : "Gruppera lamporna själv ›"}</button></div></div>`;
   html += `</div></div>`;
   if (!groups.length && !lamps.length && !scenes.length) html = `<div class="empty">Inga lampor ännu. Hubben skickar listan när den har kontakt med Trådfri-gatewayen.</div>`;
@@ -777,7 +778,7 @@ function hhmm(ts){ const d = new Date(ts * 1000), t = pad2(d.getHours()) + ":" +
 // ======================================================================
 // LARM: larm, timer, sov-timer
 // ======================================================================
-let LSEG = store.get("lseg", "alarm"), EDIT = null;
+let LSEG = store.get("lseg", "alarm"), EDIT = null, SEDIT = null;
 const ringing = () => (D.st.runs || []).filter(r => r.alarm && D.st.runsAt && Date.now() / 1000 - D.st.runsAt < 150);
 const alarmOf = id => (D.deck.alarms || []).find(a => a.id === String(id));
 const sleepOn = () => D.st.sleep && D.st.sleep.end && D.st.sleep.end * 1000 > Date.now() ? D.st.sleep : null;
@@ -790,13 +791,14 @@ function nextAlarm(){
 const minsLeft = ts => Math.max(0, Math.round((ts * 1000 - Date.now()) / 60000));
 function inText(ts){ const m = minsLeft(ts); return m >= 60 ? Math.floor(m / 60) + " h " + (m % 60) + " min" : m + " min"; }
 function renderLarm(live){
-  if (live && EDIT) return;                       // skriv inte över ett larm som ändras
+  if (live && (EDIT || SEDIT)) return;            // skriv inte över ett larm eller en tid som ändras
   const p = $("#p-larm");
   let html = ringing().map(r => { const a = alarmOf(r.alarm) || {};
     return `<div class="ring"><div class="ringT">${ic("bell")}<span>${esc(a.name || "Larmet")} ringer</span></div>
       <div class="row"><button class="btn big" onclick="send('alarm:snooze:${esc(r.alarm)}');setTimeout(tick,1200)">Snooza ${a.snooze || 9} min</button><button class="btn big pri" onclick="send('alarm:stop:${esc(r.alarm)}');setTimeout(tick,1200)">Stäng av</button></div></div>`; }).join("");
-  html += `<div class="seg3">${[["alarm","alarm","Larm"],["timer","timer","Timer"],["sleep","moon","Sov-timer"]].map(([k, i, t]) => `<button class="${LSEG === k ? "on" : ""}" onclick="LSEG='${k}';store.set('lseg','${k}');EDIT=null;renderLarm()">${ic(i)} ${t}</button>`).join("")}</div>`;
+  html += `<div class="seg3">${[["alarm","alarm","Larm"],["sched","sparkles","Scener"],["timer","timer","Timer"],["sleep","moon","Sov"]].map(([k, i, t]) => `<button class="${LSEG === k ? "on" : ""}" onclick="LSEG='${k}';store.set('lseg','${k}');EDIT=null;renderLarm()">${ic(i)} ${t}</button>`).join("")}</div>`;
   if (LSEG === "alarm") html += EDIT ? alarmEditor() : alarmList();
+  else if (LSEG === "sched") html += SEDIT ? schedEditor() : schedList();
   else if (LSEG === "timer") html += timerPanel();
   else html += sleepPanel();
   const y = window.scrollY; p.innerHTML = html; window.scrollTo(0, y);
@@ -837,6 +839,65 @@ function alarmEditor(){
   <div class="row"><button class="btn pri big" onclick="saveAlarm()">${ic("check")} Spara</button><button class="btn big" onclick="EDIT=null;renderLarm()">Avbryt</button></div>
   ${a._new ? "" : `<div class="row"><button class="btn bad big" onclick="deleteAlarm()">Ta bort larmet</button></div>`}`;
 }
+// ---------- scener på tid (schemat): samma data som "Tider" i deck-redigeraren ----------
+const sceneOf = id => (D.deck.scenes || []).find(s => String(s.id) === String(id));
+const schedName = x => x.name || (sceneOf(x.scene) || {}).name || "Tid";
+function schedWhenBig(w){ w = w || {}; if ((w.kind || "time") === "time") return w.time || "07:00"; return w.kind === "sunrise" ? "Soluppgång" : "Solnedgång"; }
+function schedList(){
+  const list = D.deck.schedules || [];
+  // kommande: tider och larm i tidsordning (hubben räknar ut nästa gång, även sol-tider)
+  const up = (D.st.upcoming || []).slice().sort((a, b) => a.at - b.at).filter(u => u.at * 1000 - Date.now() < 7 * 864e5).slice(0, 6);
+  let h = "";
+  if (up.length) h += `<div class="card"><div class="lbl">Det här händer härnäst</div>${up.map(u => { const isAl = String(u.id).startsWith("alarm-");
+      const a = isAl ? alarmOf(String(u.id).slice(6)) : null, x = isAl ? null : list.find(s => String(s.id) === String(u.id));
+      const what = isAl ? (a && a.name ? a.name : "Larm") : x ? schedName(x) : "Scen";
+      return `<div class="setrow"><div><div class="t">${hhmm(u.at)} · ${esc(what)}</div><div class="s">${isAl ? "larm" : "scen"} · om ${inText(u.at)}</div></div>${ic(isAl ? "alarm" : "sparkles")}</div>`; }).join("")}</div>`;
+  h += list.map(x => { const sc = sceneOf(x.scene), nx = nextOf(x.id), off = x.on === false;
+    return `<div class="card alarm${off ? " off" : ""}" onclick="editSched('${esc(x.id)}')"><div style="min-width:0">
+        <div class="atime" style="font-size:${(x.when || {}).kind && x.when.kind !== "time" ? 28 : 42}px">${esc(schedWhenBig(x.when))}</div>
+        <div class="t" style="font-weight:700;margin-top:2px">${esc(schedName(x))}</div>
+        <div class="mut">${esc([x.name && sc ? sc.name : "", whenText(x.when) !== schedWhenBig(x.when) ? whenText(x.when) : "", daysText(x.days)].filter(Boolean).join(" · "))}${!off && nx ? " · nästa " + hhmm(nx) : ""}</div>
+        ${!sc ? `<div style="color:var(--bad);font-weight:700;margin-top:4px">Scenen finns inte längre – välj en ny eller ta bort tiden</div>` : ""}
+      </div><button class="sw${!off ? " on" : ""}" onclick="event.stopPropagation();toggleSchedId('${esc(x.id)}')"></button></div>`; }).join("");
+  if (!list.length) h += `<div class="empty">Inga scener på tid ännu. En tid startar en av dina scener av sig själv, t.ex. tänd i hallen 06:30 på vardagar eller mysljus vid solnedgång.</div>`;
+  if (!NEST) h += `<button class="btn pri big" style="width:100%" onclick="newSched()">${ic("plus")} Ny scen på tid</button>`;
+  h += `<div class="hint" style="margin-top:12px">Hubben på Pi:n håller tiden, så det fungerar även när appen är stängd. Var hubben avstängd vid tiden körs scenen ändå om det gått mindre än 10 minuter. Sol-tiderna räknas för platsen i väderinställningen.</div>`;
+  return h;
+}
+function newSched(){ if (!(D.deck.scenes || []).length){ toast("Bygg en scen först (Ljus › Bygg scener)", 3000); return; }
+  SEDIT = { id: Math.random().toString(36).slice(2, 10), _new: true, on: true, name: "", scene: (D.deck.scenes[0] || {}).id || "", when: { kind: "time", time: "07:00" }, days: [0,1,2,3,4,5,6] }; LSEG = "sched"; renderLarm(); }
+function editSched(id){ if (NEST) return; const x = (D.deck.schedules || []).find(s => String(s.id) === String(id)); if (x){ SEDIT = JSON.parse(JSON.stringify(x)); SEDIT.when = SEDIT.when || { kind: "time", time: "07:00" }; LSEG = "sched"; renderLarm(); } }
+function schedEditor(){
+  const x = SEDIT, w = x.when, kind = w.kind || "time", off = +w.offset || 0;
+  const opt = (v, t, cur) => `<option value="${esc(v)}"${String(cur) === String(v) ? " selected" : ""}>${esc(t)}</option>`;
+  return `<div class="card"><div class="lbl">${x._new ? "Ny scen på tid" : "Ändra tiden"}</div>
+    <div class="sub">Scen</div><select class="in" onchange="SEDIT.scene=this.value;renderLarm()">${sceneOf(x.scene) ? "" : opt("", "(välj scen)", "")}${(D.deck.scenes || []).map(s => opt(s.id, s.name, x.scene)).join("")}</select>
+    ${x.scene ? `<div class="row"><button class="btn" onclick="send('scene:${esc(x.scene)}');toast('Scenen körs nu')">${ic("play")} Prova scenen nu</button></div>` : ""}
+    <div class="sub">När</div>
+    <div class="seg3" style="margin-bottom:10px">${[["time","Klockslag"],["sunrise","Soluppgång"],["sunset","Solnedgång"]].map(([k, t]) => `<button class="${kind === k ? "on" : ""}" onclick="SEDIT.when=Object.assign({},SEDIT.when,{kind:'${k}'});if('${k}'==='time'&&!SEDIT.when.time)SEDIT.when.time='07:00';renderLarm()">${t}</button>`).join("")}</div>
+    ${kind === "time" ? `<input type="time" class="in timeIn" value="${esc(w.time || "07:00")}" oninput="SEDIT.when.time=this.value">`
+      : `<div class="slab"><span>${off === 0 ? "Precis vid " + (kind === "sunrise" ? "soluppgången" : "solnedgången") : Math.abs(off) + " min " + (off > 0 ? "efter" : "före")}</span><b id="sO">${off > 0 ? "+" : ""}${off} min</b></div>
+         <input type="range" class="range" min="-120" max="120" step="5" value="${off}" oninput="SEDIT.when.offset=+this.value;$('#sO').textContent=(this.value>0?'+':'')+this.value+' min'" onchange="renderLarm()">`}
+    <div class="sub">Dagar</div><div class="days">${DAYS.map((d, i) => `<button class="day${(x.days || []).includes(i) ? " on" : ""}" title="${DAYL[i]}" onclick="sDay(${i})">${d}</button>`).join("")}</div>
+    <div class="chips" style="margin-top:8px"><button class="chip" onclick="SEDIT.days=[0,1,2,3,4];renderLarm()">Vardagar</button><button class="chip" onclick="SEDIT.days=[5,6];renderLarm()">Helger</button><button class="chip" onclick="SEDIT.days=[0,1,2,3,4,5,6];renderLarm()">Varje dag</button></div>
+    <div class="sub">Namn (valfritt)</div><input class="in" value="${esc(x.name || "")}" placeholder="${esc((sceneOf(x.scene) || {}).name || "t.ex. Morgonljus")}" oninput="SEDIT.name=this.value">
+    <div class="setrow" style="margin-top:10px"><div class="t">På</div><button class="sw${x.on !== false ? " on" : ""}" onclick="SEDIT.on=!(SEDIT.on!==false);renderLarm()"></button></div></div>
+  <div class="row"><button class="btn pri big" onclick="saveSched()">${ic("check")} Spara</button><button class="btn big" onclick="SEDIT=null;renderLarm()">Avbryt</button></div>
+  ${x._new ? "" : `<div class="row"><button class="btn bad big" onclick="deleteSched()">Ta bort tiden</button></div>`}`;
+}
+function sDay(i){ const d = SEDIT.days || []; SEDIT.days = d.includes(i) ? d.filter(x => x !== i) : [...d, i].sort(); renderLarm(); }
+async function saveSched(){
+  const o = JSON.parse(JSON.stringify(SEDIT)); delete o._new;
+  if (!o.scene || !sceneOf(o.scene)){ toast("Välj en scen"); return; }
+  if (!o.days || !o.days.length) o.days = [0,1,2,3,4,5,6];
+  if ((o.when.kind || "time") !== "time") delete o.when.time; else delete o.when.offset;
+  const list = JSON.parse(JSON.stringify(D.deck.schedules || [])), i = list.findIndex(s => String(s.id) === String(o.id));
+  if (i >= 0) list[i] = o; else list.push(o);
+  if (await saveDeck({ schedules: list })){ D.deck.schedules = list; SEDIT = null; renderLarm(); toast("Sparat. Hubben räknar ut nästa gång."); setTimeout(tick, 2500); }
+}
+async function deleteSched(){ if (!confirm("Ta bort tiden?")) return; const list = (D.deck.schedules || []).filter(s => String(s.id) !== String(SEDIT.id)); if (await saveDeck({ schedules: list })){ D.deck.schedules = list; SEDIT = null; renderLarm(); } }
+async function toggleSchedId(id){ const i = (D.deck.schedules || []).findIndex(s => String(s.id) === String(id)); if (i >= 0) await toggleSched(i); if (TAB === "larm") renderLarm(); }
+function openSched(id){ showTab("larm"); LSEG = "sched"; store.set("lseg", "sched"); if (id) editSched(id); else { SEDIT = null; renderLarm(); } }
 function toggleDay(i){ const d = EDIT.days || []; EDIT.days = d.includes(i) ? d.filter(x => x !== i) : [...d, i].sort(); renderLarm(); }
 async function saveAlarm(){
   const list = JSON.parse(JSON.stringify(D.deck.alarms || [])), o = Object.assign({}, EDIT); delete o._new;

@@ -2855,6 +2855,8 @@ function schedulesModal(){
           h("button", { class:"mini", title:"Ta bort", onclick: () => { mutate(() => { deck.schedules.splice(n, 1); }); draw(); } }, icon("cross"))),
         h("div", { class:"phHd" }, h("b", { text:"När" }), ...whenEd(sch.when || {}, (fn, re) => set(x => { x.when = x.when || { kind:"time", time:"07:00" }; fn(x.when); }, re))),
         h("div", { class:"phHd" }, h("b", { text:"Dagar" }), daysEd(sch, set)),
+        h("div", { class:"phHd" }, h("b", { text:"Namn" }), h("input", { class:"in w", style:{ flex:"1 1 200px" }, value: sch.name || "", placeholder: ((deck.scenes || []).find(s => s.id === sch.scene) || {}).name || "valfritt", oninput: e => set(x => { x.name = e.target.value; }) })),
+        sch.scene && !(deck.scenes || []).some(s => s.id === sch.scene) ? h("div", { class:"note", style:{ color:"#ff6b5e", fontWeight:"700" }, text:"Scenen den här tiden startar finns inte längre. Välj en ny scen ovan eller ta bort tiden." }) : null,
         h("div", { class:"note", text: sch.on === false ? "Avstängd." : nx ? "Nästa gång: " + hhmmOf(nx.at) : "Nästa gång visas när hubben har läst in tiden." })));
     });
     body.append(h("button", { class:"sbtnS", onclick: () => { mutate(() => { deck.schedules.push({ id: C.uid(), on:true, scene: (deck.scenes[0] || {}).id || "", when:{ kind:"time", time:"07:00" }, days:[0,1,2,3,4] }); }); draw(); } }, icon("plus"), "Ny tid"));

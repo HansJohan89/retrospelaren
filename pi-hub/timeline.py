@@ -844,10 +844,16 @@ class Timeline:
         cfg = self.config()
         now = dt.datetime.now()
         changed = False
+        scene_ids = {str(s.get("id")) for s in cfg["scenes"] if isinstance(s, dict)}
         for sch in cfg["schedules"]:
             if not isinstance(sch, dict) or not sch.get("on", True) or not sch.get("scene"):
                 continue
             key = str(sch.get("id"))
+            if str(sch.get("scene")) not in scene_ids and not key.startswith("alarm-"):
+                if self.fired.get(key + ":saknas") != now.strftime("%Y-%m-%d"):
+                    self.fired[key + ":saknas"] = now.strftime("%Y-%m-%d")
+                    self.log("(varning: tiden %s startar scenen %s som inte finns längre; ändra den i appen under Larm › Scener)" % (describe_when(sch.get("when")), sch.get("scene")))
+                continue
             for back in (0, 1):                     # i dag, och i går (för tider strax före midnatt)
                 day = now.date() - dt.timedelta(days=back)
                 if day.weekday() not in (sch.get("days") or list(range(7))):

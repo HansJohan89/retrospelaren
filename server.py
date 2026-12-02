@@ -1638,7 +1638,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json({"error": "Spotify svarade %s: %s" % (e.code, e.read()[:200].decode("utf-8", "replace"))}, 502)
             except Exception as e:
                 return self._json({"error": str(e)}, 400)
-        if path not in ("/api/scrcol", "/api/gamepad-map", "/api/hublog", "/api/clipstate", "/api/login", "/api/state", "/api/sonos-now", "/api/tradfri-list", "/api/deck", "/api/deck/live", "/api/sonos-art", "/api/plex"):
+        if path not in ("/api/sched-toggle", "/api/scrcol", "/api/gamepad-map", "/api/hublog", "/api/clipstate", "/api/login", "/api/state", "/api/sonos-now", "/api/tradfri-list", "/api/deck", "/api/deck/live", "/api/sonos-art", "/api/plex"):
             return self._json({"error": "hittades inte"}, 404)
         limit = DECK_MAX_BYTES if path == "/api/deck" else 2500 * 1024 if path == "/api/sonos-art" else 512 * 1024
         try:
@@ -1674,6 +1674,25 @@ class Handler(SimpleHTTPRequestHandler):
                 DECK_COND.notify_all()
                 _write_json(DECK_FILE, {"rev": DECK_CACHE["rev"], "deck": deck})
             return self._json({"ok": True, "n": len(clean)})
+        if path == "/api/sched-toggle":
+            # Nest Hub slår på/av en scen på tid eller ett larm (bara på/av, inget annat går att ändra härifrån)
+            kind = "alarms" if data.get("kind") == "alarm" else "schedules"
+            sid, on = str(data.get("id") or ""), bool(data.get("on"))
+            _deck_load()
+            with DECK_LOCK:
+                deck = dict(DECK_CACHE["deck"] or {})
+                lst = [dict(x) for x in (deck.get(kind) or []) if isinstance(x, dict)]
+                hit = next((x for x in lst if str(x.get("id")) == sid), None)
+                if hit is None:
+                    return self._json({"error": "finns inte"}, 404)
+                hit["on"] = on
+                deck[kind] = lst
+                DECK_CACHE["rev"] += 1
+                DECK_CACHE["deck"] = deck
+                DECK_LIVE["seq"] += 1
+                DECK_COND.notify_all()
+                _write_json(DECK_FILE, {"rev": DECK_CACHE["rev"], "deck": deck})
+            return self._json({"ok": True})
         if path == "/api/scrcol":
             # Spelaren på Blaupunkt (eller Nest Hub) skickar bildens färger; svaret säger om hubben vill ha dem
             r = data.get("r") if isinstance(data.get("r"), dict) else {}
