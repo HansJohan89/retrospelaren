@@ -67,6 +67,8 @@ class _Lamp:
         self.t0 = self.t1 = 0.0
         self.wake = threading.Event()
         self.fails = 0
+        self.io = threading.Lock()   # ett anrop åt gången mot lampan (läsning och ändring krockar annars)
+        self.read_at = 0.0
 
 
 class Tapo:
@@ -96,7 +98,12 @@ class Tapo:
         return self.loop is not None
 
     def _run(self, coro, timeout=8):
-        return asyncio.run_coroutine_threadsafe(coro, self.loop).result(timeout)
+        fut = asyncio.run_coroutine_threadsafe(coro, self.loop)
+        try:
+            return fut.result(timeout)
+        except BaseException:
+            fut.cancel()                      # låt inte hängande anrop samlas på hög mot lampan
+            raise
 
     # ---- hitta lamporna ----
     def _discover_loop(self):
@@ -167,11 +174,17 @@ class Tapo:
         lamp = self.lamps.get(str(lid))
         if lamp is None:
             return None
+        # läses inte oftare än var 10:e sekund, och aldrig mitt i en ändring
+        if time.time() - lamp.read_at < 10 or not lamp.io.acquire(timeout=0.5):
+            return self.cached(lid)
         try:
+            lamp.read_at = time.time()
             self._run(lamp.dev.update(), 6)
             st = lamp.dev.modules[Module.Light].state
         except Exception:
             return self.cached(lid)
+        finally:
+            lamp.io.release()
         out = {"on": bool(st.light_on)}
         if st.brightness:
             out["dim"] = max(1, int(st.brightness))
@@ -310,9 +323,10 @@ class Tapo:
             if p == last_p:
                 continue
             try:
-                self._run(lamp.dev.modules[Module.Light].set_state(LightState(
-                    light_on=p["device_on"], brightness=p.get("brightness"), hue=p.get("hue"),
-                    saturation=p.get("saturation"), color_temp=p.get("color_temp"))), 5)
+                with lamp.io:
+                    self._run(lamp.dev.modules[Module.Light].set_state(LightState(
+                        light_on=p["device_on"], brightness=p.get("brightness"), hue=p.get("hue"),
+                        saturation=p.get("saturation"), color_temp=p.get("color_temp"))), 5)
                 last_p, last_at = p, time.time()
                 lamp.fails = 0
                 with lamp.lock:
@@ -321,11 +335,12 @@ class Tapo:
                 lamp.fails += 1
                 last_at = time.time()
                 if lamp.fails in (1, 10):
-                    self.log('  (varning: Tapo "%s" svarade inte: %s)' % ((self.info.get(lamp.id) or {}).get("name", lamp.id), e))
+                    self.log('  (varning: Tapo "%s" svarade inte: %s)' % ((self.info.get(lamp.id) or {}).get("name", lamp.id), str(e) or type(e).__name__))
                 if lamp.fails >= 3:
                     time.sleep(2)
                     try:
-                        self._run(lamp.dev.update(), 8)     # ny inloggning mot lampan
+                        with lamp.io:
+                            self._run(lamp.dev.update(), 8)     # ny inloggning mot lampan
                     except Exception:
                         pass
                 lamp.wake.set()                            # försök igen

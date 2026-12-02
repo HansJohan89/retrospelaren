@@ -597,7 +597,7 @@ class Hub:
         for lid, s in list(settings.items()):
             if isinstance(s, dict) and (s.get("effect") or {}).get("type") and s.get("on", True) is not False:
                 self.timeline.try_effect(lid, s)
-                log("  -> Trådfri: provar effekten %s på lampa %s" % (s["effect"]["type"], lid))
+                log("  -> Lampor: provar effekten %s på lampa %s" % (s["effect"]["type"], lid))
                 del settings[lid]
             else:
                 self.timeline.effects.stop_lamp(lid)
@@ -610,7 +610,7 @@ class Hub:
                     pass
         try:
             n = self.lights.apply_lamps(settings)
-            log("  -> Trådfri: %d lampor ändrade" % n)
+            log("  -> Lampor: %d ändrade" % n) if n or settings else None
         except Exception as e:
             log("(varning: kunde inte prova lamporna: %s)" % e)
 
