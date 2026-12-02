@@ -2878,11 +2878,11 @@ const GP_ROWS = [["A", ["BTN_SOUTH"]], ["B", ["BTN_EAST"]], ["X", ["BTN_WEST"]],
   ["Vänster spak, tryck", ["BTN_THUMBL"]], ["Höger spak, tryck", ["BTN_THUMBR"]],
   ["Vänster spak upp", ["ABS_Y-"]], ["Vänster spak ner", ["ABS_Y+"]], ["Vänster spak vänster", ["ABS_X-"]], ["Vänster spak höger", ["ABS_X+"]],
   ["Höger spak upp", ["ABS_RZ-", "ABS_RY-"]], ["Höger spak ner", ["ABS_RZ+", "ABS_RY+"]], ["Höger spak vänster", ["ABS_Z-", "ABS_RX-"]], ["Höger spak höger", ["ABS_Z+", "ABS_RX+"]]];
-const GP_ACTIONS = [["", "(ingen funktion)"], ["gp:nav-up", "Nest Hub: markören upp"], ["gp:nav-down", "Nest Hub: markören ner"], ["gp:nav-left", "Nest Hub: markören vänster"],
-  ["gp:nav-right", "Nest Hub: markören höger"], ["gp:nav-ok", "Nest Hub: tryck"], ["gp:nav-back", "Nest Hub: tillbaka"], ["gp:play", "Spela/paus"], ["gp:next", "Nästa låt"], ["gp:prev", "Föregående låt"], ["gp:vol+", "Volym upp (håll inne)"], ["gp:vol-", "Volym ner (håll inne)"],
-  ["gp:screen", "Öppna/stäng Blaupunkt-skärmen"], ["gp:tv-off", "Stäng tv/film på skärmen"], ["gp:page", "Nästa sida på skärmen"], ["gp:viz", "Nästa visualisering"],
+const GP_ACTIONS = [["", "(ingen funktion)"], ["gp:nav-up", "Markören upp (Nest Hub eller menyn)"], ["gp:nav-down", "Markören ner"], ["gp:nav-left", "Markören vänster"],
+  ["gp:nav-right", "Markören höger"], ["gp:nav-ok", "Välj"], ["gp:nav-back", "Tillbaka"], ["gp:play", "Spela/paus"], ["gp:next", "Nästa låt"], ["gp:prev", "Föregående låt"], ["gp:vol+", "Volym upp (håll inne)"], ["gp:vol-", "Volym ner (håll inne)"],
+  ["gp:screen", "Blaupunkt-skärmen på/av"], ["gp:tv-off", "Stäng tv/film på skärmen"], ["gp:page", "Nästa sida på skärmen"], ["gp:viz", "Nästa visualisering"],
   ["gp:light", "Tänd/släck ljusgruppen"], ["gp:dim+", "Ljusare (håll inne)"], ["gp:dim-", "Mörkare (håll inne)"], ["gp:warmer", "Varmare ljus"], ["gp:colder", "Kallare ljus"],
-  ["gp:nest", "Visa appen på Nest Hub"]];
+  ["gp:nest", "Menyn på Blaupunkt-skärmen öppna/stäng"]];
 function gamepadModal(){
   const body = h("div", { class:"tlWrap" });
   let st = {}, timer = 0, lastSeen = 0;

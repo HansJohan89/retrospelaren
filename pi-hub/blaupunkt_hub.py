@@ -47,9 +47,9 @@ from appsupport import AppSupport  # noqa: E402
 from gamepad import Gamepad        # noqa: E402
 from clipstream import ClipStream  # noqa: E402
 
-VERSION = "2.9"
+VERSION = "3.0"
 START_AT = time.time()
-HUB_CMD_PREFIXES = ("screen-on", "screen-off", "screen-toggle", "dx80:", "screen-shot", "hub-update", "gamepad:", "lightgroups", "watch:", "sonos-focus:", "timer:", "timer-off:", "nest:", "alarm:", "sleep:", "clip-sonos:", "clip-audio:", "scene-stop:", "plug:", "light:", "sonos-vol:", "sonos:", "mqtt:", "http:", "sys:", "deck:", "scene:", "lamps-set:")
+HUB_CMD_PREFIXES = ("bpmenu:", "screen-on", "screen-off", "screen-toggle", "dx80:", "screen-shot", "hub-update", "gamepad:", "lightgroups", "watch:", "sonos-focus:", "timer:", "timer-off:", "nest:", "alarm:", "sleep:", "clip-sonos:", "clip-audio:", "scene-stop:", "plug:", "light:", "sonos-vol:", "sonos:", "mqtt:", "http:", "sys:", "deck:", "scene:", "lamps-set:")
 _log_lock = threading.Lock()
 
 
@@ -206,6 +206,24 @@ class Hub:
             except Exception:
                 time.sleep(3)
 
+    # ---- menyn på Blaupunkt-skärmen (handkontrollen) ----
+    bp_menu, bp_menu_at = False, 0.0
+
+    def bp_menu_active(self):
+        return self.bp_menu and time.time() - self.bp_menu_at < 90
+
+    def bp_menu_toggle(self):
+        if self.bp_menu_active():
+            self.bp_menu = False
+            self.out_q.put("bpnav:close")
+            log("  -> menyn på Blaupunkt stängd (kontrollen styr Nest Hub)")
+            return
+        self.bp_menu, self.bp_menu_at = True, time.time()
+        if not self.dx80.want_on:
+            self.run_cmd("screen-on", "local")
+        self.out_q.put("bpnav:open")
+        log("  -> menyn på Blaupunkt öppen (kontrollen styr den)")
+
     def _health(self):
         """Hur allt mår, till statussidan i appen."""
         h = {"hub": {"ok": True, "version": VERSION, "up": time.time() - START_AT}}
@@ -277,6 +295,9 @@ class Hub:
                     self.out_q.put('screen:{"anim":"off","pic":"off"}')
                 self.live_post({"vals": {"screen": "on" if on else "off"}})
                 log("  -> Blaupunkt-skärmen %s" % ("tänds" if on else "släcks"))
+                return
+            if cmd.startswith("bpmenu:"):
+                self.bp_menu = False                      # skärmen stängde menyn: pilarna styr Nest Hub igen
                 return
             if cmd == "dx80:status":
                 self.dx80.status()

@@ -3486,6 +3486,109 @@ function scrLog(msg){
   try { fetch("/api/hublog", { method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify({ src:"skärm", lines:[String(msg).slice(0, 380)] }), keepalive:true }).catch(() => {}); } catch(e){}
 }
 let NEWVER = false;
+// ---------- Menyn på Blaupunkt-skärmen (styrs med handkontrollen) ----------
+// Stadia-knappen öppnar menyn (hubben skickar bpnav:open) och pilarna/A/B styr den (bpnav:up/down/left/right/ok/back).
+// Stängs med B längst ut, Stadia-knappen igen, eller efter 90 s utan tryck; då styr kontrollen Nest Hub igen.
+const BPM = { on:false, stack:[], at:0, busy:false };
+const BPM_PAGES = { hem:"Hemskärm", wx:"Väder", news:"Nyheter", fotboll:"Fotboll", hockey:"Hockey", plex:"Film att se", test:"Testbild", foto:"Foton" };
+function bpmRoom(){ return (S && S.clipRoom) || "Vardagsrum"; }
+async function bpmJ(u){ const r = await fetch(u, { cache:"no-store" }); return r.json(); }
+function bpmRoot(){
+  const items = [];
+  if (HL.on) items.push({ t:"Stäng det som spelas", s: (HL.item && (HL.item.program || HL.item.title)) || "", ic:"■", go: () => { hideHighlights(); bpmClose(); } });
+  items.push({ t:"TV-kanaler", s:"SVT direkt", ic:"▶", load: bpmChannels });
+  items.push({ t:"Filmer", s:"Plex", ic:"▣", load: () => bpmPlex("movie") });
+  items.push({ t:"Serier", s:"Plex", ic:"▤", load: () => bpmPlex("show") });
+  items.push({ t:"Scener", s:"ljus och musik", ic:"✦", load: bpmScenes });
+  items.push({ t:"Musik", s:"Sonos · " + bpmRoom(), ic:"♪", load: async () => [
+    { t:"Spela / paus", go: () => sendRaw("sonos:" + JSON.stringify({ room: bpmRoom(), action:"toggle", value:null })) },
+    { t:"Nästa låt", go: () => sendRaw("sonos:" + JSON.stringify({ room: bpmRoom(), action:"next", value:null })) },
+    { t:"Föregående låt", go: () => sendRaw("sonos:" + JSON.stringify({ room: bpmRoom(), action:"prev", value:null })) } ] });
+  items.push({ t:"Visa på skärmen", s:"tavlor när inget spelar", ic:"◫", load: async () => Object.entries(BPM_PAGES).map(([k, t]) => ({ t, go: () => { showIdlePage(k); bpmClose(); } })) });
+  items.push({ t:"Släck skärmen", ic:"◌", go: () => { bpmClose(); sendRaw("screen-off"); } });
+  return { title:"Meny", items };
+}
+async function bpmChannels(){
+  const j = await bpmJ("/api/tv?svt=1");
+  return (j.channels || []).map(c => ({ t: c.name, s: c.now || "", go: () => { bpmClose(); runCmd("svtlive:" + JSON.stringify({ id: c.id, name: c.name, now: c.now || "" })); } }));
+}
+async function bpmPlex(type){
+  const libs = (await bpmJ("/api/tv?libs=1")).sections || [];
+  const sec = libs.find(s => s.type === type); if (!sec) return [{ t: "Inget " + (type === "movie" ? "filmbibliotek" : "seriebibliotek") + " i Plex" }];
+  const j = await bpmJ("/api/tv?" + new URLSearchParams({ plex: sec.key, sort: "added", start: 0 }));
+  return (j.items || []).slice(0, 60).map(it => type === "movie"
+    ? { t: it.title + (it.year ? " (" + it.year + ")" : ""), s: [it.minutes ? it.minutes + " min" : "", it.seen ? "sedd" : it.offset ? "påbörjad" : "ny"].filter(Boolean).join(" · "), img: it.poster, load: () => bpmMovie(it) }
+    : { t: it.title, s: (it.seasons || "") + (it.seasons == 1 ? " säsong" : " säsonger"), img: it.poster, load: () => bpmKids(it.key, "season") });
+}
+async function bpmKids(key, kind){
+  const j = await bpmJ("/api/tv?children=" + key);
+  return (j.items || []).map(it => kind === "season"
+    ? { t: it.title || ("Säsong " + it.index), s: (it.eps || "") + " avsnitt", load: () => bpmKids(it.key, "ep") }
+    : { t: (it.index ? it.index + ". " : "") + it.title, s: [it.minutes ? it.minutes + " min" : "", it.seen ? "sedd" : it.offset ? "påbörjad" : ""].filter(Boolean).join(" · "), img: it.thumb, load: () => bpmMovie(it) });
+}
+async function bpmMovie(it){
+  const out = [];
+  if (it.offset > 60) out.push({ t: "Fortsätt från " + Math.floor(it.offset / 60) + " min", go: () => { bpmClose(); runCmd("plexplay:" + JSON.stringify({ key: it.key, offset: it.offset })); } });
+  out.push({ t: it.offset > 60 ? "Spela från början" : "Spela", go: () => { bpmClose(); runCmd("plexplay:" + JSON.stringify({ key: it.key, offset: 0 })); } });
+  out.info = { title: it.title + (it.year ? " (" + it.year + ")" : ""), text: it.summary || "", img: it.art || it.poster || it.thumb };
+  return out;
+}
+async function bpmScenes(){
+  const j = await bpmJ("/api/scenes");
+  return (j.scenes || []).filter(s => !/^jalusi-/.test(s.id)).map(s => ({ t: s.name, go: () => { sendRaw("scene:" + s.id); osd(s.name); } }));
+}
+function bpmEl(){
+  let el = document.getElementById("bpm");
+  if (!el){ el = document.createElement("div"); el.id = "bpm"; document.body.appendChild(el);
+    const st = document.createElement("style");
+    st.textContent = `#bpm{position:fixed;inset:0;z-index:40;display:none;background:radial-gradient(ellipse at 30% 40%,rgba(20,16,10,.88),rgba(0,0,0,.94));color:#f3ead7;font-family:var(--fB),"Courier New",monospace}
+#bpm.on{display:flex}#bpm .col{flex:0 0 46%;padding:6vh 3vw 6vh 6vw;display:flex;flex-direction:column;min-width:0}
+#bpm .hd{font-family:var(--fT),serif;font-size:6vh;letter-spacing:.04em;color:#ffd48a;margin-bottom:.4vh;text-shadow:0 0 1.5vh rgba(255,170,60,.35)}
+#bpm .crumb{font-size:2.2vh;letter-spacing:.2em;text-transform:uppercase;opacity:.6;margin-bottom:2.6vh}
+#bpm .list{overflow:hidden;flex:1;position:relative}#bpm .it{display:flex;align-items:center;gap:1.6vw;padding:1.35vh 1.4vw;margin-bottom:.6vh;border-radius:1.2vh;border:.25vh solid transparent;transition:background .15s,border-color .15s}
+#bpm .it .ic{width:4vh;text-align:center;font-size:3vh;opacity:.8}#bpm .it img{width:5.2vh;height:7.4vh;object-fit:cover;border-radius:.5vh;flex:none;background:#222}
+#bpm .it .t{font-size:3.4vh;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#bpm .it .s{font-size:2.1vh;opacity:.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#bpm .it.f{background:rgba(255,190,90,.16);border-color:#ffc56b;box-shadow:0 0 2.4vh rgba(255,170,60,.25)}#bpm .it .arr{margin-left:auto;opacity:.5;font-size:3vh}
+#bpm .side{flex:1;padding:8vh 6vw 6vh 2vw;display:flex;flex-direction:column;justify-content:center;gap:2vh;min-width:0}
+#bpm .side img{max-width:100%;max-height:46vh;border-radius:1vh;object-fit:contain;align-self:flex-start;box-shadow:0 1vh 4vh #000}
+#bpm .side .st{font-family:var(--fT),serif;font-size:4.2vh;color:#ffd48a}#bpm .side .sx{font-size:2.3vh;line-height:1.45;opacity:.85;max-height:30vh;overflow:hidden}
+#bpm .help{position:absolute;left:6vw;bottom:3vh;font-size:1.9vh;opacity:.5;letter-spacing:.08em}#bpm .wait{font-size:2.6vh;opacity:.6;padding:2vh 1.4vw}`;
+    document.head.appendChild(st); }
+  return el;
+}
+function bpmPaint(){
+  const el = bpmEl(), pg = BPM.stack[BPM.stack.length - 1]; if (!pg) return;
+  const n = pg.items.length, f = Math.max(0, Math.min(pg.f || 0, n - 1)); pg.f = f;
+  const VIS = 9, first = Math.max(0, Math.min(f - 3, n - VIS));
+  const cur = pg.items[f] || {}, info = pg.items.info || (cur.img ? { img: cur.img, title: cur.t, text: cur.s } : null);
+  el.innerHTML = `<div class="col"><div class="hd">${esc(pg.title)}</div><div class="crumb">${esc(BPM.stack.slice(0, -1).map(p => p.title).join(" › ") || "Blaupunkt")}</div>
+    <div class="list">${BPM.busy ? `<div class="wait">Hämtar …</div>` : !n ? `<div class="wait">Inget här</div>` : pg.items.slice(first, first + VIS).map((it, i) => `<div class="it${first + i === f ? " f" : ""}">${it.img ? `<img src="${esc(it.img)}" alt="">` : `<span class="ic">${esc(it.ic || "")}</span>`}<div style="min-width:0"><div class="t">${esc(it.t)}</div>${it.s ? `<div class="s">${esc(it.s)}</div>` : ""}</div>${it.load ? '<span class="arr">›</span>' : ""}</div>`).join("")}</div></div>
+    <div class="side">${info ? `${info.img ? `<img src="${esc(info.img)}" alt="">` : ""}<div class="st">${esc(info.title || "")}</div><div class="sx">${esc(info.text || "")}</div>` : ""}</div>
+    <div class="help">▲▼ välj · A öppna · B tillbaka · Stadia-knappen stänger</div>`;
+}
+function bpmOpen(){ BPM.on = true; BPM.at = Date.now(); BPM.stack = [bpmRoot()]; bpmEl().classList.add("on"); bpmPaint(); clearTimeout(BPM.t); BPM.t = setTimeout(bpmIdle, 90000); }
+function bpmClose(tell){ if (!BPM.on) return; BPM.on = false; bpmEl().classList.remove("on"); clearTimeout(BPM.t); if (tell !== false) sendRaw("bpmenu:closed"); }
+function bpmIdle(){ if (BPM.on && Date.now() - BPM.at >= 89000) bpmClose(); }
+async function bpmEnter(){
+  const pg = BPM.stack[BPM.stack.length - 1], it = pg && pg.items[pg.f || 0]; if (!it || BPM.busy) return;
+  if (it.go){ it.go(); return; }
+  if (!it.load) return;
+  BPM.busy = true; const np = { title: it.t, items: [], f: 0 }; BPM.stack.push(np); bpmPaint();
+  try { np.items = await it.load(); } catch(e){ np.items = [{ t: "Svarar inte just nu" }]; }
+  BPM.busy = false; bpmPaint();
+}
+function bpmNav(d){
+  if (d === "open"){ if (BPM.on) bpmClose(); else bpmOpen(); return; }
+  if (d === "close"){ bpmClose(false); return; }
+  if (!BPM.on) bpmOpen();
+  BPM.at = Date.now(); clearTimeout(BPM.t); BPM.t = setTimeout(bpmIdle, 90000);
+  const pg = BPM.stack[BPM.stack.length - 1]; if (!pg) return;
+  if (d === "up") pg.f = Math.max(0, (pg.f || 0) - 1);
+  else if (d === "down") pg.f = Math.min(pg.items.length - 1, (pg.f || 0) + 1);
+  else if (d === "ok" || d === "right"){ bpmEnter(); return; }
+  else if (d === "back" || d === "left"){ if (BPM.stack.length > 1){ BPM.stack.pop(); BPM.busy = false; } else { bpmClose(); return; } }
+  bpmPaint();
+}
 function unblankFor(c){
   // TV, film och klipp ska synas: tänd bilden om den var släckt (svarta skiktet ligger över videon)
   if (/^(svtlive:(?!\{"id":\s*"stop")|plexplay:|hl:|svt:)/.test(c) && state.blanked){ $("#blank").classList.remove("on"); state.blanked = false; start(); }
@@ -3498,6 +3601,7 @@ function runCmd(c){
     try { sessionStorage.setItem("rs.after", c); } catch(e){}
     remote.flush(); location.reload(); return;
   }
+  if (c.startsWith("bpnav:")){ if (LITE || QS.get("menu") === "1") bpmNav(c.slice(6)); return; }   // menyn: bara skärmen i skåpet
   if (c.startsWith("osd:")){ osd(c.slice(4)); return; }       // ett meddelande på skärmen (t.ex. timern från appen)
   if (c === "open"){ const wasBlank = state.blanked; $("#blank").classList.remove("on"); state.blanked = false;
     if (wasBlank) wakeHold(30000);

@@ -48,7 +48,7 @@ DEFAULT_MAP = {
     "ABS_RX+": "gp:dim+", "ABS_RX-": "gp:dim-", "ABS_RY-": "gp:colder", "ABS_RY+": "gp:warmer",
     "BTN_START": "gp:screen",      # Meny: Blaupunkt-skärmen öppen/stängd
     "BTN_SELECT": "gp:tv-off",     # Alternativ: stäng tv/film på skärmen
-    "BTN_MODE": "gp:nest",         # Stadia-knappen: appen på Nest Hub
+    "BTN_MODE": "gp:nest",         # Stadia-knappen: menyn på Blaupunkt-skärmen (pilarna styr den medan den är öppen)
 }
 MAX_REPEAT = {"gp:vol+": 6, "gp:vol-": 6, "gp:dim+": 8, "gp:dim-": 8}   # högst så många upprepningar per tryck
 REPEAT = {"gp:vol+", "gp:vol-", "gp:dim+", "gp:dim-", "gp:warmer", "gp:colder", "gp:nav-up", "gp:nav-down", "gp:nav-left", "gp:nav-right"}
@@ -316,7 +316,11 @@ class Gamepad:
         if cmd.startswith(("gp:light", "gp:dim", "gp:warm", "gp:cold")):
             grp = self.group()
         if cmd.startswith("gp:nav-"):
-            h.run_cmd("nav:" + cmd[7:], "local")         # till Nest Hub-appen
+            if h.bp_menu_active():                      # menyn på Blaupunkt-skärmen är öppen
+                h.bp_menu_at = time.time()
+                h.run_cmd("bpnav:" + cmd[7:], "local")
+            else:
+                h.run_cmd("nav:" + cmd[7:], "local")     # till Nest Hub-appen
         elif cmd == "gp:play":
             sonos("toggle")
         elif cmd == "gp:next":
@@ -342,7 +346,7 @@ class Gamepad:
         elif cmd == "gp:colder":
             light("temp-rel", 10)
         elif cmd == "gp:nest":
-            h.run_cmd("nest:now", "local")
+            h.bp_menu_toggle()                           # Stadia-knappen: menyn på Blaupunkt-skärmen öppna/stäng
         elif cmd == "gp:page":
             h.run_cmd("page:next", "local")
         elif cmd == "gp:viz":

@@ -815,8 +815,8 @@ new MutationObserver(() => { if (KF && !document.body.contains(KF)){ KF = null; 
 document.addEventListener("pointerdown", e => { if (e.isTrusted && KF){ KF.classList.remove("kf"); KF = null; KFkey = null; } }, true);   // fingret tar över
 // ---------- kvitto: vilken knapp hubben uppfattade och vad den gjorde ----------
 const GP_NAMES = { "gp:nav-up":"Upp", "gp:nav-down":"Ner", "gp:nav-left":"Vänster", "gp:nav-right":"Höger", "gp:nav-ok":"Välj", "gp:nav-back":"Tillbaka",
-  "gp:play":"Spela/paus", "gp:next":"Nästa låt", "gp:prev":"Föregående låt", "gp:vol+":"Volym +", "gp:vol-":"Volym −", "gp:screen":"Blaupunkt-skärmen",
-  "gp:tv-off":"Stäng tv på skärmen", "gp:light":"Ljuset av/på", "gp:dim+":"Ljusare", "gp:dim-":"Mörkare", "gp:nest":"Nest Hub", "gp:page":"Nästa sida", "gp:viz":"Visualisering" };
+  "gp:play":"Spela/paus", "gp:next":"Nästa låt", "gp:prev":"Föregående låt", "gp:vol+":"Volym +", "gp:vol-":"Volym −", "gp:screen":"Blaupunkt-skärmen på/av",
+  "gp:tv-off":"Stäng tv på skärmen", "gp:light":"Ljuset av/på", "gp:dim+":"Ljusare", "gp:dim-":"Mörkare", "gp:nest":"Meny på Blaupunkt", "gp:page":"Nästa sida", "gp:viz":"Visualisering" };
 function padKey(code, act){
   if (LEARN.on){ learnGot(code); return; }
   if (String(act).startsWith("gp:nav-")) return;            // markören syns ändå
