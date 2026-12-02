@@ -862,7 +862,7 @@ function alarmEditor(){
   <div class="row"><button class="btn pri big" onclick="saveAlarm()">${ic("check")} Spara</button><button class="btn big" onclick="EDIT=null;renderLarm()">Avbryt</button></div>
   ${a._new ? "" : `<div class="row"><button class="btn bad big" onclick="deleteAlarm()">Ta bort larmet</button></div>`}`;
 }
-// ---------- scener på tid (schemat): samma data som "Tider" i deck-redigeraren ----------
+// ---------- scener på tid (schemat): samma data som "Scener på tid" i deck-redigeraren ----------
 const sceneOf = id => (D.deck.scenes || []).find(s => String(s.id) === String(id));
 const schedName = x => x.name || (sceneOf(x.scene) || {}).name || "Tid";
 function schedWhenBig(w){ w = w || {}; if ((w.kind || "time") === "time") return w.time || "07:00"; return w.kind === "sunrise" ? "Soluppgång" : "Solnedgång"; }

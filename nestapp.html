@@ -366,7 +366,7 @@ function nextAlarm(){
 }
 const sleepOn = () => D.st.sleep && D.st.sleep.end * 1000 > Date.now() ? D.st.sleep : null;
 const timers = () => (D.st.timers || []).filter(t => t.end * 1000 > Date.now());
-rHem.sig = () => JSON.stringify([D.wx, nextAlarm(), sleepOn(), timers().map(t => t.id), sceneRuns().map(r => r.id), room(), Math.floor(Date.now() / 60000)]);
+rHem.sig = () => JSON.stringify([D.wx, nextAlarm(), sleepOn(), timers().map(t => t.id), sceneRuns().map(r => r.id), room(), Math.floor(Date.now() / 60000), nestProblems(), bpOpen]);
 function rHem(){
   const d = new Date(), w = D.wx, na = nextAlarm(), sl = sleepOn(), tm = timers(), runs = sceneRuns();
   $("#v-hem").innerHTML = `<div class="home"><div>
@@ -379,6 +379,7 @@ function rHem(){
         ${tm.map(t => `<button class="pill hot press" data-tap="go('larm')">${ic("timer")}<span>${esc(t.name)} <b class="cd" data-end="${t.end}"></b></span></button>`).join("")}
         ${runs.length ? `<button class="pill hot press" data-tap="go('scener')">${ic("spark")}<span>${runs.map(r => esc(r.name)).join(", ")}</span></button>` : ""}
         <button class="pill press${bpOpen ? " on" : ""}" id="bpBtn" data-tap="bpToggle()">${ic("tv")}<span>Blaupunkt-skärmen ${bpOpen ? "på" : "av"}</span></button>
+        ${nestProblems().map(t => `<button class="pill hot press" data-tap="toast('Se Status i appen i mobilen')">${ic("power")}<span>${esc(t)}</span></button>`).join("")}
         <button class="pill press" data-tap="learnStart()">${ic("star")}<span>Lär in handkontrollen</span></button>
       </div></div>
     <div class="np card">
@@ -388,6 +389,18 @@ function rHem(){
       <div class="volrow"><button class="vb press" data-tap="volStep(-4)">−</button><div style="flex:1" id="hVolW"></div><button class="vb press" data-tap="volStep(4)">+</button></div>
     </div></div>`;
   paintPlayer(true); tickCountdowns();
+}
+// det som inte fungerar just nu (samma som statussidan i appen), visas som röda rutor på Hem
+function nestProblems(){
+  const H = D.st.health || {}, out = [];
+  if (!D.st.at || Date.now() / 1000 - D.st.at > 150) return ["Hubben svarar inte"];
+  if (!D.st.healthAt || Date.now() / 1000 - D.st.healthAt > 120) return out;
+  const dx = H.dx80 || {};
+  if (dx.enabled && dx.ok === false) out.push("Blaupunkt-skärmen svarar inte");
+  else if (dx.enabled && dx.want !== false && dx.ok && !dx.pc) out.push("Blaupunkt visar inte Pi:ns bild");
+  if (H.tradfri && H.tradfri.enabled && !H.tradfri.ok) out.push("Ingen kontakt med Trådfri");
+  if (H.sonos && !H.sonos.ok) out.push("Hittar inte Sonos");
+  return out;
 }
 // Blaupunkt-skärmens läge kommer från hubben (vals.screen), inte från ett eget minne här
 let bpOpen = true;
