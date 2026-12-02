@@ -662,6 +662,7 @@ def get_tradfri_list():
     with DECK_LOCK:
         deck = DECK_CACHE["deck"] if isinstance(DECK_CACHE.get("deck"), dict) else {}
         own = [g for g in (deck.get("lightGroups") or []) if isinstance(g, dict) and str(g.get("name") or "").strip()]
+        out["screen"] = (DECK_LIVE.get("vals") or {}).get("screen")     # Blaupunkt-skärmen på/av (hubben vet)
     if own:
         # Egna ljusgrupper (byggda i appen) ersätter Trådfris grupper överallt. Trådfris finns kvar
         # under tradfriGroups, för deras Trådfri-scener (en egen grupp med samma namn får dem också).
