@@ -78,6 +78,7 @@ class Tapo:
         self.loop = None
         self.creds = None
         self.ready = threading.Event()
+        self.on_new = None           # anropas när en ny lampa hittats (hubben skickar då lamplistan)
         if not HAVE_KASA:
             if load_login():
                 log("(varning: Tapo: python-kasa saknas, kör uppdatera-pi.bat)")
@@ -146,6 +147,11 @@ class Tapo:
             else:
                 old.dev = dev
             self.info[lid] = info
+        if n_new and self.on_new:
+            try:
+                self.on_new()
+            except Exception:
+                pass
         if not found and not self.lamps:
             self.log("  Tapo: hittar inga Tapo-lampor i nätet än (är listen inkopplad och på samma wifi?)")
         return n_new

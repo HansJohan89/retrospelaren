@@ -95,6 +95,8 @@ class Hub:
         self.live_cbs = []
         self.live_evt = threading.Event()
         self.refresh_evt = threading.Event()
+        if getattr(self.lights, "tapo", None) is not None:
+            self.lights.tapo.on_new = self.refresh_evt.set      # ny Tapo-lampa: skicka lamplistan till apparna
         self.z2m_devices = {}                # givare parade med Zigbee2MQTT (nyckel "z2m:<namn>")
         # scener med tidslinje, schemalagda scener och lampregler (se timeline.py)
         self.clip_audio = ClipAudio(self.sonos, log)    # (äldre: klippens ljud via AirPlay)
