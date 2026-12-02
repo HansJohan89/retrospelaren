@@ -158,7 +158,7 @@ class Hub:
             lst = self.get_json("/api/hubfiles", timeout=15).get("files") or {}
             changed = []
             for name, sha in lst.items():
-                if not _re.fullmatch(r"[a-z_]+\.py|airplay-setup\.sh", name):
+                if not _re.fullmatch(r"[a-z0-9_]+\.py|airplay-setup\.sh", name):
                     continue
                 fp = os.path.join(here, name)
                 try:

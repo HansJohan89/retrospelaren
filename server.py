@@ -1525,7 +1525,7 @@ class Handler(SimpleHTTPRequestHandler):
                 # (kommandot hub-update). Bara kod; hubbens inställningar finns bara på Pi:n.
                 import hashlib
                 d = os.path.join(ROOT, "pi-hub")
-                ok = lambda n: re.fullmatch(r"[a-z_]+\.py|airplay-setup\.sh", n or "")
+                ok = lambda n: re.fullmatch(r"[a-z0-9_]+\.py|airplay-setup\.sh", n or "")
                 if path == "/api/hubfiles":
                     files = {}
                     for n in sorted(os.listdir(d)) if os.path.isdir(d) else []:
