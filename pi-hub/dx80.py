@@ -1,0 +1,202 @@
+"""
+Skärmen i skåpet är en Cisco Webex DX80. Den har ett eget viloläge: somnar den visar den sin egen
+skärm ("Tap the screen to get started") i stället för Pi:ns bild, och då hjälper inget som sidan gör.
+Hubben styr därför DX80:n över dess xAPI (https på hemnätet):
+
+  * håller den vaken så länge skärmen ska vara på (kollar var 30:e sekund och väcker vid behov)
+  * väcker den direkt när något ska synas: öppna/väck, TV, film, klipp, scen med skärm, musik
+    som börjar spela i rummet, handkontrollen
+  * låter den somna (riktigt svart) när skärmen stängs
+
+Inloggningen till DX80:n ligger i dx80_login.json bredvid den här filen (bara hubbens användare kan
+läsa den). Den skapas av uppdatera-pi.bat första gången:  python3 dx80.py --setup
+"""
+import base64
+import json
+import os
+import re
+import ssl
+import sys
+import threading
+import time
+import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+LOGIN = os.path.join(HERE, "dx80_login.json")
+STATE = os.path.join(HERE, "dx80_state.json")
+
+# kommandon till skärmen som betyder "visa något" respektive "stäng"
+WAKE_RE = re.compile(r'^(open|wake|svtlive:(?!\{"id":\s*"stop")|plexplay:|hl:|svt:|page:|viz:|palette:|osd:)')
+SHOW_SCREEN_RE = re.compile(r'"pic"\s*:\s*"on"|"anim"\s*:\s*"(warm|wake|noise)"')
+OFF_SCREEN_RE = re.compile(r'"pic"\s*:\s*"off"')
+
+
+def load_login():
+    try:
+        with open(LOGIN, encoding="utf-8") as f:
+            j = json.load(f)
+        if j.get("host") and j.get("user"):
+            return j
+    except Exception:
+        pass
+    return None
+
+
+class DX80:
+    def __init__(self, log):
+        self.log = log
+        self.login = load_login()
+        self.want_on = True
+        try:
+            with open(STATE, encoding="utf-8") as f:
+                self.want_on = bool(json.load(f).get("on", True))
+        except Exception:
+            pass
+        self.last_state = None
+        self.fails = 0
+        self.lock = threading.Lock()
+        self.ctx = ssl.create_default_context()
+        self.ctx.check_hostname = False
+        self.ctx.verify_mode = ssl.CERT_NONE          # DX80:n har ett eget självsignerat certifikat
+
+    @property
+    def enabled(self):
+        return self.login is not None
+
+    # ---- xAPI ----
+    def _req(self, path, body=None, timeout=8):
+        url = "https://%s%s" % (self.login["host"], path)
+        req = urllib.request.Request(url, data=body.encode("utf-8") if body else None, method="POST" if body else "GET")
+        tok = base64.b64encode(("%s:%s" % (self.login["user"], self.login.get("password", ""))).encode("utf-8")).decode()
+        req.add_header("Authorization", "Basic " + tok)
+        if body:
+            req.add_header("Content-Type", "text/xml")
+        with urllib.request.urlopen(req, context=self.ctx, timeout=timeout) as r:
+            return r.read().decode("utf-8", "replace")
+
+    def standby_state(self):
+        x = self._req("/getxml?location=/Status/Standby")
+        m = re.search(r"<State[^>]*>([^<]+)</State>", x)
+        return m.group(1).strip() if m else "?"
+
+    def _cmd(self, xml):
+        return self._req("/putxml", "<Command>%s</Command>" % xml)
+
+    def _set_want(self, on):
+        if self.want_on != on:
+            self.want_on = on
+            try:
+                with open(STATE, "w", encoding="utf-8") as f:
+                    json.dump({"on": on}, f)
+            except Exception:
+                pass
+
+    def wake(self, why=""):
+        self._set_want(True)
+        if not self.enabled:
+            return
+        threading.Thread(target=self._wake, args=(why,), daemon=True).start()
+
+    def _wake(self, why):
+        with self.lock:
+            try:
+                st = self.standby_state()
+                if st != "Off":
+                    self._cmd('<Standby><Deactivate command="True"/></Standby>')
+                    self.log("  -> DX80: väckt ur viloläget (%s%s)" % (st, ", " + why if why else ""))
+                else:
+                    self._cmd('<Standby><ResetTimer command="True"><Delay>480</Delay></ResetTimer></Standby>')
+                self.fails = 0
+            except Exception as e:
+                self._fail(e)
+
+    def sleep(self, why=""):
+        self._set_want(False)
+        if not self.enabled:
+            return
+
+        def go():
+            with self.lock:
+                try:
+                    self._cmd('<Standby><Activate command="True"/></Standby>')
+                    self.log("  -> DX80: viloläge (%s)" % (why or "stängd"))
+                except Exception as e:
+                    self._fail(e)
+        threading.Thread(target=go, daemon=True).start()
+
+    def _fail(self, e):
+        self.fails += 1
+        if self.fails in (1, 20):
+            msg = str(e)
+            if "401" in msg:
+                msg += " (fel användare/lösenord: kör  python3 dx80.py --setup --new  på Pi:n via uppdatera-pi.bat)"
+            self.log("(varning: DX80 svarar inte: %s)" % msg)
+
+    # ---- vad som händer i systemet ----
+    def observe(self, c):
+        """Varje kommando i kön passerar här: visa något = väck, stäng = vila."""
+        if not c:
+            return
+        if c == "close":
+            self.sleep("stäng")
+        elif c.startswith("screen:"):
+            if OFF_SCREEN_RE.search(c):
+                self.sleep("scen: släck bilden")
+            elif SHOW_SCREEN_RE.search(c):
+                self.wake("scen")
+        elif WAKE_RE.match(c):
+            self.wake(c.split(":")[0])
+
+    def loop(self):
+        if not self.enabled:
+            return
+        self.log("DX80-skärmen styrs på %s (håller den vaken medan skärmen är på)." % self.login["host"])
+        while True:
+            try:
+                if self.want_on:
+                    st = self.standby_state()
+                    if st != self.last_state and self.last_state is not None:
+                        self.log("  DX80: viloläge %s -> %s" % (self.last_state, st))
+                    self.last_state = st
+                    if st != "Off":
+                        self._wake("höll på att somna")
+                    else:
+                        self._cmd('<Standby><ResetTimer command="True"><Delay>480</Delay></ResetTimer></Standby>')
+                self.fails = 0
+            except Exception as e:
+                self._fail(e)
+            time.sleep(30)
+
+
+def _setup():
+    import getpass
+    if load_login() and "--new" not in sys.argv:
+        print("DX80: inloggningen finns redan (kör  python3 dx80.py --setup --new  för att byta).")
+        return
+    print("DX80-skärmen: hubben behöver logga in på skärmen för att hålla den vaken. Lämna tomt för att hoppa över.")
+    host = input("  DX80:ns IP-adress (t.ex. 192.168.1.139): ").strip()
+    if not host:
+        print("  Hoppar över DX80.")
+        return
+    user = input("  Användarnamn på DX80:n (oftast admin): ").strip() or "admin"
+    pw = getpass.getpass("  Lösenord (syns inte när du skriver): ")
+    fd = os.open(LOGIN + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump({"host": host, "user": user, "password": pw}, f)
+    os.replace(LOGIN + ".tmp", LOGIN)
+    os.chmod(LOGIN, 0o600)
+    d = DX80(print)
+    try:
+        print("  Sparat. DX80:n svarar: viloläge = %s" % d.standby_state())
+        d._cmd('<Standby><Deactivate command="True"/></Standby>')
+        print("  Väckte skärmen.")
+    except Exception as e:
+        print("  Fick inte kontakt med DX80:n: %s" % e)
+        print("  Kolla IP-adressen och lösenordet; kör sedan  python3 dx80.py --setup --new  igen (eller uppdatera-pi.bat).")
+
+
+if __name__ == "__main__":
+    if "--setup" in sys.argv:
+        _setup()
+    elif "--wake" in sys.argv and load_login():
+        DX80(print)._wake("för hand")

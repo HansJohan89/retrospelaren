@@ -39,6 +39,7 @@ from sonos import Sonos            # noqa: E402
 from plex import Plex              # noqa: E402
 from deckdev import DeckRuntime    # noqa: E402
 from jalusi import Jalusi          # noqa: E402
+from dx80 import DX80              # noqa: E402
 from timeline import Timeline      # noqa: E402
 from clipaudio import ClipAudio    # noqa: E402
 from nestcast import NestCast      # noqa: E402
@@ -46,7 +47,7 @@ from appsupport import AppSupport  # noqa: E402
 from gamepad import Gamepad        # noqa: E402
 from clipstream import ClipStream  # noqa: E402
 
-VERSION = "2.5"
+VERSION = "2.6"
 HUB_CMD_PREFIXES = ("screen-shot", "hub-update", "gamepad:", "lightgroups", "watch:", "sonos-focus:", "timer:", "timer-off:", "nest:", "alarm:", "sleep:", "clip-sonos:", "clip-audio:", "scene-stop:", "plug:", "light:", "sonos-vol:", "sonos:", "mqtt:", "http:", "sys:", "deck:", "scene:", "lamps-set:")
 _log_lock = threading.Lock()
 
@@ -87,6 +88,7 @@ class Hub:
         self.plex = Plex(cfg.get("plex"), log, self.sonos.art_upload, lambda lst: self.post_json("/api/plex", lst, timeout=20))
         deck_cfg = cfg.get("deck") or {}
         self.deck = DeckRuntime(self, deck_cfg, log, device_factory) if deck_cfg.get("enabled", True) else None
+        self.dx80 = DX80(log)                            # skärmen i skåpet: håll den vaken
         self.jalusi = Jalusi(cfg.get("jalusi"), log, self.on_jalusi)
         self._tl = threading.local()
         self.out_q = queue.Queue()           # kommandon till sidan (/api/send)
@@ -435,6 +437,7 @@ class Hub:
                     for it in d.get("items", []):
                         since = max(since, it.get("id", since))
                         c = it.get("c") or ""
+                        self.dx80.observe(c)
                         if c in ("tradfri-refresh", "lamps-read") or c.startswith(HUB_CMD_PREFIXES):
                             self.run_cmd(c, "queue")
                         elif c.startswith("sp:") and self._sp_room():
@@ -759,9 +762,14 @@ class Hub:
 
     def _sonos_now_loop(self):
         room = (self.cfg.get("sonos") or {}).get("wake_room") or (self.sonos.room_names() or [""])[0]
+        was = None
         while room:
             try:
-                self.post_json("/api/sonos-now", self.sonos.now_playing(room))
+                now = self.sonos.now_playing(room)
+                if now.get("playing") and was is False:
+                    self.dx80.wake("musik i " + room)       # musik börjar: skärmen ska visa den
+                was = bool(now.get("playing"))
+                self.post_json("/api/sonos-now", now)
             except Exception:
                 pass
             time.sleep(1.5)
@@ -796,7 +804,7 @@ class Hub:
 
     # ---- start ----
     def start(self):
-        loops = [self._live_post_loop, self._out_loop, self._remote_log_loop, self._scrcol_loop]
+        loops = [self._live_post_loop, self._out_loop, self._remote_log_loop, self._scrcol_loop, self.dx80.loop]
         if self.deck:
             loops += [self.deck.run, self._live_poll_loop]
         if self.cfg.get("handle_queue", True):
