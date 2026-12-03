@@ -13,7 +13,8 @@ import threading
 import time
 
 NAMES = {"storm": "Åska", "fire": "Brasa", "candle": "Levande ljus", "breathe": "Andas", "rainbow": "Regnbåge", "party": "Fest", "screen": "Skärmfärg"}
-SPEED = {"calm": 0.6, "normal": 1.0, "wild": 1.7}
+SPEED = {"soft": 0.35, "calm": 0.6, "normal": 1.0, "wild": 1.7}
+SOFT = 0.35          # "Mjuk" (som SignalRGB:s Soft Ambience): långsam, flytande och aldrig helt mörk
 
 
 def _hex(h, s=1.0):
@@ -253,6 +254,8 @@ class Effects:
             return
         lid = lamp["id"]
         with self.lock:
+            if sp <= SOFT:
+                lamp = dict(lamp, soft=True)
             self.screen[lid] = {"region": lamp.get("region", "all"), "base": base, "lamp": lamp, "sp": sp,
                                 "cur": None, "sent": None}
             if self.screen_thread is None or not self.screen_thread.is_alive():
@@ -279,6 +282,8 @@ class Effects:
         # hälften så ljus ska ge en lampa på ungefär en fjärdedel, annars känns allt lika ljust.
         # Hög känslighet = brantare kurva, lägre golv och full styrka redan vid en ganska ljus bild.
         floor = 0.5 * (1 - k) ** 3              # 70 och uppåt: en svart bild ger runt 1 %
+        if lamp.get("soft"):
+            floor = max(floor, 0.3)             # Mjuk: ett stämningsljus som lever kvar även i mörka scener
         white = 0.6 - 0.25 * k
         rel = min(1.0, lum / white) ** (1.0 + 1.5 * k)
         dim = max(1.0, min(top, top * (floor + (1 - floor) * rel)))
@@ -333,10 +338,10 @@ class Effects:
                     want = self._target(v, st["base"], st["lamp"])
                 # utjämning: Lugn följer långsamt, Intensiv nästan direkt. Nyansen går den kortaste
                 # vägen runt färghjulet (rött -> blått via lila, inte via grått).
-                a = {0.6: 0.4, 1.0: 0.75, 1.7: 1.0}.get(st["sp"], 0.75)
+                a = {SOFT: 0.1, 0.6: 0.4, 1.0: 0.75, 1.7: 1.0}.get(st["sp"], 0.75)
                 cur = st["cur"]
                 if cur and cur.get("hs"):
-                    want["dim"] = cur["dim"] + (want["dim"] - cur["dim"]) * min(1.0, a + 0.2)   # ljuset lite snabbare än färgen
+                    want["dim"] = cur["dim"] + (want["dim"] - cur["dim"]) * min(1.0, a + (0.03 if st["sp"] <= SOFT else 0.2))   # ljuset lite snabbare än färgen
                     (h0, s0), (h1, s1) = cur["hs"], want["hs"]
                     dh = ((h1 - h0 + 180) % 360) - 180
                     if s1 == 0.0 or s0 == 0.0:
@@ -397,8 +402,15 @@ class Effects:
                 except Exception as e:
                     self.log("(varning: skärmfärg: %s)" % e)
             if send:
+                # Mjuk: lamporna tonar själva längre mellan stegen (Trådfri) och listen jagar långsammare,
+                # så allt flyter ihop i stället för att följa varje ändring i bilden
+                soft = {k: v for k, v in send.items() if lamps.get(k, {}).get("sp", 1) <= SOFT}
+                rest = {k: v for k, v in send.items() if k not in soft}
                 try:
-                    self.lights.fast_set(send, transition=self.TICK)
+                    if rest:
+                        self.lights.fast_set(rest, transition=self.TICK)
+                    if soft:
+                        self.lights.fast_set(soft, transition=4.0)
                 except Exception as e:
                     self.log("(varning: skärmfärg: %s)" % e)
             if time.time() - getattr(self, "_dbg_at", 0) > 15:

@@ -2599,7 +2599,7 @@ function sceneModal(openId){
       h("select", { class:"in", onchange: e => set(o => { if (e.target.value) o.effect = Object.assign({ speed:"normal" }, o.effect || {}, { type: e.target.value }); else delete o.effect; }, true) },
         EFFECTS.map(([k, t]) => h("option", { value: k, text: t, selected: (ef.type || "") === k }))),
       ef.type ? h("select", { class:"in", onchange: e => set(o => { o.effect.speed = e.target.value; }) },
-        [["calm","Lugn"],["normal","Normal"],["wild","Intensiv"]].map(([k, t]) => h("option", { value: k, text: t, selected: (ef.speed || "normal") === k }))) : null,
+        [["soft","Mjuk (flytande stämningsljus)"],["calm","Lugn"],["normal","Normal"],["wild","Intensiv"]].map(([k, t]) => h("option", { value: k, text: t, selected: (ef.speed || "normal") === k }))) : null,
       ef.type === "screen" ? h("select", { class:"in", title:"Vilken del av skärmen lampan följer", onchange: e => set(o => { o.effect.region = e.target.value; }) },
         [["all","Hela skärmen"],["left","Vänster kant"],["right","Höger kant"],["top","Överkant"],["bottom","Underkant"],["center","Mitten"]].map(([k, t]) => h("option", { value: k, text: t, selected: (ef.region || "all") === k }))) : null,
       ef.type === "screen" ? h("div", { class:"scrSl", style:{ display:"flex", flexWrap:"wrap", gap:"6px 14px", alignItems:"center", width:"100%" } },
