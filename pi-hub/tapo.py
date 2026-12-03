@@ -72,6 +72,8 @@ class _Lamp:
         self.chase, self.shown, self.shown_at, self.tau = False, None, 0.0, 0.33
         self.io = threading.Lock()   # ett anrop åt gången mot lampan (läsning och ändring krockar annars)
         self.read_at = 0.0
+        self.hold = False        # test pågår: arbetaren skickar inget
+        self.resend = False      # skicka läget igen även om det inte ändrats
 
 
 class Tapo:
@@ -380,6 +382,10 @@ class Tapo:
             gap = step - (time.time() - last_at)
             if gap > 0:
                 time.sleep(gap)
+            if lamp.hold:
+                continue
+            if lamp.resend:
+                last_p, lamp.resend = None, False
             with lamp.lock:
                 if lamp.target is None:
                     continue
@@ -423,6 +429,88 @@ class Tapo:
                 self.log('  Tapo "%s": %d ändringar senaste %d min, svarstid %d ms' % ((self.info.get(lamp.id) or {}).get("name", lamp.id),
                          n, round((time.time() - stat_at) / 60), round(lat_sum / n * 1000)))
                 n, lat_sum, stat_at = 0, 0.0, time.time()
+
+
+    # ---- test: kan listen tona själv? ----
+    def _effect(self, lamp, seq, ms):
+        """Listans egen toning: en sekvens som listen glider genom själv (ingen trafik under tiden)."""
+        cols = [[int(round(h)) % 360, int(round(sa)), max(1, int(round(b)))] for h, sa, b in seq]
+        return self._run(lamp.dev._query_helper("set_lighting_effect", {
+            "custom": 1, "id": "TapoStrip_retroglide", "brightness": 100, "name": "retroglide", "enable": 1,
+            "segments": [0], "expansion_strategy": 1, "display_colors": [cols[-1]], "type": "sequence",
+            "duration": 0, "transition": int(ms), "direction": 1, "spread": 1, "repeat_times": 1, "sequence": cols}), 5)
+
+    def _solid(self, lamp, h, sa, b):
+        return self._run(lamp.dev.modules[Module.Light].set_state(LightState(
+            light_on=True, brightness=int(b), hue=int(h), saturation=int(sa), color_temp=0)), 5)
+
+    def _state_txt(self, lamp):
+        try:
+            with lamp.io:
+                self._run(lamp.dev.update(), 8)
+            i = lamp.dev.sys_info if hasattr(lamp.dev, "sys_info") else {}
+            le = i.get("lighting_effect") or {}
+            return "färg %s/%s ljus %s, effekt %s" % (i.get("hue"), i.get("saturation"), i.get("brightness"),
+                                                    ("på (%s)" % le.get("name")) if le.get("enable") else "av")
+        except Exception as e:
+            return "kunde inte läsa (%s)" % (str(e) or type(e).__name__)
+
+    def glide_test(self, lid=None):
+        """Visar tre sätt att tona rött -> blått på listen, så att man kan se vilket som är mjukt."""
+        lamp = self.lamps.get(str(lid)) if lid else next(iter(self.lamps.values()), None)
+        if lamp is None:
+            self.log("  Tapo-test: ingen Tapo-lampa hittad")
+            return
+        L = self.log
+        try:
+            lamp.hold = True
+            time.sleep(0.5)
+            with lamp.io:
+                self._solid(lamp, 0, 100, 100)
+            L("  Tapo-test 1 av 3 (VANLIGA STEG, som nu): rött -> blått på 4 s börjar om 3 s")
+            time.sleep(3)
+            with lamp.lock:
+                lamp.cur = {"on": True, "dim": 100.0, "mode": "color", "h": 0.0, "s": 1.0, "t": 35}
+                lamp.target = None
+            lamp.hold = False
+            lamp.resend = True
+            self.set(lamp.id, {"on": True, "dim": 100, "kind": "color", "hs": (240, 1.0)}, 4.0)
+            time.sleep(6)
+            lamp.hold = True
+            time.sleep(0.5)
+            with lamp.io:
+                self._solid(lamp, 0, 100, 100)
+            L("  Tapo-test 2 av 3 (LISTENS EGEN TONING): rött -> blått på 4 s börjar om 3 s")
+            time.sleep(3)
+            t0 = time.time()
+            with lamp.io:
+                r = self._effect(lamp, [(0, 100, 100), (240, 100, 100)], 4000)
+            L("  Tapo-test 2: skickat (%d ms, svar %s)" % ((time.time() - t0) * 1000, str(r)[:80]))
+            time.sleep(6)
+            L("  Tapo-test 2: efteråt %s" % self._state_txt(lamp))
+            with lamp.io:
+                self._solid(lamp, 0, 100, 100)
+            L("  Tapo-test 3 av 3 (EGEN TONING I BITAR, som skärmfärg skulle göra): rött -> gult -> grönt -> turkos -> blått, en bit i sekunden, börjar om 3 s")
+            time.sleep(3)
+            hues, lat = [0, 60, 120, 180, 240], []
+            for a, b in zip(hues, hues[1:]):
+                t0 = time.time()
+                with lamp.io:
+                    self._effect(lamp, [(a, 100, 100), (b, 100, 100)], 1000)
+                lat.append((time.time() - t0) * 1000)
+                time.sleep(max(0.0, 1.0 - (time.time() - t0)))
+            time.sleep(2)
+            L("  Tapo-test 3: svarstider %s ms; efteråt %s" % (", ".join("%d" % x for x in lat), self._state_txt(lamp)))
+            with lamp.io:
+                self._solid(lamp, 240, 100, 100)
+            L("  Tapo-test klart: blått i 3 s, sedan tillbaka till scenen")
+            time.sleep(3)
+        except Exception as e:
+            L("  Tapo-test avbröts: %s" % (str(e) or type(e).__name__))
+        finally:
+            lamp.hold = False
+            lamp.resend = True
+            lamp.wake.set()
 
 
 def _test(user, pw):

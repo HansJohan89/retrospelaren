@@ -49,7 +49,7 @@ from clipstream import ClipStream  # noqa: E402
 
 VERSION = "3.7"
 START_AT = time.time()
-HUB_CMD_PREFIXES = ("kiosk:", "bpmenu:", "screen-on", "screen-off", "screen-toggle", "dx80:", "screen-shot", "hub-update", "gamepad:", "lightgroups", "watch:", "sonos-focus:", "timer:", "timer-off:", "nest:", "alarm:", "sleep:", "clip-sonos:", "clip-audio:", "scene-stop:", "plug:", "light:", "sonos-vol:", "sonos:", "mqtt:", "http:", "sys:", "deck:", "scene:", "lamps-set:")
+HUB_CMD_PREFIXES = ("tapo-test", "kiosk:", "bpmenu:", "screen-on", "screen-off", "screen-toggle", "dx80:", "screen-shot", "hub-update", "gamepad:", "lightgroups", "watch:", "sonos-focus:", "timer:", "timer-off:", "nest:", "alarm:", "sleep:", "clip-sonos:", "clip-audio:", "scene-stop:", "plug:", "light:", "sonos-vol:", "sonos:", "mqtt:", "http:", "sys:", "deck:", "scene:", "lamps-set:")
 _log_lock = threading.Lock()
 
 
@@ -317,6 +317,13 @@ class Hub:
                 return
             if cmd.startswith("bpmenu:"):
                 self.bp_menu = False                      # skärmen stängde menyn: pilarna styr Nest Hub igen
+                return
+            if cmd.startswith("tapo-test"):
+                t = getattr(self.lights, "tapo", None)
+                if t is None or not t.lamps:
+                    log("  Tapo-test: ingen Tapo-lampa hittad")
+                else:
+                    threading.Thread(target=t.glide_test, args=(cmd[10:] or None,), daemon=True).start()
                 return
             if cmd == "dx80:status":
                 self.dx80.status()
