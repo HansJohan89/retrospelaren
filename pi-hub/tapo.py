@@ -478,38 +478,40 @@ class Tapo:
             with lamp.io:
                 self._solid(lamp, 0, 100, 100)
             time.sleep(2)
-            le = dev.modules.get("LightEffect")
-            if le is not None:
-                names = list(getattr(le, "effect_list", []) or [])
-                L("  Tapo-test A: listens inbyggda effekt (%s) startar nu, i 8 s. Effekter: %s" % (
-                    "Aurora" if "Aurora" in names else (names[1] if len(names) > 1 else "?"), ", ".join(names[:30])))
-                try:
-                    with lamp.io:
-                        self._run(le.set_effect("Aurora" if "Aurora" in names else names[1]), 6)
-                except Exception as e:
-                    L("  Tapo-test A: gick inte: %s" % (str(e) or type(e).__name__))
-                time.sleep(4)
-                L("  Tapo-test A: under effekten %s" % self._state_txt(lamp))
-                time.sleep(4)
-            else:
-                L("  Tapo-test A: listen har ingen effektmodul")
+            def aur(seq, ms, rep):
+                return self._run(dev._query_helper("set_lighting_effect", {
+                    "custom": 0, "id": "TapoStrip_1MClvV18i15Jq3bvJVf0eP", "brightness": 100, "name": "Aurora",
+                    "enable": 1, "segments": [0], "expansion_strategy": 1, "display_colors": seq, "type": "sequence",
+                    "duration": 0, "transition": int(ms), "direction": 1, "spread": 1, "repeat_times": rep, "sequence": seq}), 6)
+            R, Bl = [0, 100, 100], [240, 100, 100]
+            L("  Tapo-test 1 av 3: rött <-> blått fram och tillbaka, 2 s per toning, i 10 s")
+            with lamp.io:
+                r = aur([R, Bl], 2000, 0)
+            time.sleep(4)
+            L("  Tapo-test 1: svar %s; under %s" % (str(r)[:60], self._state_txt(lamp)))
+            time.sleep(6)
             with lamp.io:
                 self._solid(lamp, 0, 100, 100)
-            time.sleep(2)
-            L("  Tapo-test B: egen sekvens rött <-> blått, 2 s per toning, i 10 s")
-            try:
+            time.sleep(3)
+            L("  Tapo-test 2 av 3: rött -> blått EN gång på 3 s, ska sedan stanna på blått i 5 s")
+            with lamp.io:
+                aur([R, Bl], 3000, 1)
+            time.sleep(5)
+            L("  Tapo-test 2: efteråt %s" % self._state_txt(lamp))
+            time.sleep(3)
+            with lamp.io:
+                self._solid(lamp, 0, 100, 100)
+            time.sleep(3)
+            L("  Tapo-test 3 av 3: rött -> gult -> grönt -> turkos -> blått, en ny toning varje sekund (som skärmfärg)")
+            hues, lat = [0, 60, 120, 180, 240], []
+            for x, y in zip(hues, hues[1:]):
+                t0 = time.time()
                 with lamp.io:
-                    r = self._run(dev._query_helper("set_lighting_effect", {
-                        "custom": 1, "id": "TapoStrip_retroglide01", "brightness": 100, "name": "retroglide",
-                        "enable": 1, "segments": [0], "expansion_strategy": 1, "display_colors": [[0, 100, 100], [240, 100, 100]],
-                        "type": "sequence", "duration": 0, "transition": 2000, "direction": 4, "spread": 1,
-                        "repeat_times": 0, "sequence": [[0, 100, 100], [240, 100, 100]]}), 6)
-                L("  Tapo-test B: svar %s" % str(r)[:120])
-            except Exception as e:
-                L("  Tapo-test B: gick inte: %s" % (str(e) or type(e).__name__))
-            time.sleep(4)
-            L("  Tapo-test B: under effekten %s" % self._state_txt(lamp))
-            time.sleep(6)
+                    aur([[x, 100, 100], [y, 100, 100]], 1000, 1)
+                lat.append((time.time() - t0) * 1000)
+                time.sleep(max(0.0, 1.0 - (time.time() - t0)))
+            time.sleep(2)
+            L("  Tapo-test 3: svarstider %s ms; efteråt %s" % (", ".join("%d" % v for v in lat), self._state_txt(lamp)))
             with lamp.io:
                 self._solid(lamp, 240, 100, 100)
             L("  Tapo-test klart: blått i 3 s, sedan tillbaka till scenen")
