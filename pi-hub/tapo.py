@@ -455,67 +455,45 @@ class Tapo:
         except Exception as e:
             return "kunde inte läsa (%s)" % (str(e) or type(e).__name__)
 
-    def glide_test(self, lid=None):
-        """Tar reda på om listen kan tona själv (egna ljuseffekter) och visar det."""
-        lamp = self.lamps.get(str(lid)) if lid else next(iter(self.lamps.values()), None)
+    def glide_test(self, which="2"):
+        """Test av listens egen toning (via den inbyggda Aurora-effekten med egna färger).
+        2: rött -> blått en gång på 3 s, ska stanna på blått. 3: fem färger, en ny toning i sekunden."""
+        lamp = next(iter(self.lamps.values()), None)
         if lamp is None:
             self.log("  Tapo-test: ingen Tapo-lampa hittad")
             return
-        L = self.log
+        L, dev = self.log, lamp.dev
+
+        def aur(seq, ms, rep):
+            return self._run(dev._query_helper("set_lighting_effect", {
+                "custom": 0, "id": "TapoStrip_1MClvV18i15Jq3bvJVf0eP", "brightness": 100, "name": "Aurora",
+                "enable": 1, "segments": [0], "expansion_strategy": 1, "display_colors": seq, "type": "sequence",
+                "duration": 0, "transition": int(ms), "direction": 1, "spread": 1, "repeat_times": rep, "sequence": seq}), 6)
         try:
             lamp.hold = True
             time.sleep(0.5)
-            dev = lamp.dev
-            with lamp.io:
-                self._run(dev.update(), 8)
-            mods = sorted(str(k) for k in dev.modules.keys())
-            comps = getattr(dev, "_components", None) or {}
-            info = dev.sys_info if hasattr(dev, "sys_info") else {}
-            L("  Tapo-test: moduler %s" % ", ".join(mods))
-            L("  Tapo-test: effekt-delar %s; lighting_effect %s; dynamic %s" % (
-                {k: v for k, v in comps.items() if "effect" in k or "strip" in k or "transition" in k},
-                str(info.get("lighting_effect"))[:200], str(info.get("dynamic_light_effect_enable"))))
             with lamp.io:
                 self._solid(lamp, 0, 100, 100)
-            time.sleep(2)
-            def aur(seq, ms, rep):
-                return self._run(dev._query_helper("set_lighting_effect", {
-                    "custom": 0, "id": "TapoStrip_1MClvV18i15Jq3bvJVf0eP", "brightness": 100, "name": "Aurora",
-                    "enable": 1, "segments": [0], "expansion_strategy": 1, "display_colors": seq, "type": "sequence",
-                    "duration": 0, "transition": int(ms), "direction": 1, "spread": 1, "repeat_times": rep, "sequence": seq}), 6)
-            R, Bl = [0, 100, 100], [240, 100, 100]
-            L("  Tapo-test 1 av 3: rött <-> blått fram och tillbaka, 2 s per toning, i 10 s")
-            with lamp.io:
-                r = aur([R, Bl], 2000, 0)
-            time.sleep(4)
-            L("  Tapo-test 1: svar %s; under %s" % (str(r)[:60], self._state_txt(lamp)))
-            time.sleep(6)
-            with lamp.io:
-                self._solid(lamp, 0, 100, 100)
+            L("  Tapo-test %s: rött i 3 s" % which)
             time.sleep(3)
-            L("  Tapo-test 2 av 3: rött -> blått EN gång på 3 s, ska sedan stanna på blått i 5 s")
-            with lamp.io:
-                aur([R, Bl], 3000, 1)
-            time.sleep(5)
-            L("  Tapo-test 2: efteråt %s" % self._state_txt(lamp))
-            time.sleep(3)
-            with lamp.io:
-                self._solid(lamp, 0, 100, 100)
-            time.sleep(3)
-            L("  Tapo-test 3 av 3: rött -> gult -> grönt -> turkos -> blått, en ny toning varje sekund (som skärmfärg)")
-            hues, lat = [0, 60, 120, 180, 240], []
-            for x, y in zip(hues, hues[1:]):
-                t0 = time.time()
+            if which == "3":
+                L("  Tapo-test 3: rött -> gult -> grönt -> turkos -> blått, en ny toning varje sekund")
+                hues, lat = [0, 60, 120, 180, 240], []
+                for x, y in zip(hues, hues[1:]):
+                    t0 = time.time()
+                    with lamp.io:
+                        aur([[x, 100, 100], [y, 100, 100]], 1000, 1)
+                    lat.append((time.time() - t0) * 1000)
+                    time.sleep(max(0.0, 1.0 - (time.time() - t0)))
+                time.sleep(5)
+                L("  Tapo-test 3: svarstider %s ms; efteråt %s" % (", ".join("%d" % v for v in lat), self._state_txt(lamp)))
+            else:
+                L("  Tapo-test 2: rött -> blått en gång på 3 s, ska sedan stanna på blått")
                 with lamp.io:
-                    aur([[x, 100, 100], [y, 100, 100]], 1000, 1)
-                lat.append((time.time() - t0) * 1000)
-                time.sleep(max(0.0, 1.0 - (time.time() - t0)))
-            time.sleep(2)
-            L("  Tapo-test 3: svarstider %s ms; efteråt %s" % (", ".join("%d" % v for v in lat), self._state_txt(lamp)))
-            with lamp.io:
-                self._solid(lamp, 240, 100, 100)
-            L("  Tapo-test klart: blått i 3 s, sedan tillbaka till scenen")
-            time.sleep(3)
+                    aur([[0, 100, 100], [240, 100, 100]], 3000, 1)
+                time.sleep(8)
+                L("  Tapo-test 2: efteråt %s" % self._state_txt(lamp))
+            L("  Tapo-test %s klart, tillbaka till scenen" % which)
         except Exception as e:
             L("  Tapo-test avbröts: %s" % (str(e) or type(e).__name__))
         finally:

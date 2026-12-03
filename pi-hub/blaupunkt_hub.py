@@ -323,7 +323,7 @@ class Hub:
                 if t is None or not t.lamps:
                     log("  Tapo-test: ingen Tapo-lampa hittad")
                 else:
-                    threading.Thread(target=t.glide_test, args=(cmd[10:] or None,), daemon=True).start()
+                    threading.Thread(target=t.glide_test, args=(cmd[10:] or "2",), daemon=True).start()
                 return
             if cmd == "dx80:status":
                 self.dx80.status()
