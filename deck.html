@@ -77,6 +77,16 @@ button{cursor:pointer}
 #sensors .sLab{display:inline-flex;align-items:center;gap:6px;color:var(--tx);font-weight:600}
 #sensors .sLab i{width:8px;height:8px;border-radius:50%;background:var(--dim)}
 #sensors .sLab i.open{background:var(--ok)}
+.ambCv{width:100%;aspect-ratio:16/9;border-radius:10px;border:1px solid var(--line);background:#08090b;touch-action:none;cursor:grab;display:block}
+.ambLamps{display:flex;flex-direction:column;gap:4px}
+.ambLamp{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:4px 6px;border-radius:8px;border:1px solid transparent}
+.ambLamp.sel{border-color:var(--line2);background:var(--panel2)}
+.ambMini{display:inline-flex;align-items:center;gap:4px;color:var(--mut);font-size:12px}
+.ambSl{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px}
+.ambGrp{display:flex;flex-direction:column;gap:6px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel2)}
+.ambRow{display:grid;grid-template-columns:118px 1fr 48px;align-items:center;gap:8px;font-size:13px}
+.ambRow input{width:100%}
+.ambV{text-align:right;color:var(--mut);font-variant-numeric:tabular-nums;font-size:12px}
 .sensChip{display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 11px;border-radius:15px;background:var(--panel2);border:1px solid var(--line);color:var(--tx);cursor:pointer;max-width:260px}
 .sensChip:hover{border-color:var(--line2);background:var(--panel3)}
 .sensChip.sel{border-color:var(--acc);box-shadow:0 0 0 2px rgba(76,141,255,.35)}
@@ -519,6 +529,7 @@ body.rmNest.rmIdle #rmAmbCover{display:block;position:fixed;inset:0;z-index:61}
     <button class="tbtn" id="scenesBtn" title="Bygg egna scener med lampor och musik"><span id="scenesIc"></span><span class="lbl">Scener</span></button>
     <button class="tbtn" id="schedBtn" title="Scener som körs av sig själva vid vissa tider"><span id="schedIc"></span><span class="lbl">Scener på tid</span></button>
     <button class="tbtn" id="gpBtn" title="Handkontrollen (Stadia eller annan spelkontroll)"><span id="gpIc"></span><span class="lbl">Handkontroll</span></button>
+    <button class="tbtn" id="ambBtn" title="Ambience: lamporna tar färgen där de står runt skärmen"><span id="ambIc"></span><span class="lbl">Ambience</span></button>
     <button class="tbtn" id="lgBtn" title="Egna grupper av lamporna, i stället för Trådfris"><span id="lgIc"></span><span class="lbl">Ljusgrupper</span></button>
     <button class="tbtn" id="rulesBtn" title="Färg och ljusstyrka lampor får när de tänds under vissa tider"><span id="rulesIc"></span><span class="lbl">Lampregler</span></button>
     <button class="tbtn icon" id="deviceBtn" title="Enhetsinställningar"></button>
@@ -2600,9 +2611,9 @@ function sceneModal(openId){
         EFFECTS.map(([k, t]) => h("option", { value: k, text: t, selected: (ef.type || "") === k }))),
       ef.type ? h("select", { class:"in", onchange: e => set(o => { o.effect.speed = e.target.value; }) },
         [["soft","Mjuk (flytande stämningsljus)"],["calm","Lugn"],["normal","Normal"],["wild","Intensiv"]].map(([k, t]) => h("option", { value: k, text: t, selected: (ef.speed || "normal") === k }))) : null,
-      ef.type === "screen" ? h("select", { class:"in", title:"Vilken del av skärmen lampan följer", onchange: e => set(o => { o.effect.region = e.target.value; }) },
-        [["all","Hela skärmen"],["left","Vänster kant"],["right","Höger kant"],["top","Överkant"],["bottom","Underkant"],["center","Mitten"]].map(([k, t]) => h("option", { value: k, text: t, selected: (ef.region || "all") === k }))) : null,
-      ef.type === "screen" ? h("div", { class:"scrSl", style:{ display:"flex", flexWrap:"wrap", gap:"6px 14px", alignItems:"center", width:"100%" } },
+      ef.type === "screen" ? h("select", { class:"in", title:"Vilken del av skärmen lampan följer", onchange: e => set(o => { o.effect.region = e.target.value; }, true) },
+        [["amb","Ambience: lampans plats (ställs in under Ambience)"],["all","Hela skärmen"],["left","Vänster kant"],["right","Höger kant"],["top","Överkant"],["bottom","Underkant"],["center","Mitten"]].map(([k, t]) => h("option", { value: k, text: t, selected: (ef.region || "all") === k }))) : null,
+      ef.type === "screen" && ef.region !== "amb" ? h("div", { class:"scrSl", style:{ display:"flex", flexWrap:"wrap", gap:"6px 14px", alignItems:"center", width:"100%" } },
         [["sat","Färgstyrka",70,"hur starka färger lampan tar, även när bilden är blek"],["bri","Ljuskänslighet",70,"hur mycket ljusstyrkan följer bildens ljus och mörker"]].map(([k, t, d, tip]) => {
           const val = ef[k] == null ? d : ef[k];
           const out = h("b", { text: String(val), style:{ minWidth:"26px", display:"inline-block" } });
@@ -2611,7 +2622,7 @@ function sceneModal(openId){
               oninput: e => { out.textContent = e.target.value; },
               onchange: e => set(o => { o.effect[k] = +e.target.value; }) }), out);
         })) : null,
-      ef.type ? h("span", { class:"note", style:{ margin:0 }, text: ef.type === "storm" ? "färgen och ljuset ovan är skenet mellan blixtarna" : ef.type === "screen" ? "ljusstyrkan ovan är den högsta; Lugn/Intensiv = hur snabbt lampan följer. Följer det som spelas på Blaupunkt (eller Nest Hub); annars datorn, om Skärmfärg-programmet körs där" : "pågår så länge scenen pågår" }) : null);
+      ef.type ? h("span", { class:"note", style:{ margin:0 }, text: ef.type === "storm" ? "färgen och ljuset ovan är skenet mellan blixtarna" : ef.type === "screen" && ef.region === "amb" ? "ljusstyrkan ovan är den högsta. Lampans plats, mjukhet, filter och färger ställs in under Ambience (knappen överst); hastigheten här används inte" : ef.type === "screen" ? "ljusstyrkan ovan är den högsta; Lugn/Intensiv = hur snabbt lampan följer. Följer det som spelas på Blaupunkt (eller Nest Hub); annars datorn, om Skärmfärg-programmet körs där" : "pågår så länge scenen pågår" }) : null);
     return h("div", {}, row, h("div", { class:"lampAdv" }, effRow,
       h("div", {}, h("span", { class:"lbl", text: v.on === false ? "Tona ned och släck under" : "Tona till läget under" }), durIn(v.fade, sec => set(o => { if (sec) o.fade = sec; else delete o.fade; })),
         h("span", { class:"note", style:{ margin:0 }, text:"0 = direkt" })),
@@ -2974,6 +2985,264 @@ function lightGroupsModal(){
   };
   openModal("Ljusgrupper", body, [h("button", { class:"sbtnS", text:"Klar", onclick: () => { ping(); closeModal(); setTimeout(loadGroups, 4000); } })], true);
   draw(); loadGroups().then(draw);
+}
+// ---------- Ambience: lamporna tar färgen där de står runt skärmen (som SignalRGB Soft Ambience) ----------
+// Samma beräkning som pi-hub/ambience.py, håll dem lika.
+const AMB = (() => {
+  const GW = 32, GH = 18;
+  const DEF = { smooth:60, cropH:0, cropV:0, autoBarsV:true, autoBarsH:true, blur:50, blurMix:70, vivid:50, dither:0, hue:0, gamma:110, sat:130, temp:0, minLight:4, bright:100, zoneW:30, zoneH:35, zoneX:0, zoneY:0 };
+  const PRESETS = {
+    soft: { smooth:70, blur:65, blurMix:80, vivid:55, sat:135, gamma:115, minLight:5, zoneW:30, zoneH:40 },
+    film: { smooth:55, blur:45, blurMix:70, vivid:45, sat:120, gamma:120, minLight:3, zoneW:25, zoneH:35, autoBarsV:true, autoBarsH:true },
+    game: { smooth:15, blur:25, blurMix:50, vivid:65, sat:145, gamma:105, minLight:2, zoneW:20, zoneH:30 },
+    mood: { smooth:90, blur:100, blurMix:100, vivid:40, sat:115, gamma:100, minLight:15, temp:15, zoneW:50, zoneH:60 },
+  };
+  const cl = (v, a, b) => Math.max(a, Math.min(b, v));
+  const settings = c => { const s = Object.assign({}, DEF); for (const k in (c || {})) if (k in DEF && (typeof c[k] === "number" || typeof c[k] === "boolean")) s[k] = c[k]; return s; };
+  const tau = s => { const v = cl(+s.smooth, 0, 100); return v <= 0 ? 0 : 0.05 * Math.exp(v / 100 * 4.8); };
+  const lum = (r, g, b) => (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+  function bars(g, s){
+    let L = 0, R = 0, T = 0, B = 0;
+    if (!g) return [L, R, T, B];
+    const lu = []; for (let i = 0; i < GW * GH * 3; i += 3) lu.push(lum(g[i], g[i + 1], g[i + 2]));
+    if (Math.max(...lu) < 0.08) return [L, R, T, B];
+    const darkRow = y => Math.max(...lu.slice(y * GW, (y + 1) * GW)) < 0.07;
+    const darkCol = x => { let m = 0; for (let y = 0; y < GH; y++) m = Math.max(m, lu[y * GW + x]); return m < 0.07; };
+    if (s.autoBarsV){ while (T < GH * 0.3 && darkRow(T)) T++; while (B < GH * 0.3 && darkRow(GH - 1 - B)) B++; }
+    if (s.autoBarsH){ while (L < GW * 0.3 && darkCol(L)) L++; while (R < GW * 0.3 && darkCol(GW - 1 - R)) R++; }
+    return [L, R, T, B];
+  }
+  function area(s, [L, R, T, B]){
+    const ch = cl(+s.cropH, 0, 40) / 100 * GW, cv = cl(+s.cropV, 0, 40) / 100 * GH;
+    let x0 = ch + L, x1 = GW - ch - R, y0 = cv + T, y1 = GH - cv - B;
+    if (x1 - x0 < 2){ x0 = GW / 2 - 1; x1 = GW / 2 + 1; }
+    if (y1 - y0 < 2){ y0 = GH / 2 - 1; y1 = GH / 2 + 1; }
+    return [x0, y0, x1, y1];
+  }
+  function zoneAvg(g, cx, cy, hw, hh, vivid, softEdge){
+    const x0 = Math.max(0, Math.floor(cx - hw)), x1 = Math.min(GW - 1, Math.ceil(cx + hw));
+    const y0 = Math.max(0, Math.floor(cy - hh)), y1 = Math.min(GH - 1, Math.ceil(cy + hh));
+    let R = 0, G = 0, B = 0, W = 0;
+    for (let y = y0; y <= y1; y++){
+      const dy = (y + 0.5 - cy) / Math.max(0.5, hh);
+      for (let x = x0; x <= x1; x++){
+        const dx = (x + 0.5 - cx) / Math.max(0.5, hw);
+        let w;
+        if (softEdge) w = Math.exp(-2 * (dx * dx + dy * dy));
+        else { if (Math.abs(dx) > 1 || Math.abs(dy) > 1) continue; w = 1; }
+        const i = (y * GW + x) * 3, r = g[i], gg = g[i + 1], b = g[i + 2];
+        if (vivid > 0){ const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b); w *= 1 + vivid * 6 * ((mx - mn) / 255) * (mx / 255) + vivid * 1.5 * (mx / 255); }
+        R += r * w; G += gg * w; B += b * w; W += w;
+      }
+    }
+    return W > 0 ? [R / W, G / W, B / W] : [0, 0, 0];
+  }
+  function zone(s, pos, ar){
+    const [x0, y0, x1, y1] = ar, w = x1 - x0, hgt = y1 - y0;
+    const px = cl((pos.x ?? 0.5) + s.zoneX / 100, 0, 1), py = cl((pos.y ?? 0.5) + s.zoneY / 100, 0, 1);
+    const zw = (pos.w || s.zoneW) / 100, zh = (pos.h || s.zoneH) / 100;
+    return { cx: x0 + px * w, cy: y0 + py * hgt, hw: Math.max(0.5, zw * w / 2), hh: Math.max(0.5, zh * hgt / 2) };
+  }
+  function sample(g, s, pos, ar){
+    const z = zone(s, pos, ar), vivid = cl(s.vivid / 100, 0, 1);
+    const sharp = zoneAvg(g, z.cx, z.cy, z.hw, z.hh, vivid, false);
+    const blur = cl(s.blur / 100, 0, 1), mix = blur > 0 ? cl(s.blurMix / 100, 0, 1) : 0;
+    if (mix <= 0) return sharp;
+    const k = 1 + blur * 3, soft = zoneAvg(g, z.cx, z.cy, z.hw * k, z.hh * k, vivid, true);
+    return sharp.map((v, i) => v + (soft[i] - v) * mix);
+  }
+  function rgb2hsv(r, g, b){ const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; let h = 0;
+    if (d){ h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h /= 6; if (h < 0) h += 1; }
+    return [h, mx ? d / mx : 0, mx]; }
+  function hsv2rgb(h, s, v){ const i = Math.floor(h * 6), f = h * 6 - i, p = v * (1 - s), q = v * (1 - f * s), t = v * (1 - (1 - f) * s);
+    return [[v, t, p], [q, v, p], [p, v, t], [p, q, v], [t, p, v], [v, p, q]][((i % 6) + 6) % 6]; }
+  function grade([r, g, b], s){
+    const t = cl(+s.temp, -100, 100) / 100;
+    if (t){ r *= 1 + 0.25 * t; g *= 1 + 0.04 * t; b *= 1 - 0.3 * t; }
+    let [h, sat, v] = rgb2hsv(cl(r, 0, 1), cl(g, 0, 1), cl(b, 0, 1));
+    h = ((h + s.hue / 360) % 1 + 1) % 1;
+    sat = cl(sat * Math.max(0, s.sat) / 100, 0, 1);
+    v = Math.pow(v, cl(s.gamma / 100, 0.3, 3));
+    const mn = cl(s.minLight / 100, 0, 0.6); v = mn + (1 - mn) * v;
+    v *= cl(s.bright / 100, 0.05, 1);
+    return [h, sat, v];
+  }
+  // det lampan visar (som hubben: under 6 % mättnad blir det varmvitt)
+  function lampRgb([h, sat, v]){ const [r, g, b] = sat < 0.06 ? [1, 0.82, 0.62] : hsv2rgb(h, sat, 1); return [r * v * 255, g * v * 255, b * v * 255]; }
+  return { GW, GH, DEF, PRESETS, settings, tau, bars, area, zone, sample, grade, lampRgb, cl };
+})();
+
+function ambienceModal(){
+  deck.ambience = deck.ambience && typeof deck.ambience === "object" ? deck.ambience : {};
+  const A = deck.ambience; A.lamps = A.lamps && typeof A.lamps === "object" ? A.lamps : {};
+  const body = h("div", { class:"tlWrap ambWrap" });
+  let saveT = 0, alive = true, src = "live", liveGrid = null, liveAt = 0, liveSeq = 0, drag = null, sel = null, lastT = performance.now();
+  const smooth = {};                       // lampans id -> färgen förhandsvisningen glider mot
+  let barsS = [0, 0, 0, 0];
+  const save = () => { clearTimeout(saveT); saveT = setTimeout(async () => {
+    try { const r = await fetch("/api/ambience", { method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify({ ambience: A }) });
+      if (r.status === 401) toast("Logga in för att spara Ambience", 3000); } catch { toast("Kunde inte spara Ambience", 2500); } }, 350); };
+  const val = k => A[k] == null ? AMB.DEF[k] : A[k];
+
+  // ---- testbilder ----
+  const TEST = {
+    sunset: (x, y) => { const t = y / 17; const sun = Math.exp(-(((x - 22) / 4) ** 2 + ((y - 9) / 3) ** 2)); return [40 + 200 * (1 - t) + 15 * sun * 255 / 15, 30 + 90 * (1 - t) * (1 - t) + 180 * sun, 80 * t + 60 * (1 - t) + 40 * sun]; },
+    bars: (x, y) => [[230,40,40],[240,160,30],[230,230,60],[40,200,80],[40,190,220],[50,70,230],[170,60,220],[240,240,240]][Math.floor(x / 4)],
+    film: (x, y) => y < 3 || y > 14 ? [0, 0, 0] : x < 12 ? [20, 60, 160] : x < 22 ? [210, 120, 40] : [30, 140, 70],
+    split: (x, y) => x < 16 ? [220, 30, 50] : [30, 80, 230],
+  };
+  const testGrid = id => { const g = new Uint8Array(AMB.GW * AMB.GH * 3); for (let y = 0; y < AMB.GH; y++) for (let x = 0; x < AMB.GW; x++){ const c = TEST[id](x, y); const i = (y * AMB.GW + x) * 3; g[i] = AMB.cl(c[0], 0, 255); g[i + 1] = AMB.cl(c[1], 0, 255); g[i + 2] = AMB.cl(c[2], 0, 255); } return g; };
+  const poll = async () => {
+    while (alive && cv.isConnected && $("#modal").classList.contains("open")){
+      if (src === "live"){
+        try { const j = await (await fetch("/api/scrcol?since=" + liveSeq + "&wait=5", { cache:"no-store" })).json();
+          liveSeq = j.seq || liveSeq;
+          const gb = j.r && j.r.grid;
+          if (gb && j.age < 5){ const bin = atob(gb); const g = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) g[i] = bin.charCodeAt(i); liveGrid = g; liveAt = Date.now(); }
+        } catch { await new Promise(r => setTimeout(r, 2000)); }
+      } else await new Promise(r => setTimeout(r, 500));
+    }
+  };
+
+  // ---- förhandsvisningen ----
+  const cv = h("canvas", { width: 640, height: 360, class:"ambCv" });
+  const stat = h("div", { class:"note", style:{ margin:"4px 0 0" } });
+  const ctx = cv.getContext("2d");
+  const lampName = id => (LAMPS.find(l => String(l.id) === String(id)) || {}).name || id;
+  const MX = 44, MY = 30, IW = cv.width - 2 * MX, IH = cv.height - 2 * MY;     // bilden med plats runt för lamporna
+  const toCv = (gx, gy) => [MX + gx / AMB.GW * IW, MY + gy / AMB.GH * IH];
+  const off = document.createElement("canvas"); off.width = AMB.GW; off.height = AMB.GH;
+  const offx = off.getContext("2d"), img = offx.createImageData(AMB.GW, AMB.GH);
+  const frame = now => {
+    if (!alive || !cv.isConnected || !$("#modal").classList.contains("open")){ alive = false; return; }
+    const dt = Math.min(0.5, (now - lastT) / 1000); lastT = now;
+    const s = AMB.settings(A);
+    let g = null;
+    if (src === "live"){ if (liveGrid && Date.now() - liveAt < 6000) g = liveGrid; }
+    else g = testGrid(src);
+    ctx.fillStyle = "#08090b"; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.strokeStyle = "#2a2d33"; ctx.strokeRect(MX - .5, MY - .5, IW + 1, IH + 1);
+    if (g){
+      for (let i = 0, j = 0; i < g.length; i += 3, j += 4){ img.data[j] = g[i]; img.data[j + 1] = g[i + 1]; img.data[j + 2] = g[i + 2]; img.data[j + 3] = 255; }
+      offx.putImageData(img, 0, 0);
+      // bilden, suddig som lamporna "ser" den när filtret är högt
+      ctx.save(); ctx.beginPath(); ctx.rect(MX, MY, IW, IH); ctx.clip();
+      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+      ctx.filter = s.blur > 0 ? "blur(" + Math.round(s.blur / 100 * 14) + "px)" : "none";
+      ctx.drawImage(off, MX, MY, IW, IH);
+      ctx.filter = "none"; ctx.restore();
+      const b = AMB.bars(g, s); barsS = barsS.map((o, i) => o + (b[i] - o) * (b[i] > o ? 0.5 : 0.08));
+    }
+    const ar = AMB.area(s, barsS);
+    const [ax0, ay0] = toCv(ar[0], ar[1]), [ax1, ay1] = toCv(ar[2], ar[3]);
+    ctx.fillStyle = "rgba(0,0,0,.6)";                     // det som beskärs bort
+    ctx.fillRect(MX, MY, IW, ay0 - MY); ctx.fillRect(MX, ay1, IW, MY + IH - ay1); ctx.fillRect(MX, ay0, ax0 - MX, ay1 - ay0); ctx.fillRect(ax1, ay0, MX + IW - ax1, ay1 - ay0);
+    ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.setLineDash([6, 5]); ctx.strokeRect(ax0 + .5, ay0 + .5, ax1 - ax0 - 1, ay1 - ay0 - 1); ctx.setLineDash([]);
+    const t = AMB.tau(s), a = t <= 0 ? 1 : 1 - Math.exp(-dt / t);
+    const ids = Object.keys(A.lamps);
+    for (const id of ids){
+      const pos = A.lamps[id], z = AMB.zone(s, pos, ar);
+      let col = [40, 40, 40];
+      if (g){ const raw = AMB.sample(g, s, pos, ar); const p = smooth[id] || raw; smooth[id] = p.map((v, i) => v + (raw[i] - v) * a); col = AMB.lampRgb(AMB.grade(smooth[id].map(v => v / 255), s)); }
+      const [zx0, zy0] = toCv(z.cx - z.hw, z.cy - z.hh), [zx1, zy1] = toCv(z.cx + z.hw, z.cy + z.hh);
+      ctx.strokeStyle = id === sel ? "rgba(255,255,255,.9)" : "rgba(255,255,255,.4)"; ctx.lineWidth = id === sel ? 2 : 1;
+      ctx.strokeRect(zx0, zy0, zx1 - zx0, zy1 - zy0); ctx.lineWidth = 1;
+      const [px, py] = toCv(z.cx, z.cy), c = "rgb(" + col.map(Math.round).join(",") + ")";
+      const gr = ctx.createRadialGradient(px, py, 4, px, py, 46); gr.addColorStop(0, c); gr.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(px, py, 46, 0, 7); ctx.fill();
+      ctx.fillStyle = c; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(px, py, 11, 0, 7); ctx.fill(); ctx.stroke(); ctx.lineWidth = 1;
+      ctx.font = "600 12px system-ui"; ctx.textAlign = "center"; ctx.fillStyle = "#fff"; ctx.shadowColor = "#000"; ctx.shadowBlur = 4;
+      ctx.fillText(lampName(id), px, py + 27); ctx.shadowBlur = 0;
+    }
+    stat.textContent = src !== "live" ? "Testbild. Lamporna i rummet följer det som spelas, inte testbilden." :
+      g ? "Live: det som spelas på Blaupunkt eller Nest Hub just nu." :
+      "Ingen bild från Blaupunkt eller Nest Hub just nu (datorns Skärmfärg syns inte här). Välj en testbild för att ställa in.";
+    requestAnimationFrame(frame);
+  };
+  // dra lamporna
+  const evPos = e => { const r = cv.getBoundingClientRect(); return [((e.clientX - r.left) / r.width * cv.width - MX) / IW, ((e.clientY - r.top) / r.height * cv.height - MY) / IH]; };
+  const lampAt = (fx, fy) => { const s = AMB.settings(A), ar = AMB.area(s, barsS); let best = null, bd = 0.06;
+    for (const id of Object.keys(A.lamps)){ const z = AMB.zone(s, A.lamps[id], ar); const d = Math.hypot(z.cx / AMB.GW - fx, (z.cy / AMB.GH - fy) * 9 / 16); if (d < bd){ bd = d; best = id; } } return best; };
+  const toPos = (fx, fy) => { const s = AMB.settings(A), [x0, y0, x1, y1] = AMB.area(s, barsS);
+    return { x: AMB.cl((fx * AMB.GW - x0) / (x1 - x0) - s.zoneX / 100, 0, 1), y: AMB.cl((fy * AMB.GH - y0) / (y1 - y0) - s.zoneY / 100, 0, 1) }; };
+  cv.addEventListener("pointerdown", e => { const [fx, fy] = evPos(e); const id = lampAt(fx, fy); if (id){ drag = id; sel = id; cv.setPointerCapture(e.pointerId); drawList(); } });
+  cv.addEventListener("pointermove", e => { if (!drag) return; const [fx, fy] = evPos(e); const p = toPos(fx, fy); A.lamps[drag].x = +p.x.toFixed(3); A.lamps[drag].y = +p.y.toFixed(3); });
+  const up = () => { if (drag){ drag = null; save(); } };
+  cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
+
+  // ---- lamporna ----
+  const list = h("div", { class:"ambLamps" });
+  const SPOTS = [["Vänster", .02, .5], ["Höger", .98, .5], ["Uppe", .5, .02], ["Nere", .5, .98], ["Uppe v.", .05, .05], ["Uppe h.", .95, .05], ["Nere v.", .05, .95], ["Nere h.", .95, .95], ["Mitten", .5, .5]];
+  const drawList = () => {
+    list.innerHTML = "";
+    const colorLamps = LAMPS.filter(l => !l.outlet);
+    if (!colorLamps.length){ list.append(h("div", { class:"note", text:"Lamplistan har inte kommit från hubben än." })); return; }
+    colorLamps.forEach(l => {
+      const id = String(l.id), p = A.lamps[id];
+      const row = h("div", { class:"ambLamp" + (sel === id ? " sel" : "") },
+        h("label", { class:"spk" + (p ? " on" : ""), style:{ flex:"1 1 160px" } }, h("input", { type:"checkbox", checked: !!p,
+          onchange: e => { if (e.target.checked){ const n = Object.keys(A.lamps).length; const sp = SPOTS[n % SPOTS.length]; A.lamps[id] = { x: sp[1], y: sp[2] }; sel = id; } else { delete A.lamps[id]; delete smooth[id]; if (sel === id) sel = null; } save(); drawList(); } }),
+          l.name + (l.color ? "" : l.temp ? " (vit, varm–kall)" : " (bara ljusstyrka)")),
+        p ? h("select", { class:"in", title:"Snabbplacering", onchange: e => { const sp = SPOTS[+e.target.value]; if (sp){ p.x = sp[1]; p.y = sp[2]; save(); } e.target.value = ""; } },
+          h("option", { value:"", text:"Placera…" }), ...SPOTS.map((sp, i) => h("option", { value: i, text: sp[0] }))) : null,
+        p ? h("label", { class:"ambMini", title:"Egen zonbredd för just den här lampan (0 = samma som alla)" }, "B",
+          h("input", { type:"number", class:"in", min:0, max:100, value: p.w || 0, style:{ width:"58px" }, onchange: e => { const v = +e.target.value; if (v > 0) p.w = AMB.cl(v, 5, 100); else delete p.w; save(); } })) : null,
+        p ? h("label", { class:"ambMini", title:"Egen zonhöjd för just den här lampan (0 = samma som alla)" }, "H",
+          h("input", { type:"number", class:"in", min:0, max:100, value: p.h || 0, style:{ width:"58px" }, onchange: e => { const v = +e.target.value; if (v > 0) p.h = AMB.cl(v, 5, 100); else delete p.h; save(); } })) : null);
+      row.addEventListener("click", e => { if (p && e.target.tagName !== "INPUT" && e.target.tagName !== "SELECT"){ sel = id; drawList(); } });
+      list.append(row);
+    });
+  };
+
+  // ---- reglagen ----
+  const sliders = h("div", { class:"ambSl" });
+  const outs = {};
+  const GROUPS = [
+    ["Rörelse", [["smooth","Mjuk rörelse",0,100,"Hur länge färgerna glider mot bildens färg. Högt = flytande, lågt = direkt"],["dither","Liv",0,100,"Ett svagt, långsamt brus i ljuset så att det känns levande"]]],
+    ["Bild", [["cropH","Beskär sidorna",0,40,"Procent som tas bort på vänster och höger sida"],["cropV","Beskär uppe/nere",0,40,"Procent som tas bort uppe och nere"],["autoBarsV","Svarta fält uppe/nere bort",null],["autoBarsH","Svarta fält på sidorna bort",null]]],
+    ["Filter", [["blur","Filter (suddighet)",0,100,"Suddar ihop bilden så att lamporna får lugnare, bredare färger"],["blurMix","Filtrets inverkan",0,100,"Hur mycket av den suddiga bilden som används"],["vivid","Färgprioritet",0,100,"Starka, ljusa färger väger tyngre än gråa och mörka partier"]]],
+    ["Färg och ljus", [["hue","Nyans",-180,180,"Vrider alla färger runt färghjulet (grader)"],["sat","Mättnad",0,300,"100 = som bilden"],["gamma","Gamma",30,300,"100 = oförändrat; högre = mörka partier blir mörkare och kontrasten större"],["temp","Färgtemperatur",-100,100,"Minus = kallare, plus = varmare"],["minLight","Minsta ljus",0,60,"Lamporna slocknar aldrig helt (procent)"],["bright","Ljusstyrka",5,100,"Procent av ljusstyrkan i scenen"]]],
+    ["Zoner", [["zoneW","Zonbredd",5,100,"Hur bred del av bilden varje lampa tittar på (procent)"],["zoneH","Zonhöjd",5,100,"Hur hög del av bilden varje lampa tittar på (procent)"],["zoneX","Zoner i sidled",-50,50,"Flyttar alla lampors zoner"],["zoneY","Zoner i höjdled",-50,50,"Flyttar alla lampors zoner"]]],
+  ];
+  const fmt = (k, v) => k === "smooth" ? (AMB.tau(AMB.settings(Object.assign({}, A, { smooth: v }))).toFixed(1) + " s") : k === "hue" ? v + "°" : ["sat","gamma"].includes(k) ? (v / 100).toFixed(2) : String(v);
+  const drawSliders = () => {
+    sliders.innerHTML = "";
+    GROUPS.forEach(([title, items]) => {
+      const box = h("div", { class:"ambGrp" }, h("b", { text: title }));
+      items.forEach(([k, label, mn, mx, tip]) => {
+        if (mn === null){
+          box.append(h("label", { class:"spk" + (val(k) ? " on" : ""), style:{ display:"flex" } }, h("input", { type:"checkbox", checked: !!val(k), onchange: e => { A[k] = e.target.checked; A.preset = ""; save(); drawSliders(); } }), label));
+          return;
+        }
+        const out = outs[k] = h("span", { class:"ambV", text: fmt(k, val(k)) });
+        box.append(h("label", { class:"ambRow", title: tip }, h("span", { text: label }),
+          h("input", { type:"range", min: mn, max: mx, value: val(k), ondblclick: () => { delete A[k]; save(); drawSliders(); },
+            oninput: e => { A[k] = +e.target.value; A.preset = ""; out.textContent = fmt(k, A[k]); save(); } }), out));
+      });
+      sliders.append(box);
+    });
+  };
+  const PRESET_NAMES = [["soft","Soft Ambience"],["film","Film"],["game","Spel"],["mood","Stämning"]];
+  const presets = h("div", { class:"phHd", style:{ flexWrap:"wrap" } }, h("span", { class:"lbl", text:"Förval", style:{ margin:0 } }),
+    ...PRESET_NAMES.map(([k, n]) => h("button", { class:"sbtnS" + (A.preset === k ? " pri" : ""), onclick: e => {
+      Object.keys(AMB.DEF).forEach(x => delete A[x]); Object.assign(A, AMB.PRESETS[k]); A.preset = k; save(); drawSliders();
+      presets.querySelectorAll("button").forEach(b => b.classList.remove("pri")); e.currentTarget.classList.add("pri"); } }, n)),
+    h("button", { class:"sbtnS", title:"Alla reglage till standard (lampornas platser behålls)", onclick: () => { Object.keys(AMB.DEF).forEach(x => delete A[x]); A.preset = ""; save(); drawSliders(); presets.querySelectorAll("button").forEach(b => b.classList.remove("pri")); } }, "Återställ"));
+  const srcSel = h("select", { class:"in", onchange: e => { src = e.target.value; } },
+    [["live","Live (det som spelas)"],["sunset","Testbild: solnedgång"],["bars","Testbild: färgfält"],["film","Testbild: film med svarta fält"],["split","Testbild: rött och blått"]].map(([k, t]) => h("option", { value: k, text: t })));
+
+  body.append(
+    h("div", { class:"note", text:"Varje lampa tar färgen från den del av bilden där den står i rummet, som SignalRGB:s Soft Ambience. Bocka i lamporna, dra dem till sin plats runt bilden och finjustera. Ändringar gäller direkt (inom några sekunder) för lampor som följer skärmen." }),
+    h("div", { class:"note", html:"Så används det: i en scen, välj effekten <b>Skärmfärg</b> på lampan och området <b>Ambience: lampans plats</b>. Dubbelklicka på ett reglage för att återställa det." }),
+    presets,
+    h("div", { class:"phHd" }, h("span", { class:"lbl", text:"Bild", style:{ margin:0 } }), srcSel),
+    cv, stat,
+    h("div", { class:"gcat", text:"Lampor" }), list,
+    h("div", { class:"gcat", text:"Inställningar" }), sliders);
+  openModal("Ambience", body, [h("button", { class:"sbtnS", text:"Klar", onclick: () => { alive = false; clearTimeout(saveT);
+    fetch("/api/ambience", { method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify({ ambience: A }) }).catch(() => {}); closeModal(); } })], true);
+  drawList(); drawSliders(); requestAnimationFrame(frame); poll();
+  if (!LAMPS.length && typeof loadGroups === "function") loadGroups().then(drawList).catch(() => {});
 }
 function rulesModal(){
   deck.lampRules = Array.isArray(deck.lampRules) ? deck.lampRules : [];
@@ -3353,7 +3622,7 @@ function renderApp(){
 (async function init(){
   $("#brandIc").innerHTML = iconSvg("back"); $("#profIc").innerHTML = iconSvg("layers");
   $("#undoBtn").innerHTML = iconSvg("up-level"); $("#redoBtn").innerHTML = iconSvg("up-level"); $("#redoBtn").firstChild.style.transform = "scaleX(-1)";
-  $("#deviceBtn").innerHTML = iconSvg("gear"); $("#scenesIc").innerHTML = iconSvg("sparkles"); $("#scenesBtn").onclick = () => sceneModal(); $("#schedIc").innerHTML = iconSvg("clock"); $("#schedBtn").onclick = schedulesModal; $("#rulesIc").innerHTML = iconSvg("bulb"); $("#rulesBtn").onclick = rulesModal; $("#lgIc").innerHTML = iconSvg("bulb"); $("#lgBtn").onclick = lightGroupsModal; $("#gpIc").innerHTML = iconSvg("gamepad"); $("#gpBtn").onclick = gamepadModal;
+  $("#deviceBtn").innerHTML = iconSvg("gear"); $("#scenesIc").innerHTML = iconSvg("sparkles"); $("#scenesBtn").onclick = () => sceneModal(); $("#schedIc").innerHTML = iconSvg("clock"); $("#schedBtn").onclick = schedulesModal; $("#rulesIc").innerHTML = iconSvg("bulb"); $("#rulesBtn").onclick = rulesModal; $("#lgIc").innerHTML = iconSvg("bulb"); $("#lgBtn").onclick = lightGroupsModal; $("#ambIc").innerHTML = iconSvg("tv"); $("#ambBtn").onclick = ambienceModal; $("#gpIc").innerHTML = iconSvg("gamepad"); $("#gpBtn").onclick = gamepadModal;
   $("#inputsIc").innerHTML = iconSvg("antenna"); $("#inputsBtn").onclick = inputsModal;
   $("#undoBtn").onclick = () => doUndo(undo, redo); $("#redoBtn").onclick = () => doUndo(redo, undo);
   $("#deviceBtn").onclick = deviceModal; $("#hubChip").onclick = deviceModal; $("#profileBtn").onclick = profileMenu;

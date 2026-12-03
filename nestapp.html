@@ -976,6 +976,10 @@ function scrcolSample(v){
   const out = {};
   for (const k in R){ const a = R[k]; if (!a[6]) continue;
     out[k] = [Math.round(a[0] / a[3]), Math.round(a[1] / a[3]), Math.round(a[2] / a[3]), +(a[4] / a[6]).toFixed(3), +(a[5] / a[6]).toFixed(3)]; }
+  // hela den lilla bilden (32x18, rgb) för Ambience: varje lampa tar färgen där den står runt skärmen
+  let bin = "";
+  for (let i = 0; i < d.length; i += 4) bin += String.fromCharCode(d[i], d[i + 1], d[i + 2]);
+  out.grid = btoa(bin);
   return out;
 }
 async function scrcolTick(){

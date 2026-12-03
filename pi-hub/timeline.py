@@ -181,6 +181,7 @@ class Timeline:
         self.hub, self.log = hub, log
         self.lights, self.sonos = hub.lights, hub.sonos
         self.effects = Effects(self.lights, log)
+        self.effects.amb_fetch = lambda: (self.hub.get_json("/api/ambience", timeout=5) or {}).get("ambience")
         self.state_file = state_file
         self.lock = threading.RLock()
         self.save_lock = threading.Lock()

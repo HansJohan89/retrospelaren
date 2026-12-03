@@ -8,9 +8,12 @@ eller någon släcker lampan). Trådfri-gatewayen klarar några kommandon i seku
 Lampans läge i scenen är grunden: färgen och ljusstyrkan du valt (t.ex. mörkblått för åska).
 """
 import colorsys
+import math
 import random
 import threading
 import time
+
+import ambience
 
 NAMES = {"storm": "Åska", "fire": "Brasa", "candle": "Levande ljus", "breathe": "Andas", "rainbow": "Regnbåge", "party": "Fest", "screen": "Skärmfärg"}
 SPEED = {"soft": 0.35, "calm": 0.6, "normal": 1.0, "wild": 1.7}
@@ -39,6 +42,9 @@ class Effects:
         self.running = {}                    # lampa -> {"stop": Event, "run": scenkörning}
         self.screen = {}                     # lampor som följer datorns skärm -> inställningar
         self.screen_thread = None
+        self.amb, self.amb_at = {}, 0.0      # Ambience-inställningarna (deck.ambience)
+        self.amb_fetch = None                # sätts av tidslinjen: hämtar dem från servern
+        self.amb_bars = (0.0, 0.0, 0.0, 0.0)
         try:
             from screenfeed import ScreenFeed
             self.feed = ScreenFeed(log)
@@ -261,6 +267,7 @@ class Effects:
             if self.screen_thread is None or not self.screen_thread.is_alive():
                 self.screen_thread = threading.Thread(target=self._screen_loop, daemon=True, name="skärmfärg-lampor")
                 self.screen_thread.start()
+                threading.Thread(target=self._amb_poll, daemon=True, name="ambience-inst").start()
         try:
             while True:
                 wait(1)
@@ -313,17 +320,92 @@ class Effects:
         dh = min(dh, 360 - dh) * min(a[1], b[1])          # nyansen spelar mindre roll ju blekare
         return dh + abs(a[1] - b[1]) * 100
 
+    def _amb_poll(self):
+        """Hämtar Ambience-inställningarna var tredje sekund medan någon lampa följer skärmen,
+        så att reglagen i redigeraren märks direkt."""
+        while self.screen:
+            try:
+                if self.amb_fetch:
+                    a = self.amb_fetch()
+                    if isinstance(a, dict):
+                        if not self.amb_at:
+                            self.log("  -> ambience: %d lampor placerade" % len(a.get("lamps") or {}))
+                        self.amb, self.amb_at = a, time.time()
+            except Exception:
+                pass
+            time.sleep(3)
+
+    def _amb_want(self, lid, st, grid, ar, s, dt):
+        """Ambience: lampans färg från dess plats i bilden. None = ingen bild just nu."""
+        pos = (self.amb.get("lamps") or {}).get(str(lid)) or {"x": 0.5, "y": 0.5}
+        if grid is not None:
+            raw = ambience.sample(grid, s, pos, ar)
+        else:
+            # ingen hel bild (äldre spelare/program): närmaste av de sex områdena
+            x, y = float(pos.get("x", 0.5)), float(pos.get("y", 0.5))
+            reg = "left" if x < 0.3 else "right" if x > 0.7 else "top" if y < 0.35 else "bottom" if y > 0.65 else "center"
+            v, age = self.feed.get(reg)
+            if v is None or age > 3:
+                return None
+            raw = v[:3]
+        t = ambience.tau(s)
+        prev = st.get("amb_rgb")
+        if prev is None or t <= 0:
+            cur = tuple(raw)
+        else:
+            a = 1.0 - math.exp(-dt / t)
+            cur = tuple(prev[i] + (raw[i] - prev[i]) * a for i in range(3))
+        st["amb_rgb"] = cur
+        h, sat, val = ambience.grade(tuple(c / 255.0 for c in cur), s)
+        st["amb_ph"] = st.get("amb_ph", random.random() * 6) + dt * 0.9
+        val = ambience.dither(val, s, st["amb_ph"])
+        top = float(st["base"].get("dim") or 100)
+        out = {"dim": max(1.0, top * val), "hs": (h * 360, sat if sat >= 0.06 else 0.0)}
+        if st["lamp"].get("color"):
+            if sat < 0.06:
+                out["set"] = {"kind": "white", "temp": 30}
+            else:
+                rr, gg, bb = colorsys.hsv_to_rgb(h, sat, 1)
+                out["set"] = {"kind": "color", "color": "#%02x%02x%02x" % (round(rr * 255), round(gg * 255), round(bb * 255))}
+        elif st["lamp"].get("temp"):
+            rr, gg, bb = colorsys.hsv_to_rgb(h, sat, 1)
+            out["set"] = {"kind": "white", "temp": max(0, min(100, 50 - (rr - bb) * 80))}
+        return out
+
     def _screen_loop(self):
-        last_check, tokens = time.time(), 0.0
+        last_check, tokens, t_prev = time.time(), 0.0, time.time()
         while True:
             t0 = time.time()
+            dt, t_prev = max(0.01, t0 - t_prev), t0
             with self.lock:
                 lamps = dict(self.screen)
             if not lamps:
                 return
             send, idle, cand = {}, {}, []
+            amb_s = ambience.settings(self.amb)
+            grid = ar = None
+            if any(st["region"] == "amb" for st in lamps.values()):
+                grid, gage = self.feed.get_grid()
+                if grid is not None and gage > 3:
+                    grid = None
+                if grid is not None:
+                    b = ambience.bars(grid, amb_s)
+                    # svarta fält: följer långsamt så att en mörk scen inte får bilden att hoppa
+                    self.amb_bars = tuple(o + (n - o) * (0.5 if n > o else 0.08) for o, n in zip(self.amb_bars, b))
+                    ar = ambience.area(amb_s, self.amb_bars)
             for lid, st in lamps.items():
-                v, age = self.feed.get(st["region"])
+                if st["region"] == "amb":
+                    if self.amb_fetch and not self.amb_at and time.time() - st.setdefault("t0", time.time()) < 6:
+                        continue                               # väntar på lampornas platser
+                    want = self._amb_want(lid, st, grid, ar, amb_s, dt)
+                    v, age = (None, 1e9) if want is None else ((0, 0, 0, want["dim"] / 100.0), 0.0)
+                    if want is None:
+                        _, age = self.feed.get("all")
+                        if age <= 10:
+                            continue                           # bilden hörs inte just nu: stå kvar
+                else:
+                    want = None
+                    v, age = self.feed.get(st["region"])
                 if v is None or age > 10:
                     if st["sent"] and st["sent"].get("idle"):
                         continue                               # står redan i scenens läge
@@ -334,13 +416,13 @@ class Effects:
                     continue
                 if age > 3:
                     continue                                   # datorn hörs inte just nu: stå kvar
-                else:
+                elif want is None:
                     want = self._target(v, st["base"], st["lamp"])
                 # utjämning: Lugn följer långsamt, Intensiv nästan direkt. Nyansen går den kortaste
                 # vägen runt färghjulet (rött -> blått via lila, inte via grått).
                 a = {SOFT: 0.1, 0.6: 0.4, 1.0: 0.75, 1.7: 1.0}.get(st["sp"], 0.75)
                 cur = st["cur"]
-                if cur and cur.get("hs"):
+                if cur and cur.get("hs") and st["region"] != "amb":    # Ambience jämnar redan ut själv
                     want["dim"] = cur["dim"] + (want["dim"] - cur["dim"]) * min(1.0, a + (0.03 if st["sp"] <= SOFT else 0.2))   # ljuset lite snabbare än färgen
                     (h0, s0), (h1, s1) = cur["hs"], want["hs"]
                     dh = ((h1 - h0 + 180) % 360) - 180
@@ -404,9 +486,13 @@ class Effects:
             if send:
                 # Mjuk: lamporna tonar själva längre mellan stegen (Trådfri) och listen jagar långsammare,
                 # så allt flyter ihop i stället för att följa varje ändring i bilden
-                soft = {k: v for k, v in send.items() if lamps.get(k, {}).get("sp", 1) <= SOFT}
-                rest = {k: v for k, v in send.items() if k not in soft}
+                amb = {k: v for k, v in send.items() if lamps.get(k, {}).get("region") == "amb"}
+                soft = {k: v for k, v in send.items() if k not in amb and lamps.get(k, {}).get("sp", 1) <= SOFT}
+                rest = {k: v for k, v in send.items() if k not in soft and k not in amb}
                 try:
+                    if amb:
+                        # Trådfri tonar själv mellan stegen ungefär lika länge som Mjuk rörelse; listen jagar
+                        self.lights.fast_set(amb, transition=max(self.TICK, min(4.0, ambience.tau(amb_s) * 1.2)))
                     if rest:
                         self.lights.fast_set(rest, transition=self.TICK)
                     if soft:

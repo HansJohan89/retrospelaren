@@ -250,8 +250,8 @@ def patch_deck(data):
     _deck_load()
     with DECK_LOCK:
         deck = dict(DECK_CACHE["deck"] or {})
-        for k in ("alarms", "schedules", "lampRules", "appPrefs", "lightGroups", "gamepad"):
-            if isinstance(data.get(k), list) or (k in ("appPrefs", "gamepad") and isinstance(data.get(k), dict)):
+        for k in ("alarms", "schedules", "lampRules", "appPrefs", "lightGroups", "gamepad", "ambience"):
+            if isinstance(data.get(k), list) or (k in ("appPrefs", "gamepad", "ambience") and isinstance(data.get(k), dict)):
                 deck[k] = data[k]
         DECK_CACHE["rev"] += 1
         DECK_CACHE["deck"] = deck
@@ -434,6 +434,32 @@ def page_version():
 
 
 PAGE_VER = {}
+
+
+def get_ambience():
+    _deck_load()
+    with DECK_LOCK:
+        deck = DECK_CACHE["deck"] if isinstance(DECK_CACHE.get("deck"), dict) else {}
+        a = deck.get("ambience")
+        return {"ambience": a if isinstance(a, dict) else {}}
+
+
+def set_ambience(data):
+    """Ambience-reglagen sparas direkt (utan att hela konfigurationen skickas om); hubben hämtar
+    dem var tredje sekund medan lamporna följer skärmen."""
+    a = data.get("ambience")
+    if not isinstance(a, dict) or len(json.dumps(a)) > 20000:
+        return {"ok": False, "error": "ogiltig data"}
+    _deck_load()
+    with DECK_LOCK:
+        deck = dict(DECK_CACHE["deck"] or {})
+        deck["ambience"] = a
+        DECK_CACHE["deck"] = deck
+        try:
+            _write_json(DECK_FILE, {"rev": DECK_CACHE["rev"], "deck": deck})
+        except OSError as e:
+            return {"ok": False, "error": str(e)}
+    return {"ok": True}
 
 
 def get_scenes():
@@ -1466,6 +1492,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json(get_deck())
             if path == "/api/scenes":
                 return self._json(get_scenes())
+            if path == "/api/ambience":
+                return self._json(get_ambience())
             if path == "/api/deck/faces":
                 want = [h for h in (q.get("h", [""])[0] or "").split(",") if h]
                 return self._json(get_deck_faces(want))
@@ -1623,7 +1651,7 @@ class Handler(SimpleHTTPRequestHandler):
             except ValueError as e:
                 return self._json({"error": str(e)}, 400)
             return self._json({"ok": True})
-        if path in ("/api/sp/connect", "/api/sp/logout", "/api/sp/like", "/api/sonos-rooms", "/api/deck-patch"):
+        if path in ("/api/sp/connect", "/api/sp/logout", "/api/sp/like", "/api/sonos-rooms", "/api/deck-patch", "/api/ambience"):
             try:
                 n = int(self.headers.get("Content-Length") or 0)
                 data = json.loads(self.rfile.read(n).decode("utf-8")) if 0 < n < 256 * 1024 else {}
@@ -1636,6 +1664,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json({"error": "inloggning krävs"}, 401)
             if path == "/api/deck-patch":
                 return self._json(patch_deck(data))
+            if path == "/api/ambience":
+                return self._json(set_ambience(data))
             try:
                 if path == "/api/sp/connect":
                     return self._json(SPOTIFY.connect(str(data.get("code") or ""), str(data.get("verifier") or ""),
@@ -1711,6 +1741,9 @@ class Handler(SimpleHTTPRequestHandler):
                 v = r.get(k)
                 if isinstance(v, list) and 4 <= len(v) <= 5 and all(isinstance(x, (int, float)) for x in v):
                     clean[k] = [float(x) for x in v]
+            g = r.get("grid")
+            if isinstance(g, str) and len(g) == 2304 and re.fullmatch(r"[A-Za-z0-9+/=]+", g):
+                clean["grid"] = g                      # 32x18 rgb i base64 (Ambience)
             with SCRCOL_COND:
                 if clean:
                     SCRCOL.update(seq=SCRCOL["seq"] + 1, r=clean, at=time.time())
