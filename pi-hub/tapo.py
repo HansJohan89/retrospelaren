@@ -15,6 +15,7 @@ Läget beskrivs som i scenerna: {"on", "dim" 1-100, "kind": "color"|"white", "co
 import asyncio
 import colorsys
 import json
+import math
 import os
 import sys
 import threading
@@ -68,6 +69,7 @@ class _Lamp:
         self.t0 = self.t1 = 0.0
         self.wake = threading.Event()
         self.fails = 0
+        self.chase, self.shown, self.shown_at, self.tau = False, None, 0.0, 0.33
         self.io = threading.Lock()   # ett anrop åt gången mot lampan (läsning och ändring krockar annars)
         self.read_at = 0.0
 
@@ -267,8 +269,10 @@ class Tapo:
                 b["mode"], b["h"], b["s"] = "color", hs[0], hs[1]
         return b
 
-    def set(self, lid, s, transition=None):
-        """Nytt läge för en lampa (scenformat, gärna bara en del). transition i sekunder."""
+    def set(self, lid, s, transition=None, chase=False):
+        """Nytt läge för en lampa (scenformat, gärna bara en del). transition i sekunder.
+        chase=True (Skärmfärg): målet byts hela tiden, så listen jagar det mjukt och jämnt i stället
+        för att börja om en toning vid varje nytt mål (det gav ett ryckigt stanna-och-gå)."""
         lamp = self.lamps.get(str(lid))
         if lamp is None or not isinstance(s, dict):
             return False
@@ -281,11 +285,20 @@ class Tapo:
             base = lamp.target or lamp.cur
             tgt = self._internal(s, base)
             now = time.time()
-            lamp.start = self._now(lamp, now) if lamp.cur else None
-            if lamp.start and not lamp.start["on"] and tgt["on"]:
-                lamp.start = dict(lamp.start, on=True, dim=1.0)    # tänds: glid upp från svagt
-            lamp.target = tgt
-            lamp.t0, lamp.t1 = now, now + max(0.0, float(transition or 0))
+            if chase and lamp.cur is not None:
+                if not lamp.chase:
+                    lamp.shown, lamp.shown_at = self._now(lamp, now), now
+                lamp.chase = True
+                lamp.tau = max(0.12, float(transition or 1.0) / 3)
+                lamp.target = tgt
+                lamp.t0, lamp.t1 = now, now + lamp.tau * 6
+            else:
+                lamp.start = self._now(lamp, now) if lamp.cur else None
+                lamp.chase = False
+                if lamp.start and not lamp.start["on"] and tgt["on"]:
+                    lamp.start = dict(lamp.start, on=True, dim=1.0)    # tänds: glid upp från svagt
+                lamp.target = tgt
+                lamp.t0, lamp.t1 = now, now + max(0.0, float(transition or 0))
         lamp.wake.set()
         return True
 
@@ -323,6 +336,16 @@ class Tapo:
         return out
 
     def _now(self, lamp, now):
+        if lamp.chase and lamp.target is not None:
+            # jaga målet: varje gång en bit närmare (exponentiellt), så rörelsen blir jämn och flytande
+            a = lamp.shown or lamp.cur or lamp.target
+            if not lamp.target["on"] or not a["on"] or now >= lamp.t1:
+                out = dict(lamp.target)
+            else:
+                k = 1 - math.exp(-max(0.0, now - lamp.shown_at) / lamp.tau)
+                out = self._mix(a, lamp.target, k)
+            lamp.shown, lamp.shown_at = out, now
+            return dict(out)
         if lamp.target is None or lamp.t1 <= lamp.t0 or now >= lamp.t1:
             return dict(lamp.target or lamp.cur)
         f = (now - lamp.t0) / (lamp.t1 - lamp.t0)
@@ -374,8 +397,8 @@ class Tapo:
                     self._run(lamp.dev.modules[Module.Light].set_state(LightState(
                         light_on=p["device_on"], brightness=p.get("brightness"), hue=p.get("hue"),
                         saturation=p.get("saturation"), color_temp=p.get("color_temp"))), 5)
-                last_p, last_at = p, time.time()
-                n, lat_sum = n + 1, lat_sum + (last_at - t0)
+                last_p, last_at = p, t0                     # takten räknas från när kommandot gick iväg
+                n, lat_sum = n + 1, lat_sum + (time.time() - t0)
                 step = max(STEP_MIN, step * 0.85)              # går bra: tillbaka mot full takt
                 lamp.fails = 0
                 with lamp.lock:
