@@ -115,7 +115,11 @@ class Effects:
                     pass
             if stop.is_set() or run.stop.is_set():
                 raise StopIteration
-            self.lights.apply_lamps({lid: dict(val, on=True)}, transition=tr)
+            if str(lid).startswith("tapo-"):
+                # listen: glider mjukt mot effektens nya läge (begränsad fart) i stället för att hoppa
+                self.lights.fast_set({lid: dict(val, on=True)}, transition=tr)
+            else:
+                self.lights.apply_lamps({lid: dict(val, on=True)}, transition=tr)
 
         def wait(s):
             if stop.wait(s) or run.stop.is_set():

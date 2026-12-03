@@ -24,6 +24,13 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOGIN = os.path.join(HERE, "tapo_login.json")
 HOSTS = os.path.join(HERE, "tapo_hosts.json")      # adresserna där lamporna fanns förra gången
+# Listen byter rakt av vid varje kommando och hinner ca 5 i sekunden. För att det ska se mjukt ut
+# får varje steg bara vara litet: färg och ljus glider med högst den här farten (per sekund).
+RATE_DIM = 0.22             # ljusstyrka: andel av nuvarande nivå (relativt, så att svagt ljus inte hoppar)
+RATE_DIM_MIN = 2.0          # ... men minst så här många procentenheter
+RATE_HUE = 30.0             # färgton, grader
+RATE_SAT = 0.35             # mättnad
+RATE_T = 20.0               # vit färgtemperatur, procentenheter
 STEP_MIN = 0.07             # kortaste tid mellan två kommandon till samma lampa (annars styr svarstiden)
 
 try:
@@ -287,15 +294,18 @@ class Tapo:
             base = lamp.target or lamp.cur
             tgt = self._internal(s, base)
             now = time.time()
-            if chase and lamp.cur is not None:
+            cur = self._now(lamp, now) if lamp.cur is not None else None
+            # tänd -> tänd med övergång (effekter, skärmfärg, scenbyten): glid med begränsad fart
+            glide = cur is not None and cur["on"] and tgt["on"] and (chase or float(transition or 0) > 0)
+            if glide:
                 if not lamp.chase:
-                    lamp.shown, lamp.shown_at = self._now(lamp, now), now
+                    lamp.shown, lamp.shown_at = cur, now
                 lamp.chase = True
                 lamp.tau = max(0.12, float(transition or 1.0) / 3)
                 lamp.target = tgt
-                lamp.t0, lamp.t1 = now, now + lamp.tau * 6
+                lamp.t0, lamp.t1 = now, now + 60          # arbetaren fortsätter tills läget nått målet
             else:
-                lamp.start = self._now(lamp, now) if lamp.cur else None
+                lamp.start = cur
                 lamp.chase = False
                 if lamp.start and not lamp.start["on"] and tgt["on"]:
                     lamp.start = dict(lamp.start, on=True, dim=1.0)    # tänds: glid upp från svagt
@@ -341,11 +351,12 @@ class Tapo:
         if lamp.chase and lamp.target is not None:
             # jaga målet: varje gång en bit närmare (exponentiellt), så rörelsen blir jämn och flytande
             a = lamp.shown or lamp.cur or lamp.target
-            if not lamp.target["on"] or not a["on"] or now >= lamp.t1:
+            dt = max(0.0, now - lamp.shown_at)
+            if not lamp.target["on"] or not a["on"]:
                 out = dict(lamp.target)
             else:
-                k = 1 - math.exp(-max(0.0, now - lamp.shown_at) / lamp.tau)
-                out = self._mix(a, lamp.target, k)
+                k = 1 - math.exp(-dt / lamp.tau)
+                out = self._limit(a, self._mix(a, lamp.target, k), dt)
             lamp.shown, lamp.shown_at = out, now
             return dict(out)
         if lamp.target is None or lamp.t1 <= lamp.t0 or now >= lamp.t1:
@@ -353,6 +364,23 @@ class Tapo:
         f = (now - lamp.t0) / (lamp.t1 - lamp.t0)
         f = f * f * (3 - 2 * f)                     # mjuk start och mjukt slut, som en riktig toning
         return self._mix(lamp.start, lamp.target, f)
+
+    @staticmethod
+    def _limit(a, b, dt):
+        """Högsta fart mot b från a under dt sekunder (se RATE_*): inga synliga hopp på listen."""
+        out = dict(b)
+        md = max(RATE_DIM_MIN, RATE_DIM * max(a["dim"], 1.0)) * dt
+        out["dim"] = a["dim"] + max(-md, min(md, b["dim"] - a["dim"]))
+        if a["mode"] == b["mode"] == "color":
+            dh = ((b["h"] - a["h"] + 180) % 360) - 180
+            mh = RATE_HUE * dt
+            out["h"] = (a["h"] + max(-mh, min(mh, dh))) % 360
+            ms = RATE_SAT * dt
+            out["s"] = a["s"] + max(-ms, min(ms, b["s"] - a["s"]))
+        elif a["mode"] == b["mode"] == "white":
+            mt = RATE_T * dt
+            out["t"] = a["t"] + max(-mt, min(mt, b["t"] - a["t"]))
+        return out
 
     def _params(self, lamp, st):
         if not st["on"]:
@@ -393,6 +421,8 @@ class Tapo:
                 st = self._now(lamp, now)                   # läget just nu (efter väntan, inte före)
                 done = now >= lamp.t1
             p = self._params(lamp, st)
+            if lamp.chase and lamp.target is not None and p == self._params(lamp, lamp.target):
+                done = True                                  # framme: vila tills nästa ändring
             if p == last_p:
                 if not done:
                     lamp.wake.set()
