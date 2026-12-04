@@ -214,6 +214,26 @@ class DX80:
             except Exception as e:
                 self._fail(e)
 
+    def wake_sync(self, why="", settle=1.2):
+        """Som wake, men väntar tills skärmen är vaken och visar Pi:n (högst ca 8 s)."""
+        self._set_want(True)
+        was = None
+        try:
+            was = self.standby_state()
+        except Exception:
+            pass
+        self._wake(why)
+        if was not in (None, "Off"):
+            end = time.time() + 6
+            while time.time() < end:
+                try:
+                    if self.standby_state() == "Off" and self._presenting():
+                        break
+                except Exception:
+                    pass
+                time.sleep(0.4)
+            time.sleep(settle)                 # bildsignalen hinner synas innan animationen börjar
+
     def sleep(self, why=""):
         self._set_want(False)
         if not self.enabled:

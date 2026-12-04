@@ -499,7 +499,10 @@ class Timeline:
             self.log('  scen "%s": %s' % (run.name, "slutet" if kind == "end" else "steg efter %g min" % _f(ph.get("at"), 0)))
         if resume is None:
             if ph.get("screen"):
-                threading.Thread(target=self.hub._scene_screen, args=(ph.get("screen"),), daemon=True).start()
+                scr = ph.get("screen")
+                if isinstance(scr, dict) and (ph.get("music") or {}).get("do") == "play":
+                    scr = dict(scr, mode="music")      # skärmen går rakt till musikvyn efter väckningen
+                threading.Thread(target=self.hub._scene_screen, args=(scr,), daemon=True).start()
             for m in ph.get("moods") or []:
                 if m.get("group"):
                     threading.Thread(target=self.lights.run_scene, args=(str(m.get("group")), str(m.get("mood") or ""), not m.get("mood")), daemon=True).start()

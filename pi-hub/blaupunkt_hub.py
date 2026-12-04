@@ -575,6 +575,12 @@ class Hub:
         for k, v in legacy.get(scr.pop("power", None) or "", {}).items():
             scr.setdefault(k, v)
         cmd = engine.to_cmd(dict(scr, t="screen"))
+        if cmd and scr.get("anim") in ("wake", "warm") and getattr(self.dx80, "enabled", False):
+            # väck DX80 först och vänta tills den visar Pi:n, så att animationen syns från början
+            try:
+                self.dx80.wake_sync("scen")
+            except Exception as e:
+                log("(varning: DX80 vaknade inte i tid: %s)" % e)
         if cmd:
             self.run_cmd(cmd, "local")
 

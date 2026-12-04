@@ -1034,7 +1034,7 @@ function computeLevels(t){
     }
     L.amp = 1;
   } else {
-    const target = state.playing ? 1 : 0;
+    const target = (state.playing || musicPending()) ? 1 : 0;
     simAmp += (target - simAmp) * ease(0.04);
     const a = simAmp, bpm = 116, ph = (t*bpm/60) % 1, env = Math.exp(-ph*5.5), env2 = Math.exp(-((ph*2)%1)*7);
     for (let i=0;i<FFT;i++){
@@ -1791,8 +1791,15 @@ function powerOff(done, force){
 // Spelas ALLTID upp vid wake-kommandot, oavsett tidigare skarmstatus, och
 // halls uppe tills Spotify bekraftat att den spelar (eller max-tiden gar
 // ut), sa overgangen till musiken alltid sker dold bakom animationen.
-async function playWakeAnimation(readyPromise){
-  const MIN_MS = 5500, MAX_MS = 9000;
+async function playWakeAnimation(readyPromise, opts){
+  opts = opts || {};
+  // music: scenen startar musik -> kort tändning och sedan rakt in i musikvyn (ingen testbild som väntar)
+  const MIN_MS = opts.music ? 1800 : 5500, MAX_MS = opts.music ? 2500 : 9000;
+  if (opts.music){
+    MUSIC_PENDING = performance.now() + 40000;
+    if (!state.track) setTrack({ src:"pending", kicker:"Sonos", title:"Musiken startar …", artist:"", album:"", cover:"" });
+    BOARD.page = ""; BOARD.idx = -1; renderBoard(); renderEdges();
+  }
   const blank = $("#blank"), flash = $("#wakeFlash"), beam = $("#wakeBeam");
   $("#start").classList.add("gone");
   ensureAudio();
@@ -1839,6 +1846,12 @@ async function playWakeAnimation(readyPromise){
     // mycket starkare an de installda effekterna.
     // Tavlan (vader/buss/fotboll) ar en separat DOM-overlay som annars
     // skulle ligga kvar och synas genom/over testbilden - stangs av har.
+    if (opts.music){
+      // rakt till musiken: bara ett kort brus som markerar bytet
+      channelNoise(300);
+      wakeHold(40000);                       // tätare koll av Sonos/Spotify tills musiken hörs
+      throw "music";
+    }
     forceTestcard = true;
     BOARD.page = ""; BOARD.idx = -1; renderBoard(); renderEdges();
     channelNoise(420);
@@ -1858,7 +1871,7 @@ async function playWakeAnimation(readyPromise){
     blank.style.transition = "opacity .2s";
     blank.style.opacity = "1"; state.blanked = true;
     await wait(230);
-  } finally {
+  } catch (e){ if (e !== "music") throw e; } finally {
     forceTestcard = false;
   }
 
@@ -2808,6 +2821,10 @@ let forceTestcard = false;
 // Efter väckning/öppning: testbilden står kvar (inget väder, inga nyheter) tills musiken
 // faktiskt spelar, högst en minut. Under tiden frågas Sonos tätare så att musiken syns direkt.
 let WAKE_HOLD = 0;
+// en scen med musik väcker skärmen: musikvyn visas direkt efter animationen, även innan Sonos/Spotify
+// hunnit rapportera att musiken spelar (högst 40 s) - aldrig tavlan/nyheterna emellan
+let MUSIC_PENDING = 0;
+const musicPending = () => MUSIC_PENDING && performance.now() < MUSIC_PENDING && !state.playing;
 function wakeHold(ms){
   WAKE_HOLD = performance.now() + ms; sonosFast();
   if (S.source === "spotify"){ clearInterval(wakeHold.sp); wakeHold.sp = setInterval(() => { if (!WAKE_HOLD){ clearInterval(wakeHold.sp); return; } spPoll(); }, 800); }
@@ -2828,7 +2845,11 @@ function frame(nowMs){
   // interpolerad position
   state.progressNow = state.playing && !state.live ? state.progress + (Date.now() - state.polledAt) : state.progress;
   if (state.playing) state.lastActive = nowMs;
-  const idle = !state.started || (!state.playing && simAmp < 0.02 && (nowMs - state.lastActive) > 1500);
+  if (MUSIC_PENDING && (state.playing || nowMs > MUSIC_PENDING)){
+    MUSIC_PENDING = 0;
+    if (state.track && state.track.src === "pending") setTrack(null);   // musiken kom aldrig: ta bort "startar"
+  }
+  const idle = !state.started || (!state.playing && !musicPending() && simAmp < 0.02 && (nowMs - state.lastActive) > 1500);
   // nar forceTestcard ar aktiv (vakna-animationen) hoppar vi helt over den
   // vanliga tavle-rullningen - annars fyller boardStep() genast pa BOARD.page
   // igen varje bildruta (idle ar sant innan musiken hunnit starta) och
@@ -3680,7 +3701,7 @@ function runScreen(o){
   const blank = () => { state.blanked = true; $("#blank").classList.add("on"); };
   if (o.anim === "warm") warmUp(true);
   else if (o.anim === "noise") channelNoise(900);
-  else if (o.anim === "wake") playWakeAnimation(Promise.resolve(true));
+  else if (o.anim === "wake") playWakeAnimation(Promise.resolve(true), { music: o.mode === "music" });
   else if (o.anim === "off") powerOff(() => { if (o.pic === "off") blank(); }, true);
   if (o.pic === "off" && o.anim !== "off") blank();
   const radio = S.source === "radio";

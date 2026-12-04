@@ -84,7 +84,7 @@ def to_cmd(a, mult=1):
         return "page:" + str(a.get("p") or "next")
     if t == "screen":
         o = {}
-        for key in ("anim", "pic", "music", "viz", "palette", "page"):
+        for key in ("anim", "pic", "music", "viz", "palette", "page", "mode"):
             v = a.get(key)
             if v is not None and v != "":
                 o[key] = _str(v)
