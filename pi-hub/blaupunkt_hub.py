@@ -762,12 +762,21 @@ class Hub:
         """Kör det som är inställt för en sensor på webbsidan (t.ex. jalusi, open). Ger False om
         inget är inställt där, så att de gamla inställningarna i hub_config.json används."""
         try:
-            ctl = ((self._scenes().get("sensors") or {}).get(name) or {}).get(slot)
+            sens = (self._scenes().get("sensors") or {}).get(name) or {}
+            ctl = sens.get(slot)
         except Exception:
             return False
-        # scener som sensorn startade förra gången (t.ex. "Jalusin öppnas") är klara nu: det nya
-        # läget tar över, utan att något först sätts tillbaka
+        # scener som sensorn startat (t.ex. "Jalusin öppnas") är klara nu: det nya läget tar över,
+        # utan att något först sätts tillbaka. Även efter en omstart (då vet hubben inte vilka det var).
         prev = getattr(self, "_sensor_runs", {}).pop(name, set())
+        for other in sens.values():
+            try:
+                for st in (other.get("states") or [{}])[0].get("a", {}).get("steps") or [{"a": (other.get("states") or [{}])[0].get("a") or {}}]:
+                    c = engine.to_cmd(st.get("a") or {})
+                    if c.startswith("scene:"):
+                        prev.add(c[6:])
+            except Exception:
+                pass
         for sid in prev:
             self.timeline.stop_run(sid, quiet=True, restore=False)
         started = set()
