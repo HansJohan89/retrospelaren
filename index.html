@@ -1378,6 +1378,24 @@ function drawOrgan(t){
   ctx.globalAlpha = 1; ctx.shadowBlur = 0;
 }
 
+// ---------- ljusorgeln till ljuslisten: nivå och färger till hubben medan musik spelas ----------
+const ORG = { at: 0, want: true, wantAt: 0, on: false, lv: 0 };
+function organSend(nowMs){
+  const music = (state.playing || state.sonosPlaying) && !HL.on;
+  if (!music){
+    if (ORG.on){ ORG.on = false; fetch("/api/organ", { method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify({ r:{ stop:true } }) }).catch(() => {}); }
+    return;
+  }
+  if (!ORG.want && nowMs - ORG.wantAt < 15000) return;      // hubben lyssnar inte: fråga igen om en stund
+  if (nowMs - ORG.at < 180) return;                          // listen hinner ca 5 ändringar i sekunden
+  ORG.at = nowMs; ORG.on = true;
+  const bass = (bandsSm[0] + bandsSm[1] + bandsSm[2] + bandsSm[3] + bandsSm[4]) / 5;
+  ORG.lv = Math.min(1, 0.55 * bass + 0.45 * L.beat);
+  const r = { lv: +ORG.lv.toFixed(3), beat: +L.beat.toFixed(3), cols: [ledColor(0.3), ledColor(0.7), ledColor(0.9)].map(c => /^#[0-9a-f]{6}$/i.test(c) ? c : "#ffffff"), fake: !L.real };
+  fetch("/api/organ", { method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify({ r }) })
+    .then(x => x.json()).then(j => { ORG.want = !!j.want; ORG.wantAt = nowMs; }).catch(() => {});
+}
+
 // ---------- ljusorgel-hjalpare, delade av alla tre varianterna nedan ----------
 function ledColor(frac){
   // frac: hur langt upp i kolumnen (0=botten,1=topp) - gron/gul/rod diodtrappa i
@@ -2806,6 +2824,7 @@ function frame(nowMs){
   if (HL.on){ fxFrame(nowMs); return; }        // ett klipp visas: bara bildrörseffekterna ritas
   const t = nowMs/1000;
   computeLevels(t);
+  if (LITE) organSend(nowMs);
   // interpolerad position
   state.progressNow = state.playing && !state.live ? state.progress + (Date.now() - state.polledAt) : state.progress;
   if (state.playing) state.lastActive = nowMs;

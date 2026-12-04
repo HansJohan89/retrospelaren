@@ -250,8 +250,8 @@ def patch_deck(data):
     _deck_load()
     with DECK_LOCK:
         deck = dict(DECK_CACHE["deck"] or {})
-        for k in ("alarms", "schedules", "lampRules", "appPrefs", "lightGroups", "gamepad", "ambience"):
-            if isinstance(data.get(k), list) or (k in ("appPrefs", "gamepad", "ambience") and isinstance(data.get(k), dict)):
+        for k in ("alarms", "schedules", "lampRules", "appPrefs", "lightGroups", "gamepad", "ambience", "organ"):
+            if isinstance(data.get(k), list) or (k in ("appPrefs", "gamepad", "ambience", "organ") and isinstance(data.get(k), dict)):
                 deck[k] = data[k]
         DECK_CACHE["rev"] += 1
         DECK_CACHE["deck"] = deck
@@ -269,6 +269,8 @@ def patch_deck(data):
 SONOS_ART = {}
 SCRCOL = {"seq": 0, "r": None, "at": 0.0, "want": 0.0}   # skärmens färger från Blaupunkt/Nest Hub-spelaren
 SCRCOL_COND = threading.Condition()
+ORGAN = {"seq": 0, "r": None, "at": 0.0, "want": 0.0}    # ljusorgeln på Blaupunkt (för ljuslisten)
+ORGAN_COND = threading.Condition()
 NEST_BEAT = {"at": 0.0}
 SCREEN_BEAT = {"at": time.time()}         # när Blaupunkt-sidan på Pi:n senast hörde av sig (hubben startar om Chromium annars)           # när appen på Nest Hub senast hörde av sig (hubben kollar att den syns)
 HUB_LOG = []                      # senaste raderna från hubbens och skärmens logg (se /api/hublog)
@@ -476,6 +478,7 @@ def get_scenes():
                 "alarms": deck.get("alarms") if isinstance(deck.get("alarms"), list) else [],
                 "lightGroups": deck.get("lightGroups") if isinstance(deck.get("lightGroups"), list) else [],
                 "gamepad": deck.get("gamepad") if isinstance(deck.get("gamepad"), dict) else {},
+                "organ": deck.get("organ") if isinstance(deck.get("organ"), dict) else {},
                 "place": _place()}
 
 
@@ -1611,6 +1614,17 @@ class Handler(SimpleHTTPRequestHandler):
                         SCRCOL_COND.wait(end - time.time())
                     out = {"seq": SCRCOL["seq"], "r": SCRCOL["r"], "age": time.time() - SCRCOL["at"] if SCRCOL["at"] else 1e9}
                 return self._json(out)
+            if path == "/api/organ":
+                # Hubben följer ljusorgeln på Blaupunkt (ljuslisten följer den när musik spelas)
+                since = int(q.get("since", ["0"])[0] or 0)
+                wait = max(0.0, min(15.0, float(q.get("wait", ["0"])[0] or 0)))
+                with ORGAN_COND:
+                    ORGAN["want"] = time.time()
+                    end = time.time() + wait
+                    while ORGAN["seq"] <= since and time.time() < end:
+                        ORGAN_COND.wait(end - time.time())
+                    out = {"seq": ORGAN["seq"], "r": ORGAN["r"], "age": time.time() - ORGAN["at"] if ORGAN["at"] else 1e9}
+                return self._json(out)
             if path == "/api/screenbeat":
                 if q.get("ping"):
                     SCREEN_BEAT["at"] = time.time()
@@ -1686,7 +1700,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json({"error": "Spotify svarade %s: %s" % (e.code, e.read()[:200].decode("utf-8", "replace"))}, 502)
             except Exception as e:
                 return self._json({"error": str(e)}, 400)
-        if path not in ("/api/sched-toggle", "/api/scrcol", "/api/gamepad-map", "/api/hublog", "/api/clipstate", "/api/login", "/api/state", "/api/sonos-now", "/api/tradfri-list", "/api/deck", "/api/deck/live", "/api/sonos-art", "/api/plex"):
+        if path not in ("/api/sched-toggle", "/api/scrcol", "/api/organ", "/api/gamepad-map", "/api/hublog", "/api/clipstate", "/api/login", "/api/state", "/api/sonos-now", "/api/tradfri-list", "/api/deck", "/api/deck/live", "/api/sonos-art", "/api/plex"):
             return self._json({"error": "hittades inte"}, 404)
         limit = DECK_MAX_BYTES if path == "/api/deck" else 2500 * 1024 if path == "/api/sonos-art" else 512 * 1024
         try:
@@ -1757,6 +1771,26 @@ class Handler(SimpleHTTPRequestHandler):
                     SCRCOL.update(seq=SCRCOL["seq"] + 1, r=clean, at=time.time())
                     SCRCOL_COND.notify_all()
                 want = time.time() - SCRCOL["want"] < 20
+            return self._json({"want": want})
+        if path == "/api/organ":
+            # Blaupunkt-spelaren skickar ljusorgelns nivå och färger medan musik spelas
+            r = data.get("r") if isinstance(data.get("r"), dict) else {}
+            clean = {}
+            if r.get("stop"):
+                clean["stop"] = True
+            else:
+                for k in ("lv", "beat"):
+                    if isinstance(r.get(k), (int, float)):
+                        clean[k] = max(0.0, min(1.0, float(r[k])))
+                cols = r.get("cols")
+                if isinstance(cols, list) and 1 <= len(cols) <= 4 and all(isinstance(c, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", c) for c in cols):
+                    clean["cols"] = cols
+                clean["fake"] = bool(r.get("fake"))
+            with ORGAN_COND:
+                if clean:
+                    ORGAN.update(seq=ORGAN["seq"] + 1, r=clean, at=time.time())
+                    ORGAN_COND.notify_all()
+                want = time.time() - ORGAN["want"] < 20
             return self._json({"want": want})
         if path == "/api/hublog":
             # Hubbens och skärmens logg (det viktiga): skrivs ut här så att den syns i Railways logg

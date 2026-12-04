@@ -83,6 +83,9 @@ class _Lamp:
         self.resend = False      # skicka läget igen även om det inte ändrats
         self.native_want = None  # listens egen effekt som ska köras: (namn, ljusstyrka 1-100) eller None
         self.native_on = None    # ... och den som körs just nu
+        self.organ = False       # ljusorgeln styr listen (musik spelas)
+        self.under = None        # läget scenen vill ha under tiden (sätts tillbaka efteråt)
+        self.under_native = None
 
 
 class Tapo:
@@ -280,7 +283,7 @@ class Tapo:
                 b["mode"], b["h"], b["s"] = "color", hs[0], hs[1]
         return b
 
-    def set(self, lid, s, transition=None, chase=False):
+    def set(self, lid, s, transition=None, chase=False, _organ=False):
         """Nytt läge för en lampa (scenformat, gärna bara en del). transition i sekunder.
         chase=True (Skärmfärg): målet byts hela tiden, så listen jagar det mjukt och jämnt i stället
         för att börja om en toning vid varje nytt mål (det gav ett ryckigt stanna-och-gå)."""
@@ -293,6 +296,15 @@ class Tapo:
             t = max(0.0, min(100.0, float(s.get("temp", 35))))
             s = dict(s, kind="color", hs=(29.0, 0.70 - 0.65 * t / 100))
         with lamp.lock:
+            if lamp.organ and not _organ:
+                # ljusorgeln styr nu: kom ihåg till efteråt
+                if lamp.under_native and set(s) <= {"on", "dim"} and s.get("on", True):
+                    if s.get("dim") is not None:
+                        lamp.under_native = (lamp.under_native[0], float(s["dim"]))
+                else:
+                    lamp.under = self._internal(s, lamp.under)
+                    lamp.under_native = None
+                return True
             if lamp.native_want:
                 if set(s) <= {"on", "dim"} and s.get("on", True):
                     if s.get("dim") is not None:              # ratten under listens egen effekt: bara ljusstyrkan
@@ -486,6 +498,9 @@ class Tapo:
         if lamp is None:
             return False
         with lamp.lock:
+            if lamp.organ:                                     # ljusorgeln styr nu: kom ihåg till efteråt
+                lamp.under_native = (name, float(dim if dim is not None else 60)) if name else None
+                return True
             if name:
                 b = float(dim if dim is not None else ((lamp.target or lamp.cur or {}).get("dim") or 60))
                 lamp.native_want = (name, b)
@@ -493,6 +508,37 @@ class Tapo:
                 lamp.native_want = None
         lamp.wake.set()
         return True
+
+    # ---- ljusorgeln: listen följer ljusorgeln på Blaupunkt medan musik spelas ----
+    def organ_set(self, lid, s):
+        lamp = self.lamps.get(str(lid))
+        if lamp is None:
+            return False
+        with lamp.lock:
+            if not lamp.organ:
+                lamp.organ = True
+                lamp.under = dict(lamp.target or lamp.cur or {"on": False, "dim": 60, "mode": "white", "h": 30, "s": 0.0, "t": 35})
+                lamp.under_native, lamp.native_want = lamp.native_want, None
+        lamp.wake.set()
+        return self.set(lid, s, 0, _organ=True)
+
+    def organ_end(self, lid):
+        """Musiken slutade: listen tillbaka till det scenen vill ha (mjukt)."""
+        lamp = self.lamps.get(str(lid))
+        if lamp is None:
+            return
+        with lamp.lock:
+            if not lamp.organ:
+                return
+            lamp.organ = False
+            nat, st = lamp.under_native, lamp.under
+            lamp.under = lamp.under_native = None
+        if nat:
+            self.native(lid, nat[0], nat[1])
+        elif st:
+            ext = {"on": st["on"], "dim": st["dim"]}
+            ext.update({"kind": "color", "hs": (st["h"], st["s"])} if st["mode"] == "color" else {"kind": "white", "temp": st["t"]})
+            self.set(lid, ext, 1.5)
 
     def _native_apply(self, lamp):
         want, on = lamp.native_want, lamp.native_on

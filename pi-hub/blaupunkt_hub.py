@@ -46,6 +46,7 @@ from nestcast import NestCast      # noqa: E402
 from appsupport import AppSupport  # noqa: E402
 from gamepad import Gamepad        # noqa: E402
 from clipstream import ClipStream  # noqa: E402
+from organ import Organ            # noqa: E402
 
 VERSION = "3.7"
 START_AT = time.time()
@@ -899,6 +900,10 @@ class Hub:
 
     # ---- start ----
     def start(self):
+        try:
+            self.organ = Organ(self, log)              # ljuslisten följer ljusorgeln när musik spelas
+        except Exception as e:
+            log("(varning: ljusorgeln: %s)" % e)
         loops = [self._live_post_loop, self._out_loop, self._remote_log_loop, self._scrcol_loop, self.dx80.loop, self._health_loop]
         if self.deck:
             loops += [self.deck.run, self._live_poll_loop]

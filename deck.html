@@ -3078,6 +3078,22 @@ const AMB = (() => {
   return { GW, GH, DEF, PRESETS, settings, tau, bars, area, zone, sample, grade, lampRgb, cl };
 })();
 
+function organBox(){
+  // ljuslisten följer ljusorgeln på Blaupunkt medan musik spelas (deck.organ, sparas direkt)
+  deck.organ = deck.organ && typeof deck.organ === "object" ? deck.organ : {};
+  const O = deck.organ; let t = 0;
+  const save = () => { clearTimeout(t); t = setTimeout(() => fetch("/api/deck-patch", { method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify({ organ: O }) })
+    .then(r => { if (r.status === 401) toast("Logga in för att spara", 3000); }).catch(() => toast("Kunde inte spara", 2500)), 400); };
+  const row = (k, label, def) => { const out = h("span", { class:"ambV", text: String(O[k] ?? def) });
+    return h("label", { class:"ambRow" }, h("span", { text: label }), h("input", { type:"range", min:1, max:100, value: O[k] ?? def,
+      oninput: e => { O[k] = +e.target.value; out.textContent = O[k]; save(); } }), out); };
+  return h("div", { class:"ambGrp" },
+    h("label", { class:"spk" + (O.enabled !== false ? " on" : ""), style:{ display:"flex" } }, h("input", { type:"checkbox", checked: O.enabled !== false,
+      onchange: e => { O.enabled = e.target.checked; e.target.parentNode.classList.toggle("on", O.enabled); save(); } }), "Följ ljusorgeln när musik spelas"),
+    h("div", { class:"note", style:{ margin:0 }, text:"Listen tar ljusorgelns färger och pulserar med basen; när musiken slutar går den tillbaka till scenen. Takten är simulerad när musiken spelas på Sonos (Pi:n hör den inte) tills en mikrofon sitter i Pi:n." }),
+    row("min", "Lägsta ljus", 12), row("max", "Högsta ljus", 100));
+}
+
 function ambienceModal(){
   deck.ambience = deck.ambience && typeof deck.ambience === "object" ? deck.ambience : {};
   const A = deck.ambience; A.lamps = A.lamps && typeof A.lamps === "object" ? A.lamps : {};
@@ -3244,7 +3260,8 @@ function ambienceModal(){
     h("div", { class:"phHd" }, h("span", { class:"lbl", text:"Bild", style:{ margin:0 } }), srcSel),
     cv, stat,
     h("div", { class:"gcat", text:"Lampor" }), list,
-    h("div", { class:"gcat", text:"Inställningar" }), sliders);
+    h("div", { class:"gcat", text:"Inställningar" }), sliders,
+    h("div", { class:"gcat", text:"Ljusorgel (ljuslisten)" }), organBox());
   openModal("Ambience", body, [h("button", { class:"sbtnS", text:"Klar", onclick: () => { alive = false; clearTimeout(saveT);
     fetch("/api/ambience", { method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify({ ambience: A }) }).catch(() => {}); closeModal(); } })], true);
   drawList(); drawSliders(); requestAnimationFrame(frame); poll();

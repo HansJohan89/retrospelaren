@@ -227,7 +227,7 @@ class Timeline:
         if fresh or time.time() - self.cfg_at > 20:
             try:
                 c = self.hub._scenes() or {}
-                cfg = {k: c.get(k) or ([] if k != "place" else {}) for k in ("scenes", "schedules", "lampRules", "place")}
+                cfg = {k: c.get(k) or ([] if k != "place" else {}) for k in ("scenes", "schedules", "lampRules", "place", "organ")}
                 # larmen (från appen) blir egna scener med egna tider
                 try:
                     if getattr(self.hub, "gamepad", None):
