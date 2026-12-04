@@ -81,6 +81,8 @@ class _Lamp:
         self.read_at = 0.0
         self.hold = False        # test pågår: arbetaren skickar inget
         self.resend = False      # skicka läget igen även om det inte ändrats
+        self.native_want = None  # listens egen effekt som ska köras: (namn, ljusstyrka 1-100) eller None
+        self.native_on = None    # ... och den som körs just nu
 
 
 class Tapo:
@@ -291,6 +293,13 @@ class Tapo:
             t = max(0.0, min(100.0, float(s.get("temp", 35))))
             s = dict(s, kind="color", hs=(29.0, 0.70 - 0.65 * t / 100))
         with lamp.lock:
+            if lamp.native_want:
+                if set(s) <= {"on", "dim"} and s.get("on", True):
+                    if s.get("dim") is not None:              # ratten under listens egen effekt: bara ljusstyrkan
+                        lamp.native_want = (lamp.native_want[0], float(s["dim"]))
+                    lamp.wake.set()
+                    return True
+                lamp.native_want = None                       # annat läge: effekten stängs först
             base = lamp.target or lamp.cur
             tgt = self._internal(s, base)
             now = time.time()
@@ -412,6 +421,11 @@ class Tapo:
                 time.sleep(gap)
             if lamp.hold:
                 continue
+            if lamp.native_want != lamp.native_on:
+                self._native_apply(lamp)
+                continue
+            if lamp.native_on:
+                continue                                      # listen kör sin egen effekt
             if lamp.resend:
                 last_p, lamp.resend = None, False
             with lamp.lock:
@@ -460,6 +474,53 @@ class Tapo:
                          n, round((time.time() - stat_at) / 60), round(lat_sum / n * 1000)))
                 n, lat_sum, stat_at = 0, 0.0, time.time()
 
+
+    # ---- listens egna effekter (mjuka, listen kör dem själv) ----
+    EFFECTS = ("Aurora", "Bubbling Cauldron", "Candy Cane", "Christmas", "Flicker", "Grandma's Christmas Lights",
+               "Hanukkah", "Haunted Mansion", "Icicle", "Lightning", "Ocean", "Rainbow", "Raindrop", "Spring",
+               "Sunrise", "Sunset", "Valentines")
+
+    def native(self, lid, name, dim=None):
+        """Starta listens egen effekt (None = stäng av den och gå tillbaka till vanligt läge)."""
+        lamp = self.lamps.get(str(lid))
+        if lamp is None:
+            return False
+        with lamp.lock:
+            if name:
+                b = float(dim if dim is not None else ((lamp.target or lamp.cur or {}).get("dim") or 60))
+                lamp.native_want = (name, b)
+            else:
+                lamp.native_want = None
+        lamp.wake.set()
+        return True
+
+    def _native_apply(self, lamp):
+        want, on = lamp.native_want, lamp.native_on
+        le = lamp.dev.modules.get("LightEffect")
+        if le is None:
+            if want:
+                self.log("  (varning: Tapo \"%s\" har inga egna effekter)" % (self.info.get(lamp.id) or {}).get("name", lamp.id))
+            lamp.native_on = want
+            return
+        bri = int(round(10 + 0.9 * max(1, min(100, want[1])))) if want else 0
+        try:
+            with lamp.io:
+                if want and on and want[0] == on[0]:
+                    self._run(le.set_brightness(bri), 6)                  # samma effekt, ny ljusstyrka
+                elif want:
+                    if want[0] not in (getattr(le, "effect_list", None) or self.EFFECTS):
+                        raise ValueError("okänd effekt %s" % want[0])
+                    self._run(le.set_effect(want[0], brightness=bri), 6)
+                    self.log("  -> Tapo \"%s\": listens effekt %s (%d %%)" % ((self.info.get(lamp.id) or {}).get("name", lamp.id), want[0], bri))
+                else:
+                    self._run(le.set_effect("Off"), 6)
+                    lamp.resend = True                                    # vanliga läget skickas igen direkt
+            lamp.native_on = want
+        except Exception as e:
+            self.log("  (varning: Tapo-effekt: %s)" % (str(e) or type(e).__name__))
+            lamp.native_on = want                                         # försök inte om och om igen
+        if not want:
+            lamp.wake.set()
 
     # ---- test: kan listen tona själv? ----
     def _effect(self, lamp, seq, ms):

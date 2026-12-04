@@ -2606,10 +2606,16 @@ function sceneModal(openId){
     const ef = v.effect || {};
     const EFFECTS = [["","Ingen effekt"],["storm","Åska: blixtar då och då"],["fire","Brasa: flammande sken"],["candle","Levande ljus: lugnt fladder"],
       ["breathe","Andas: pulserar sakta"],["rainbow","Regnbåge: färgerna går runt"],["party","Fest: slumpade färger"],["screen","Skärmfärg: följer skärmen (Blaupunkt eller datorn)"]];
+    const isTapo = String(l.id).startsWith("tapo-");
+    if (isTapo) EFFECTS.splice(1, 0, ["native","Listens egen effekt (mjuk, listen kör den själv)"]);
+    const NATIVE = ["Aurora","Bubbling Cauldron","Candy Cane","Christmas","Flicker","Grandma's Christmas Lights","Hanukkah","Haunted Mansion","Icicle","Lightning","Ocean","Rainbow","Raindrop","Spring","Sunrise","Sunset","Valentines"];
+    const TAPO_MAP = { fire:"Flicker", candle:"Flicker", rainbow:"Rainbow", storm:"Lightning", party:"Aurora" };
     const effRow = v.on === false ? null : h("div", {}, h("span", { class:"lbl", text:"Effekt" }),
-      h("select", { class:"in", onchange: e => set(o => { if (e.target.value) o.effect = Object.assign({ speed:"normal" }, o.effect || {}, { type: e.target.value }); else delete o.effect; }, true) },
+      h("select", { class:"in", onchange: e => set(o => { if (e.target.value) o.effect = Object.assign({ speed:"normal" }, o.effect || {}, { type: e.target.value }); else delete o.effect; if (o.effect && o.effect.type === "native" && !o.effect.native) o.effect.native = "Aurora"; }, true) },
         EFFECTS.map(([k, t]) => h("option", { value: k, text: t, selected: (ef.type || "") === k }))),
-      ef.type ? h("select", { class:"in", onchange: e => set(o => { o.effect.speed = e.target.value; }) },
+      ef.type === "native" ? h("select", { class:"in", onchange: e => set(o => { o.effect.native = e.target.value; }) },
+        NATIVE.map(k => h("option", { value: k, text: k, selected: (ef.native || "Aurora") === k }))) : null,
+      ef.type && ef.type !== "native" && !(isTapo && TAPO_MAP[ef.type]) ? h("select", { class:"in", onchange: e => set(o => { o.effect.speed = e.target.value; }) },
         [["soft","Mjuk (flytande stämningsljus)"],["calm","Lugn"],["normal","Normal"],["wild","Intensiv"]].map(([k, t]) => h("option", { value: k, text: t, selected: (ef.speed || "normal") === k }))) : null,
       ef.type === "screen" ? h("select", { class:"in", title:"Vilken del av skärmen lampan följer", onchange: e => set(o => { o.effect.region = e.target.value; }, true) },
         [["amb","Ambience: lampans plats (ställs in under Ambience)"],["all","Hela skärmen"],["left","Vänster kant"],["right","Höger kant"],["top","Överkant"],["bottom","Underkant"],["center","Mitten"]].map(([k, t]) => h("option", { value: k, text: t, selected: (ef.region || "all") === k }))) : null,
@@ -2622,7 +2628,7 @@ function sceneModal(openId){
               oninput: e => { out.textContent = e.target.value; },
               onchange: e => set(o => { o.effect[k] = +e.target.value; }) }), out);
         })) : null,
-      ef.type ? h("span", { class:"note", style:{ margin:0 }, text: ef.type === "storm" ? "färgen och ljuset ovan är skenet mellan blixtarna" : ef.type === "screen" && ef.region === "amb" ? "ljusstyrkan ovan är den högsta. Lampans plats, mjukhet, filter och färger ställs in under Ambience (knappen överst); hastigheten här används inte" : ef.type === "screen" ? "ljusstyrkan ovan är den högsta; Lugn/Intensiv = hur snabbt lampan följer. Följer det som spelas på Blaupunkt (eller Nest Hub); annars datorn, om Skärmfärg-programmet körs där" : "pågår så länge scenen pågår" }) : null);
+      ef.type ? h("span", { class:"note", style:{ margin:0 }, text: ef.type === "native" ? "listen kör effekten själv, mjukt; ljusstyrkan ovan gäller" : isTapo && TAPO_MAP[ef.type] ? "på listen blir det listens egen effekt " + TAPO_MAP[ef.type] + " (mjuk); ljusstyrkan ovan gäller" : ef.type === "storm" ? "färgen och ljuset ovan är skenet mellan blixtarna" : ef.type === "screen" && ef.region === "amb" ? "ljusstyrkan ovan är den högsta. Lampans plats, mjukhet, filter och färger ställs in under Ambience (knappen överst); hastigheten här används inte" : ef.type === "screen" ? "ljusstyrkan ovan är den högsta; Lugn/Intensiv = hur snabbt lampan följer. Följer det som spelas på Blaupunkt (eller Nest Hub); annars datorn, om Skärmfärg-programmet körs där" : "pågår så länge scenen pågår" }) : null);
     return h("div", {}, row, h("div", { class:"lampAdv" }, effRow,
       h("div", {}, h("span", { class:"lbl", text: v.on === false ? "Tona ned och släck under" : "Tona till läget under" }), durIn(v.fade, sec => set(o => { if (sec) o.fade = sec; else delete o.fade; })),
         h("span", { class:"note", style:{ margin:0 }, text:"0 = direkt" })),

@@ -15,7 +15,10 @@ import time
 
 import ambience
 
-NAMES = {"storm": "Åska", "fire": "Brasa", "candle": "Levande ljus", "breathe": "Andas", "rainbow": "Regnbåge", "party": "Fest", "screen": "Skärmfärg"}
+# Ljuslisten (Tapo) hoppar när hubben styr den steg för steg, men kör sina egna effekter mjukt.
+# Våra effekter blir därför listens närmaste egna effekt (eller den som valts i scenen).
+TAPO_NATIVE = {"fire": "Flicker", "candle": "Flicker", "rainbow": "Rainbow", "storm": "Lightning", "party": "Aurora"}
+NAMES = {"native": "Listens egen effekt", "storm": "Åska", "fire": "Brasa", "candle": "Levande ljus", "breathe": "Andas", "rainbow": "Regnbåge", "party": "Fest", "screen": "Skärmfärg"}
 SPEED = {"soft": 0.35, "calm": 0.6, "normal": 1.0, "wild": 1.7}
 SOFT = 0.35          # "Mjuk" (som SignalRGB:s Soft Ambience): långsam, flytande och aldrig helt mörk
 
@@ -56,6 +59,10 @@ class Effects:
     def stop_lamp(self, lid):
         with self.lock:
             e = self.running.pop(str(lid), None)
+        if e and e.get("native"):
+            t = getattr(self.lights, "tapo", None)
+            if t is not None:
+                t.native(lid, None)
         if e:
             e["stop"].set()
             # vänta tills effekten släppt lampan: annars kan dess sista kommando komma fram efter
@@ -79,6 +86,18 @@ class Effects:
         self.stop_lamp(lid)
         kind = (eff or {}).get("type")
         if kind not in NAMES:
+            return
+        tapo = getattr(self.lights, "tapo", None)
+        if str(lid).startswith("tapo-") and tapo is not None and kind != "screen":
+            name = ((eff or {}).get("native") or "Aurora") if kind == "native" else TAPO_NATIVE.get(kind)
+            if name:
+                stop = threading.Event()
+                with self.lock:
+                    self.running[str(lid)] = {"stop": stop, "run": run, "base": dict(base), "native": True}
+                tapo.native(lid, name, (base or {}).get("dim"))
+                self.log("    effekt %s på lampa %s (listens egen: %s)" % (kind, lid, name))
+                return
+        if kind == "native":
             return
         stop = threading.Event()
         with self.lock:
