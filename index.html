@@ -3098,12 +3098,27 @@ async function spToken(){
   if (!tk.refresh) return null;
   const body = new URLSearchParams({ grant_type:"refresh_token", refresh_token:tk.refresh, client_id:S.clientId });
   const r = await fetch("https://accounts.spotify.com/api/token", { method:"POST", headers:{ "Content-Type":"application/x-www-form-urlencoded" }, body });
-  if (!r.ok){ store.del("sp.token"); spStatus("Inloggningen har gått ut. Logga in igen."); return null; }
+  if (!r.ok){
+    // bara ett riktigt nej från Spotify tar bort inloggningen; ett nätfel ska inte logga ut sidan
+    if (r.status === 400 || r.status === 401){ store.del("sp.token"); spStatus("Sidans egen inloggning har gått ut; appens inloggning används."); }
+    return null;
+  }
   spSaveToken(await r.json());
   return store.get("sp.token", {}).access;
 }
 async function spApi(path, opts={}){
-  const tok = await spToken(); if (!tok) return { status:401 };
+  let tok = null; try { tok = await spToken(); } catch {}
+  if (!tok){
+    // ingen egen inloggning på sidan: appens inloggning på servern används
+    try {
+      let body; try { body = opts.body ? JSON.parse(opts.body) : undefined; } catch { body = undefined; }
+      const j = await (await fetch("/api/sp/proxy", { method:"POST", headers:{ "Content-Type":"application/json" },
+        body: JSON.stringify({ path, method: opts.method || "GET", body }) })).json();
+      if (j.status !== 401) state.spServer = true;
+      const empty = j.data == null || (typeof j.data === "object" && !Object.keys(j.data).length);
+      return { status: j.status === 200 && empty ? 204 : j.status, data: empty ? null : j.data };
+    } catch { return { status:401 }; }
+  }
   const headers = Object.assign({}, opts.headers, { Authorization:"Bearer " + tok });
   const r = await fetch("https://api.spotify.com/v1" + path, Object.assign({}, opts, { headers }));
   let data = null; if (r.status !== 204){ try{ data = await r.json(); }catch(e){} }
@@ -3355,7 +3370,7 @@ async function spCmd(kind){
 }
 function spStatus(msg){ $("#spStatus").textContent = msg; }
 function renderSp(){
-  const has = !!store.get("sp.token", null);
+  const has = !!store.get("sp.token", null) || !!state.spServer;
   $("#spLogin").textContent = has ? "Logga in igen" : "Logga in med Spotify";
   if (!has) spStatus("Inte inloggad.");
   else if (!state.spConnected) spStatus("Inloggad. Väntar på svar från Spotify...");

@@ -1642,6 +1642,14 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/auth/token":
             n = int(self.headers.get("Content-Length") or 0)
             return hacast.token(self, self.rfile.read(n) if 0 < n < 8192 else b"")
+        if path == "/api/sp/proxy":
+            n = int(self.headers.get("Content-Length") or 0)
+            try:
+                d = json.loads(self.rfile.read(n) or b"{}") if 0 < n < 65536 else {}
+                code, data = SPOTIFY.proxy(d.get("path"), d.get("method"), d.get("body"))
+            except Exception as e:
+                code, data = 502, {"error": str(e)}
+            return self._json({"status": code, "data": data})
         if path == "/api/screenshot":
             n = int(self.headers.get("Content-Length") or 0)
             if not 0 < n < 3 * 1024 * 1024:

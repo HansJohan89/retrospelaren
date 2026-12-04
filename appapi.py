@@ -36,6 +36,8 @@ CACHE = {}
 _CHIME = None
 
 # läsadresser i Spotifys webb-API som appen får fråga efter
+SP_PROXY = re.compile(r"^(me|me/player(/(devices|play|pause|next|previous|seek|volume|shuffle|repeat|queue|currently-playing))?|"
+                      r"me/playlists|me/library|me/library/contains|playlists/[A-Za-z0-9]+(/items)?)$")
 SP_READ = re.compile(r"^(me|me/playlists|me/tracks|me/tracks/contains|me/library/contains|me/player/recently-played|me/top/(artists|tracks)|me/albums|"
                      r"search|playlists/[A-Za-z0-9]+(/tracks|/items)?|albums/[A-Za-z0-9]+(/tracks)?|artists/[A-Za-z0-9]+(/top-tracks|/albums)?)$")
 
@@ -156,6 +158,27 @@ class Spotify:
             for k in sorted(CACHE, key=lambda k: CACHE[k][0])[:100]:
                 CACHE.pop(k, None)
         return d
+
+    def proxy(self, path, method="GET", body=None):
+        """Spotify åt Blaupunkt-sidan när den inte är inloggad själv (dess egen inloggning kan gå
+        förlorad när webbläsaren startas om): appens inloggning används i stället. Bara uppspelning,
+        spellistor och gilla. Ger (statuskod, data)."""
+        u = urllib.parse.urlparse("/" + str(path or "").lstrip("/"))
+        p = u.path.strip("/")
+        method = str(method or "GET").upper()
+        if method not in ("GET", "PUT", "POST", "DELETE") or not SP_PROXY.match(p):
+            return 400, {"error": "Den adressen får sidan inte använda"}
+        query = dict(urllib.parse.parse_qsl(u.query))
+        try:
+            return 200, self.api(p, query or None, method=method, body=body if method != "GET" else None)
+        except PermissionError as e:
+            return 401, {"error": str(e)}
+        except urllib.error.HTTPError as e:
+            try:
+                d = json.loads(e.read().decode("utf-8") or "{}")
+            except Exception:
+                d = {}
+            return e.code, d
 
     def like(self, tid, on):
         self.api("me/library", {"uris": "spotify:track:" + tid}, method="PUT" if on else "DELETE")
