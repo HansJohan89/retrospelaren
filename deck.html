@@ -3088,7 +3088,7 @@ function organBox(){
     return h("label", { class:"ambRow" }, h("span", { text: label }), h("input", { type:"range", min:1, max:100, value: O[k] ?? def,
       oninput: e => { O[k] = +e.target.value; out.textContent = O[k]; save(); } }), out); };
   return h("div", { class:"ambGrp" },
-    h("label", { class:"spk" + (O.enabled !== false ? " on" : ""), style:{ display:"flex" } }, h("input", { type:"checkbox", checked: O.enabled !== false,
+    h("label", { class:"spk" + (O.enabled === true ? " on" : ""), style:{ display:"flex" } }, h("input", { type:"checkbox", checked: O.enabled === true,
       onchange: e => { O.enabled = e.target.checked; e.target.parentNode.classList.toggle("on", O.enabled); save(); } }), "Följ ljusorgeln när musik spelas"),
     h("div", { class:"note", style:{ margin:0 }, text:"Listen tar ljusorgelns färger och pulserar med basen; när musiken slutar går den tillbaka till scenen. Takten är simulerad när musiken spelas på Sonos (Pi:n hör den inte) tills en mikrofon sitter i Pi:n." }),
     row("min", "Lägsta ljus", 12), row("max", "Högsta ljus", 100));

@@ -4,7 +4,7 @@ färgtrappa (låg nivå -> första färgen, mellan -> andra, topp -> tredje) och
 När musiken slutar går listen tillbaka till det scenen vill ha.
 
 Spelaren på Blaupunkt skickar nivå och färger till servern (/api/organ) ca 5 gånger i sekunden,
-bara medan hubben frågar efter dem. Inställning (deck.organ): {"enabled": true, "lamps": [...] eller
+bara medan hubben frågar efter dem. Av som standard. Inställning (deck.organ): {"enabled": true, "lamps": [...] eller
 tomt = alla ljuslister, "min": lägsta ljus 0-100, "max": högsta ljus 0-100}.
 
 Obs: när musiken spelas på Sonos hör Pi:n den inte, och då är ljusorgelns takt simulerad
@@ -51,7 +51,7 @@ class Organ:
         since = 0
         while True:
             cfg = self._cfg()
-            if cfg.get("enabled") is False or not self._targets(cfg):
+            if cfg.get("enabled") is not True or not self._targets(cfg):      # av om den inte slagits på
                 self._end_all("avstängd")
                 time.sleep(10)
                 continue
