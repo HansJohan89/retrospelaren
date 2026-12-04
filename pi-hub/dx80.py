@@ -29,6 +29,9 @@ STATE = os.path.join(HERE, "dx80_state.json")
 WAKE_RE = re.compile(r'^(open|wake|svtlive:(?!\{"id":\s*"stop")|plexplay:|hl:|svt:|page:|viz:|palette:|osd:)')
 SHOW_SCREEN_RE = re.compile(r'"pic"\s*:\s*"on"|"anim"\s*:\s*"(warm|wake|noise)"')
 OFF_SCREEN_RE = re.compile(r'"pic"\s*:\s*"off"')
+# när en scen släcker bilden (t.ex. jalusin stängs) blir sidan svart men skärmen får vara vaken så här
+# länge till: öppnas jalusin igen kommer bilden direkt, utan väckning, ingångsbyte och flimmer
+DARK_MIN = float(os.environ.get("DX80_DARK_MIN", "20"))
 
 
 def load_login():
@@ -56,6 +59,7 @@ class DX80:
         except Exception:
             pass
         self.last_state = None
+        self.sleep_at = 0.0                    # svart men vaken: viloläge vid den här tiden
         self.health = {}
         self.fails = 0
         self.lock = threading.Lock()
@@ -192,7 +196,14 @@ class DX80:
         self._set_want(True)
         threading.Thread(target=self._wake, args=(why,), daemon=True).start()
 
+    def dark(self, why=""):
+        """Bilden släcks (sidan blir svart) men skärmen vilar först om DARK_MIN minuter."""
+        self._set_want(False)
+        self.sleep_at = time.time() + DARK_MIN * 60
+        self.log("  -> DX80: bilden svart (%s); skärmen går i viloläge om %g min om inget händer" % (why or "släckt", DARK_MIN))
+
     def _wake(self, why):
+        self.sleep_at = 0.0
         if self.hdmi_on:
             try:
                 self.hdmi_on(True)
@@ -236,6 +247,7 @@ class DX80:
 
     def sleep(self, why=""):
         self._set_want(False)
+        self.sleep_at = 0.0
         if not self.enabled:
             return
 
@@ -284,7 +296,7 @@ class DX80:
             self.sleep("stäng")
         elif c.startswith("screen:"):
             if OFF_SCREEN_RE.search(c):
-                self.sleep("scen: släck bilden")
+                self.dark("scen: släck bilden")
             elif SHOW_SCREEN_RE.search(c):
                 self.wake("scen")
         elif WAKE_RE.match(c):
@@ -321,7 +333,16 @@ class DX80:
                         with self.lock:
                             self.show_pc()
                     self.health = {"ok": True, "standby": st, "pc": st == "Off" and self._presenting(), "at": time.time()}
+                elif self.sleep_at and time.time() < self.sleep_at:
+                    # svart men vaken (jalusin stängd en stund): håll skärmen vaken, så att bilden kommer direkt
+                    self._cmd('<Standby><ResetTimer command="True"><Delay>480</Delay></ResetTimer></Standby>')
+                    self.health = {"ok": True, "standby": "svart, vilar om %d min" % max(1, (self.sleep_at - time.time()) // 60), "pc": False, "at": time.time()}
                 else:
+                    if self.sleep_at:
+                        self.sleep_at = 0.0
+                        with self.lock:
+                            self._cmd('<Standby><Activate command="True"/></Standby>')
+                        self.log("  -> DX80: viloläge (bilden har varit svart i %g min)" % DARK_MIN)
                     self.health = {"ok": True, "standby": "vila (släckt)", "pc": False, "at": time.time()}
                 self.fails = 0
             except Exception as e:

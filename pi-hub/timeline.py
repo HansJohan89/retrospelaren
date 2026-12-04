@@ -502,7 +502,18 @@ class Timeline:
                 scr = ph.get("screen")
                 if isinstance(scr, dict) and (ph.get("music") or {}).get("do") == "play":
                     scr = dict(scr, mode="music")      # skärmen går rakt till musikvyn efter väckningen
-                threading.Thread(target=self.hub._scene_screen, args=(scr,), daemon=True).start()
+                if isinstance(scr, dict) and scr.get("mode") == "music" and scr.get("anim") in ("wake", "warm"):
+                    # musiken startar när bilden tänds (inte innan skärmen hunnit vakna)
+                    def screen_then_music(scr=scr, music=ph.get("music") or {}):
+                        try:
+                            self.hub._scene_screen(scr)
+                        finally:
+                            time.sleep(0.3)
+                            self._apply_music(run, music, None)
+                    threading.Thread(target=screen_then_music, daemon=True).start()
+                    ph = dict(ph, music={})          # musiken körs av tråden ovan
+                else:
+                    threading.Thread(target=self.hub._scene_screen, args=(scr,), daemon=True).start()
             for m in ph.get("moods") or []:
                 if m.get("group"):
                     threading.Thread(target=self.lights.run_scene, args=(str(m.get("group")), str(m.get("mood") or ""), not m.get("mood")), daemon=True).start()
