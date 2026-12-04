@@ -1034,7 +1034,7 @@ function computeLevels(t){
     }
     L.amp = 1;
   } else {
-    const target = (state.playing || musicPending()) ? 1 : 0;
+    const target = state.playing ? 1 : 0;
     simAmp += (target - simAmp) * ease(0.04);
     const a = simAmp, bpm = 116, ph = (t*bpm/60) % 1, env = Math.exp(-ph*5.5), env2 = Math.exp(-((ph*2)%1)*7);
     for (let i=0;i<FFT;i++){
@@ -1734,7 +1734,12 @@ function fxFrame(now){
   FX.wasWave = wob > 0;
   // snö, revor och kanalbrus på en lågupplöst duk
   const chan = Math.max(0, (noiseUntil - now)/200);
-  const snowA = Math.min(1, v("snow")*0.55 + (b && kind === "snow" ? b*0.8 : 0) + Math.min(1, chan));
+  // klassisk tv som värms upp medan musiken kommer igång: brus som långsamt lägger sig, och som
+  // klarnar helt när signalen (musiken) låser
+  let warmSnow = 0;
+  if (musicPending()) warmSnow = Math.max(0.18, 0.6 - (now - MUSIC_PENDING_AT) / 1000 * 0.14);
+  else if (MUSIC_LOCK_AT && now - MUSIC_LOCK_AT < 700) warmSnow = 0.18 * (1 - (now - MUSIC_LOCK_AT) / 700);
+  const snowA = Math.min(1, v("snow")*0.55 + (b && kind === "snow" ? b*0.8 : 0) + Math.min(1, chan) + warmSnow);
   const tear = b && (kind === "tear" || kind === "snow");
   const w = fxc.width, h = fxc.height;
   if (snowA < 0.01 && !tear && !FX.rollDur){ if (FX.fxOn){ fctx.clearRect(0,0,w,h); FX.fxOn = false; } return; }
@@ -1798,8 +1803,7 @@ async function playWakeAnimation(readyPromise, opts){
   // music: scenen startar musik -> kort tändning och sedan rakt in i musikvyn (ingen testbild som väntar)
   const MIN_MS = opts.music ? 1800 : 5500, MAX_MS = opts.music ? 2500 : 9000;
   if (opts.music){
-    MUSIC_PENDING = performance.now() + 40000;
-    if (!state.track) setTrack({ src:"pending", kicker:"Sonos", title:"Musiken startar …", artist:"", album:"", cover:"" });
+    MUSIC_PENDING = performance.now() + 40000; MUSIC_PENDING_AT = performance.now();
     BOARD.page = ""; BOARD.idx = -1; renderBoard(); renderEdges();
   }
   const blank = $("#blank"), flash = $("#wakeFlash"), beam = $("#wakeBeam");
@@ -2838,7 +2842,7 @@ let forceTestcard = false;
 let WAKE_HOLD = 0;
 // en scen med musik väcker skärmen: musikvyn visas direkt efter animationen, även innan Sonos/Spotify
 // hunnit rapportera att musiken spelar (högst 40 s) - aldrig tavlan/nyheterna emellan
-let MUSIC_PENDING = 0;
+let MUSIC_PENDING = 0, MUSIC_PENDING_AT = 0, MUSIC_LOCK_AT = 0;
 const musicPending = () => MUSIC_PENDING && performance.now() < MUSIC_PENDING && !state.playing;
 function wakeHold(ms){
   WAKE_HOLD = performance.now() + ms; sonosFast();
@@ -2863,6 +2867,7 @@ function frame(nowMs){
   state.progressNow = state.playing && !state.live ? state.progress + (Date.now() - state.polledAt) : state.progress;
   if (state.playing) state.lastActive = nowMs;
   if (MUSIC_PENDING && (state.playing || nowMs > MUSIC_PENDING)){
+    if (state.playing){ MUSIC_LOCK_AT = nowMs; startRoll(nowMs, 0.06); }   // signalen "låser": bilden rullar till, bruset klarnar, orgeln växer upp
     MUSIC_PENDING = 0;
     if (state.track && state.track.src === "pending") setTrack(null);   // musiken kom aldrig: ta bort "startar"
   }
