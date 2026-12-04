@@ -251,7 +251,9 @@ class Timeline:
         return next((s for s in self.config(fresh)["scenes"] if str(s.get("id")) == str(sid)), None)
 
     # ---- starta och avbryta ----
-    def start(self, sid, origin="knapp"):
+    def start(self, sid, origin="knapp", fresh=False):
+        """fresh=True (sensorer, t.ex. jalusin): scenen startar alltid om från början; ett nytt
+        tryck stänger den aldrig (det gav ett av/på-växlande när jalusin öppnades flera gånger)."""
         sc = self.scene(sid)
         if sc is None:
             self.log('(varning: hittar ingen scen med id "%s")' % sid)
@@ -259,6 +261,9 @@ class Timeline:
         with self.lock:
             old = self.runs.get(str(sid))
         mode = sc.get("again") or "restore"
+        if old and fresh:
+            self.stop_run(sid, quiet=True, restore=False)
+            old = None
         if old:
             again = mode
             if again == "restore":

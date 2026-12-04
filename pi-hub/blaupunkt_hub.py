@@ -759,9 +759,21 @@ class Hub:
             ctl = ((self._scenes().get("sensors") or {}).get(name) or {}).get(slot)
         except Exception:
             return False
-        return self._run_ctl(ctl)
+        # scener som sensorn startade förra gången (t.ex. "Jalusin öppnas") är klara nu: det nya
+        # läget tar över, utan att något först sätts tillbaka
+        prev = getattr(self, "_sensor_runs", {}).pop(name, set())
+        for sid in prev:
+            self.timeline.stop_run(sid, quiet=True, restore=False)
+        started = set()
+        ok = self._run_ctl(ctl, fresh=started)
+        if not hasattr(self, "_sensor_runs"):
+            self._sensor_runs = {}
+        self._sensor_runs[name] = started
+        return ok
 
-    def _run_ctl(self, ctl):
+    def _run_ctl(self, ctl, fresh=None):
+        """fresh (en mängd): scener startas om från början i stället för att växla av/på, och
+        deras id läggs i mängden."""
         try:
             a = ctl["states"][0]["a"] if ctl else None
         except Exception:
@@ -771,7 +783,10 @@ class Hub:
         steps = a.get("steps") or [] if a.get("t") == "multi" else [{"a": a, "delay": 0}]
         for st in steps:
             cmd = engine.to_cmd(st.get("a") or {})
-            if cmd:
+            if cmd and fresh is not None and cmd.startswith("scene:"):
+                fresh.add(cmd[6:])
+                threading.Thread(target=self.timeline.start, args=(cmd[6:], "sensor", True), daemon=True).start()
+            elif cmd:
                 self.run_cmd(cmd, "local")
             time.sleep(max(0, min(60000, float(st.get("delay") or 0))) / 1000.0)
         return True
