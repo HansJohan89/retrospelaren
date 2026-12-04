@@ -1116,10 +1116,12 @@ function resize(){
   renderEdges.fitted = false;
   requestAnimationFrame(measureEdges);
   DPR = (LITE || QS.get("rs")) ? RSCALE : Math.min(2, window.devicePixelRatio || 1);
-  const r = view.getBoundingClientRect();
+  // layoutstorlek, inte getBoundingClientRect: den räknar med CSS-transformer, och under tändnings-/
+  // släckningsanimationen (scale(1,0.004)) blev duken då några pixlar hög och utdragen till lodräta streck
+  const r = { width: view.clientWidth || view.offsetWidth || innerWidth, height: view.clientHeight || view.offsetHeight || innerHeight };
   W = Math.round(r.width*DPR); H = Math.round(r.height*DPR);
   if (cv.width !== W || cv.height !== H){ cv.width = W; cv.height = H; view.width = W; view.height = H; ctx.fillStyle = P.bg; ctx.fillRect(0,0,W,H); }
-  const d = dialC.getBoundingClientRect();
+  const d = { width: dialC.clientWidth || dialC.offsetWidth, height: dialC.clientHeight || dialC.offsetHeight };
   const dw = Math.round(d.width*DPR), dh = Math.round(d.height*DPR);
   if (dialC.width !== dw || dialC.height !== dh){ dialC.width = dw; dialC.height = dh; }
   fxc.width = Math.max(1, Math.round(r.width/3)); fxc.height = Math.max(1, Math.round(r.height/3));
@@ -2838,6 +2840,8 @@ function frame(nowMs){
     F.n++; if (nowMs - F.at >= 1000){ F.el.textContent = F.n + " bilder/s · ritupplösning " + Math.round(RSCALE * 100) + " %"; F.n = 0; F.at = nowMs; }
   }
   if (!W) resize();
+  // säkerhetsnät: dukens storlek följer alltid sidans (t.ex. efter ett byte av bildläge på Pi:n)
+  if (!(frame.chkN = ((frame.chkN || 0) + 1) % 60) && Math.abs(Math.round((view.clientHeight || 0) * DPR) - H) > 2) resize();
   if (HL.on){ fxFrame(nowMs); return; }        // ett klipp visas: bara bildrörseffekterna ritas
   const t = nowMs/1000;
   computeLevels(t);
