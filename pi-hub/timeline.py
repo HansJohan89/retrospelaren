@@ -520,7 +520,9 @@ class Timeline:
                             self.hub._scene_screen(scr)
                         finally:
                             time.sleep(0.3)
-                            self._apply_music(run, music, None)
+                            # scenen kan ha avslutats medan skärmen vaknade (jalusin stängdes igen): då ingen musik
+                            if not run.stop.is_set():
+                                self._apply_music(run, music, None)
                     threading.Thread(target=screen_then_music, daemon=True).start()
                     ph = dict(ph, music={})          # musiken körs av tråden ovan
                 else:

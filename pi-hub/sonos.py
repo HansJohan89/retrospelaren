@@ -487,9 +487,17 @@ class Sonos:
         if not link:
             self.log("  (Sonos: ingen spellista angiven)")
             return
-        dev.clear_queue()
-        ShareLinkPlugin(dev).add_share_link_to_queue(link)
-        dev.play_from_queue(0)
+        for attempt in (0, 1):
+            dev.clear_queue()
+            ShareLinkPlugin(dev).add_share_link_to_queue(link)
+            try:
+                dev.play_from_queue(0)
+                return
+            except Exception as e:
+                # 711 = kön var tom när den skulle spelas (t.ex. två scener tätt efter varandra): ett försök till
+                if "711" not in str(e) or attempt:
+                    raise
+                time.sleep(0.6)
 
     def play_favorite(self, dev, title):
         favs = dev.music_library.get_sonos_favorites()

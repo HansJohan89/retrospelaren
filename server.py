@@ -1239,7 +1239,8 @@ def sport_day(day=None):
         raise RuntimeError("sportsidan såg inte ut som väntat")
     st = json.loads(json.loads(m.group(1)))
     out = []
-    for e in (st.get("sportPageSchedule") or {}).values():
+    sched = st.get("sportPageSchedule") or []
+    for e in (sched.values() if isinstance(sched, dict) else sched):
         if not isinstance(e, dict):
             continue
         chans = []
@@ -1263,7 +1264,6 @@ def sport_day(day=None):
     out.sort(key=lambda x: x.get("at") or 0)
     res = {"items": out, "day": day or "", "source": "tv.nu"}
     if not out:
-        sched = st.get("sportPageSchedule")
         print("[sport] inga sändningar: sidan %d tecken, schema %s (%s)" % (len(page), type(sched).__name__, len(sched or {})), flush=True)
     TV_CACHE[key] = (time.time(), res)
     return res
