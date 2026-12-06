@@ -1057,24 +1057,78 @@ SVT_CHANNELS = [("ch-svt1", "SVT1", "#1d5fbf"), ("ch-svt2", "SVT2", "#6c3bb5"), 
 TV_CACHE = {}
 
 
+SVT_GQL = "https://contento.svt.se/graphql"
+# SVT Plays egna frågor (samma som svtplay.se/kanaler använder). Byter SVT dem slutar tablån att
+# fyllas i (kanalerna går att spela ändå) och servern loggar det en gång.
+SVT_Q = {"ChannelsQuery": "06aefc1348fed02c1364ea062549c80b715ef35ee10fa0db492ec04d09ff7e45",
+         "BroadcastSchedule": "db89f95e242f883254e70a423a0bf6bc440e8db0aec69a650e06330fbf390c72"}
+SVT_WARNED = set()
+
+
+def _svt_gql(op, variables):
+    u = SVT_GQL + "?" + urllib.parse.urlencode({
+        "ua": "svtplaywebb-render-prod-client", "operationName": op,
+        "variables": json.dumps(variables, separators=(",", ":")),
+        "extensions": json.dumps({"persistedQuery": {"sha256Hash": SVT_Q[op], "version": 1}}, separators=(",", ":"))})
+    j = _get_json(u, timeout=8)
+    if j.get("errors") and op not in SVT_WARNED:
+        SVT_WARNED.add(op)
+        print("[svt] tablån: %s svarade %s" % (op, str(j.get("errors"))[:200]), flush=True)
+    return ((j.get("data") or {}).get("channels") or {}).get("channels") or []
+
+
+def _svt_img(im, w=800):
+    return "https://www.svtstatic.se/image/custom/%d/%s/%s" % (w, im["id"], im.get("changed") or 0) if isinstance(im, dict) and im.get("id") else ""
+
+
 def svt_channels():
-    """SVT:s kanaler, med det som sänds just nu när SVT berättar det (sparas fem minuter)."""
+    """SVT:s kanaler med tablån: vad som sänds nu (titel, avsnitt, beskrivning, bild, hur långt det
+    kommit) och de närmaste programmen. Nu-läget sparas en minut, dagens tablå tio minuter."""
     hit = TV_CACHE.get("svt")
-    if hit and time.time() - hit[0] < 300:
+    if hit and time.time() - hit[0] < 60:
         return hit[1]
+    from datetime import datetime, timedelta, timezone
+    running, sched = {}, {}
+    try:
+        for c in _svt_gql("ChannelsQuery", {"abTestVariants": []}):
+            running[c.get("id")] = c.get("running") or {}
+    except Exception as e:
+        print("[svt] kanalerna: %s" % e, flush=True)
+    sh = TV_CACHE.get("svt-sched")
+    if sh and time.time() - sh[0] < 600:
+        sched = sh[1]
+    else:
+        try:
+            day = (datetime.now(timezone.utc) + timedelta(hours=1)).strftime("%Y-%m-%d")
+            for c in _svt_gql("BroadcastSchedule", {"abTestVariants": [], "day": day}):
+                sched[c.get("id")] = c.get("schedule") or []
+            TV_CACHE["svt-sched"] = (time.time(), sched)
+        except Exception as e:
+            print("[svt] tablån: %s" % e, flush=True)
     out = []
     for cid, name, color in SVT_CHANNELS:
-        it = {"src": "svt", "id": cid, "name": name, "color": color, "now": "", "img": ""}
-        try:
-            j = _get_json("https://api.svt.se/video/" + cid, timeout=6)
-            now = (j.get("programTitle") or "").strip()
-            ep = (j.get("episodeTitle") or "").strip()
-            if now and now.lower() not in (name.lower(), "svt", "kanaler"):
-                it["now"] = now + (" – " + ep if ep and ep.lower() != now.lower() else "")
-            if j.get("imageId"):
-                it["img"] = "https://www.svtstatic.se/image/wide/480/%s/" % j["imageId"]
-        except Exception:
-            pass
+        it = {"src": "svt", "id": cid, "name": name, "color": color, "now": "", "img": "", "title": "", "sub": "",
+              "desc": "", "progress": None, "start": "", "end": "", "next": [], "pause": False}
+        r = running.get(cid) or {}
+        items = sched.get(cid) or []
+        live = next((i for i, x in enumerate(items) if x.get("state") == "live"), None)
+        cur = items[live] if live is not None else {}
+        title = (r.get("name") or cur.get("name") or "").strip()
+        if title:
+            it.update(title=title, sub=(r.get("subHeading") or cur.get("subHeading") or "").strip(),
+                      desc=(r.get("description") or cur.get("descriptionRaw") or "").strip(),
+                      img=_svt_img(r.get("image") or cur.get("image")),
+                      progress=r.get("progress") if r.get("progress") is not None else cur.get("progress"),
+                      pause=bool(r.get("isBroadcastIntermission") or cur.get("isBroadcastIntermission")),
+                      start=cur.get("startTime") or "")
+            it["now"] = title + (" – " + it["sub"] if it["sub"] else "")
+        if live is not None:
+            nxt = [x for x in items[live + 1:] if not x.get("isBroadcastIntermission")][:5]
+            if live + 1 < len(items):
+                it["end"] = items[live + 1].get("startTime") or ""
+            it["next"] = [{"time": x.get("startTime") or "", "title": (x.get("name") or "").strip(),
+                           "sub": (x.get("subHeading") or "").strip(), "desc": (x.get("descriptionRaw") or "").strip()[:300],
+                           "img": _svt_img(x.get("image"), 400)} for x in nxt]
         out.append(it)
     TV_CACHE["svt"] = (time.time(), out)
     return out

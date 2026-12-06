@@ -51,6 +51,17 @@ nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:50;display:flex;padding:
 .btn.ghost{background:transparent}
 .btn.sq{width:44px;padding:0}
 .chips{display:flex;flex-wrap:wrap;gap:7px}
+.tvl{display:flex;flex-direction:column;gap:8px}
+.tvc{border:1px solid var(--line2);border-radius:14px;background:var(--card2);padding:10px;cursor:pointer}
+.tvh{display:flex;align-items:center;gap:10px}
+.tvn{flex:none;min-width:86px;text-align:center;padding:8px 6px;border-radius:10px;color:#fff;font-weight:800;font-size:13px}
+.tvt{flex:1;min-width:0}.tvt b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tvt small{display:block;font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tvp{height:4px;border-radius:2px;background:var(--line2);margin:5px 0 3px;overflow:hidden}.tvp i{display:block;height:100%;background:var(--acc)}
+.tvh .btn{flex:none;min-width:46px;padding:0 12px}
+.tvc img{width:100%;border-radius:10px;margin-top:10px;aspect-ratio:16/9;object-fit:cover}
+.tvc p{font-size:13px;line-height:1.45;margin:8px 0;color:var(--tx)}
+.tvn2{font-size:13px;padding:5px 0;border-top:1px solid var(--line)}.tvn2 b{color:var(--acc);margin-right:6px}.tvn2 small{color:var(--mut)}
 .chips.scroll{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
 .chips.scroll::-webkit-scrollbar{display:none}
 .chip{flex:none;height:38px;padding:0 15px;border-radius:19px;border:1px solid var(--line2);background:var(--card2);color:var(--tx);font-weight:650;font-size:13px;display:inline-flex;align-items:center;gap:6px}
@@ -321,6 +332,24 @@ const store = { get(k, d){ try { const v = localStorage.getItem("bp." + k); retu
 function toast(t, ms){ const el = $("#toast"); el.textContent = t; el.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("on"), ms || 2200); }
 async function send(c){ try { await fetch("/api/send?c=" + encodeURIComponent(c)); } catch(e){ toast("Ingen kontakt med servern"); } }
 async function getJ(u){ const r = await fetch(u, { cache:"no-store" }); return r.json(); }
+// TV-kanalerna med tablån: vad som sänds nu (och sedan) innan man väljer
+const TVL = { ch: null, open: -1, at: 0 };
+function tvListLoad(){ if (Date.now() - TVL.at < 30000) return; TVL.at = Date.now();
+  getJ("/api/tv?svt=1").then(j => { TVL.ch = j.channels || []; const el = $("#tvList"); if (el) el.innerHTML = tvListHtml(); }).catch(() => {}); }
+function tvListHtml(){
+  tvListLoad();
+  if (!TVL.ch) return `<div class="sub">Hämtar tablån…</div>`;
+  return TVL.ch.map((c, i) => `<div class="tvc${TVL.open === i ? " open" : ""}" onclick="TVL.open=TVL.open===${i}?-1:${i};$('#tvList').innerHTML=tvListHtml()">
+    <div class="tvh"><span class="tvn" style="background:${esc(c.color)}">${esc(c.name)}</span>
+      <div class="tvt"><b>${esc(c.title || c.now || "–")}</b>${c.sub ? `<small>${esc(c.sub)}</small>` : ""}
+        ${c.progress != null ? `<div class="tvp"><i style="width:${Math.max(2, Math.min(100, +c.progress || 0))}%"></i></div>` : ""}
+        ${c.next && c.next[0] ? `<small>${esc(c.end || c.next[0].time)} ${esc(c.next[0].title)}</small>` : ""}</div>
+      <button class="btn pri" onclick="event.stopPropagation();send('svtlive:'+JSON.stringify({id:'${esc(c.id)}',name:'${esc(c.name)}'}));toast('${esc(c.name)} på skärmen')">${ic("play")}</button></div>
+    ${TVL.open === i ? `${c.img ? `<img src="${esc(c.img)}" alt="" loading="lazy">` : ""}${c.desc ? `<p>${esc(c.desc)}</p>` : ""}
+      ${(c.next || []).map(x => `<div class="tvn2"><b>${esc(x.time)}</b> ${esc(x.title)}${x.sub ? ` <small>${esc(x.sub)}</small>` : ""}</div>`).join("")}` : ""}
+  </div>`).join("");
+}
+setInterval(() => { const el = $("#tvList"); if (el && !document.hidden){ TVL.at = 0; tvListLoad(); } }, 60000);
 async function postJ(u, d){ const r = await fetch(u, { method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify(d) }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || ("fel " + r.status)); return j; }
 
 // ---------- läget ----------
@@ -442,6 +471,7 @@ function renderSkarm(){
       <div class="row"><button class="btn big${D.st.screen !== "off" ? " pri" : ""}" onclick="D.st.screen='on';send('screen-on');toast('Skärmen tänds');renderSkarm()">${ic("power")} Tänd</button><button class="btn big${D.st.screen === "off" ? " pri" : ""}" onclick="D.st.screen='off';send('screen-off');toast('Skärmen släcks');renderSkarm()">Släck</button><button class="btn sq" onclick="send('playpause')" aria-label="Spela/paus">${ic("play")}</button></div>
     </div>
     <div class="card" id="nowCard"></div>
+    <div class="card"><div class="lbl">TV-kanaler · sänds nu</div><div id="tvList" class="tvl">${tvListHtml()}</div></div>
     <div class="card"><div class="lbl">Klipp och sändningar</div>
       <div class="big2">
         <button class="tile" onclick="send('svt:rapport');toast('Rapport startar')">${ic("news")}<span>Rapport<small>senaste sändningen</small></span></button>
