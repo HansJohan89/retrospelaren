@@ -351,7 +351,17 @@ function tvListHtml(){
 }
 setInterval(() => { const el = $("#tvList"); if (el && !document.hidden){ TVL.at = 0; tvListLoad(); } }, 60000);
 // Sportguiden: sök, filtrera på sport och dag, sortera; SVT-sändningar startar på skärmen eller påminner
-const SPG = { day: 0, q: "", sport: "", sort: "tid", data: {}, rem: [] };
+const SPG = { day: 0, q: "", sport: "", sort: "tid", data: {}, rem: [], play: store.get("spplay", true), where: store.get("spwhere", "bp"), view: [] };
+// var det ska spelas (fler spelare, t.ex. projektorn, läggs till här)
+const PLAYERS = [["bp", "Blaupunkt-skärmen"]];
+const spCan = x => !!((x.svt && x.svt !== "play") || x.web);
+function spPlay(i){
+  const x = SPG.view[i]; if (!x) return;
+  const ch = x.svt && x.svt !== "play" ? x.svt : "";
+  if (ch){ send("svtlive:" + JSON.stringify({ id: ch, name: x.channels[0] || "SVT", now: x.title })); toast((x.channels[0] || "SVT") + " på skärmen"); return; }
+  if (x.web){ send("webplay:" + JSON.stringify({ url: x.web, title: x.title })); toast(x.title + " på skärmen"); }
+}
+function spRemindI(i){ const x = SPG.view[i]; if (!x) return; const ch = x.svt && x.svt !== "play" ? x.svt : ""; spRemind(ch || x.id, ch ? (x.channels[0] || "SVT") : (x.channels[0] || "Matchkollen"), x.title, x.at, ch ? "" : x.web); }
 const spDay = n => { const d = new Date(Date.now() + n * 864e5); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
 const spHm = ms => { const d = new Date(ms); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
 function spLoad(){
@@ -363,15 +373,16 @@ function spLoad(){
 }
 function spPaint(){ const el = $("#spBox"); if (el){ const f = document.activeElement && document.activeElement.id === "spQ"; el.innerHTML = sportHtml(); if (f){ const q = $("#spQ"); q.focus(); q.setSelectionRange(q.value.length, q.value.length); } } }
 const spRem = (ch, at) => SPG.rem.find(r => r.ch === ch && Math.abs(r.at - at) < 60000);
-async function spRemind(ch, name, title, at){
+async function spRemind(ch, name, title, at, web){
   const r = spRem(ch, at);
-  try { SPG.rem = (await postJ("/api/remind", r ? { del: r.id } : { add: { ch, name, title, at } })).items || []; toast(r ? "Påminnelsen borttagen" : "Skärmen byter till " + name + " när det börjar"); } catch(e){ toast("Kunde inte spara"); }
+  try { SPG.rem = (await postJ("/api/remind", r ? { del: r.id } : { add: { ch, name, title, at, web: web || "" } })).items || []; toast(r ? "Påminnelsen borttagen" : "Skärmen byter till " + name + " när det börjar"); } catch(e){ toast("Kunde inte spara"); }
   spPaint();
 }
 function sportHtml(){
   spLoad();
   const d = spDay(SPG.day), cur = SPG.data[d] || {};
   let items = (cur.items || []).slice();
+  if (SPG.play) items = items.filter(spCan);
   const sports = [...new Set(items.map(x => x.sport).filter(Boolean))].sort((a, b) => a.localeCompare(b, "sv"));
   if (SPG.sport) items = items.filter(x => x.sport === SPG.sport);
   const q = SPG.q.trim().toLowerCase();
@@ -380,21 +391,24 @@ function sportHtml(){
   if (SPG.sort === "sport") items.sort((a, b) => (a.sport || "").localeCompare(b.sport || "", "sv") || a.at - b.at);
   else if (SPG.sort === "kanal") items.sort((a, b) => ((a.channels[0] || (a.providers[0] || {}).name || "")).localeCompare(b.channels[0] || (b.providers[0] || {}).name || "", "sv") || a.at - b.at);
   const days = [0, 1, 2, 3, 4, 5, 6].map(n => { const dt = new Date(Date.now() + n * 864e5); return `<option value="${n}"${SPG.day === n ? " selected" : ""}>${n === 0 ? "Idag" : n === 1 ? "Imorgon" : ["Sön","Mån","Tis","Ons","Tors","Fre","Lör"][dt.getDay()] + " " + dt.getDate() + "/" + (dt.getMonth() + 1)}</option>`; }).join("");
-  const rows = items.slice(0, 80).map(x => {
+  SPG.view = items.slice(0, 80);
+  const rows = SPG.view.map((x, i) => {
     const live = x.live || (!SPG.day && x.at <= Date.now() && x.at > Date.now() - 2.5 * 3600e3);
-    const ch = x.svt && x.svt !== "play" ? x.svt : "", nm = esc(x.channels[0] || "SVT"), tt = esc(x.title).replace(/'/g, "");
-    const btn = ch && live ? `<button class="btn pri" onclick="send('svtlive:'+JSON.stringify({id:'${ch}',name:'${nm}',now:'${tt}'}));toast('${nm} på skärmen')">${ic("play")}</button>`
-      : ch ? `<button class="btn${spRem(ch, x.at) ? " pri" : ""}" onclick="spRemind('${ch}','${nm}','${tt}',${x.at})">${spRem(ch, x.at) ? "Påminner" : "Påminn"}</button>`
-      : x.providers[0] && x.providers[0].url ? `<a class="btn" href="${esc(x.providers[0].url)}" target="_blank" rel="noopener">Öppna</a>` : "";
+    const can = spCan(x), key = x.svt && x.svt !== "play" ? x.svt : x.id;
+    const open = x.providers[0] && x.providers[0].url ? `<a class="btn" href="${esc(x.providers[0].url)}" target="_blank" rel="noopener">Öppna</a>` : "";
+    const btn = can && live ? `<button class="btn pri" onclick="spPlay(${i})">${ic("play")}</button>${x.web ? open : ""}`
+      : can ? `<button class="btn${spRem(key, x.at) ? " pri" : ""}" onclick="spRemindI(${i})">${spRem(key, x.at) ? "Påminner" : "Påminn"}</button>` : open;
     const where = x.channels.concat(x.providers.map(p => p.name)).filter((v, j, a) => a.indexOf(v) === j).join(", ");
-    return `<div class="tvc"><div class="tvh"><span class="tvn" style="background:var(--card);color:var(--acc);min-width:58px">${live ? "NU" : spHm(x.at)}</span><div class="tvt"><b>${esc(x.title)}</b><small>${esc([x.sport, x.tournament].filter(Boolean).join(" · "))}</small><small>${esc(where)}${x.rerun ? " · repris" : ""}</small></div>${btn}</div></div>`;
+    return `<div class="tvc"${can ? "" : ' style="opacity:.65"'}><div class="tvh"><span class="tvn" style="background:var(--card);color:var(--acc);min-width:58px">${live ? "NU" : spHm(x.at)}</span><div class="tvt"><b>${esc(x.title)}</b><small>${esc([x.sport, x.tournament].filter(Boolean).join(" · "))}</small><small>${esc(where)}${x.rerun ? " · repris" : ""}</small></div>${btn}</div></div>`;
   }).join("");
-  return `<div class="row" style="margin-top:0;flex-wrap:wrap"><input class="in" id="spQ" placeholder="Sök lag, sport, kanal" value="${esc(SPG.q)}" oninput="SPG.q=this.value;spPaint()" style="flex:1 1 160px">
+  return `<div class="chips" style="margin-bottom:8px"><button class="chip${SPG.play ? " on" : ""}" onclick="SPG.play=true;store.set('spplay',true);spPaint()">Det jag kan spela</button><button class="chip${!SPG.play ? " on" : ""}" onclick="SPG.play=false;store.set('spplay',false);spPaint()">All sport</button>
+      <select class="in" style="margin-left:auto" onchange="SPG.where=this.value;store.set('spwhere',this.value)">${PLAYERS.map(([k, t]) => `<option value="${k}"${SPG.where === k ? " selected" : ""}>Spela på ${t}</option>`).join("")}</select></div>
+    <div class="row" style="margin-top:0;flex-wrap:wrap"><input class="in" id="spQ" placeholder="Sök lag, sport, kanal" value="${esc(SPG.q)}" oninput="SPG.q=this.value;spPaint()" style="flex:1 1 160px">
       <select class="in" onchange="SPG.day=+this.value;spPaint()">${days}</select>
       <select class="in" onchange="SPG.sport=this.value;spPaint()"><option value="">Alla sporter</option>${sports.map(x => `<option${SPG.sport === x ? " selected" : ""}>${esc(x)}</option>`).join("")}</select>
       <select class="in" onchange="SPG.sort=this.value;spPaint()">${[["tid","Sortera på tid"],["sport","Sortera på sport"],["kanal","Sortera på kanal"]].map(([k, t]) => `<option value="${k}"${SPG.sort === k ? " selected" : ""}>${t}</option>`).join("")}</select></div>
     <div class="tvl" style="margin-top:8px">${!cur.items ? `<div class="sub">Hämtar sporten…</div>` : cur.err ? `<div class="sub">${esc(cur.err)}</div>` : rows || `<div class="sub">Inget hittades.</div>`}</div>
-    <div class="hint">SVT-sändningar startar på Blaupunkt-skärmen, eller byter dit när de börjar om du trycker Påminn. Övrigt öppnar tjänsten där det sänds. Källa: tv.nu.</div>`;
+    <div class="hint">SVT och cupmatcher från Matchkollen startar på skärmen, eller byter dit när de börjar om du trycker Påminn. "All sport" visar även sådant som bara går på andra tjänster (Öppna öppnar tjänsten). Källor: tv.nu och Matchkollen.</div>`;
 }
 // SVT Play: sök och spela på skärmen
 const SVTS = { q: "", items: null, busy: false };

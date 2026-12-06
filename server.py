@@ -1269,6 +1269,47 @@ def sport_day(day=None):
     return res
 
 
+# ---- Matchkollen (egen app): sändningar från barn- och ungdomscuper, t.ex. handboll ----
+MATCHKOLLEN = os.environ.get("MATCHKOLLEN_URL", "https://matchkollen-production.up.railway.app").rstrip("/")
+
+
+def matchkollen_items(day=None):
+    """Matchkollens sändningar för en dag (idag om day saknas) i sportguidens form. Sparas en minut."""
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+    hit = TV_CACHE.get("matchkollen")
+    if hit and time.time() - hit[0] < 60:
+        st = hit[1]
+    else:
+        st = _get_json(MATCHKOLLEN + "/api/state", timeout=8)
+        TV_CACHE["matchkollen"] = (time.time(), st)
+    tz = ZoneInfo("Europe/Stockholm")
+    want = day or datetime.now(tz).strftime("%Y-%m-%d")
+    cups = {str(c.get("id")): c for c in st.get("cups") or [] if isinstance(c, dict)}
+    out = []
+    for x in st.get("streams") or []:
+        if not isinstance(x, dict) or x.get("ended"):
+            continue
+        start = str(x.get("start") or "")
+        try:
+            dt = datetime.fromisoformat(start)
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=tz)
+        except ValueError:
+            continue
+        if dt.astimezone(tz).strftime("%Y-%m-%d") != want and not x.get("live"):
+            continue
+        cup = cups.get(str(x.get("cupId"))) or {}
+        title = (x.get("title") or "").strip() or " – ".join(t for t in (x.get("home"), x.get("away")) if t)
+        plat = (x.get("platform") or "").strip()
+        out.append({"id": "mk-" + str(x.get("id")), "at": int(dt.timestamp() * 1000), "title": title,
+                    "sport": x.get("sport") or "Handboll", "tournament": " · ".join(t for t in (cup.get("name"), x.get("cls"), x.get("court")) if t),
+                    "desc": "", "live": bool(x.get("live")), "rerun": False, "img": "", "channels": [plat] if plat else [],
+                    "providers": [{"name": plat or "Ström", "url": x.get("url") or ""}], "svt": "", "web": x.get("url") or "",
+                    "source": "matchkollen"})
+    return out
+
+
 # ---- påminnelser: när ett program börjar byter Blaupunkt-skärmen till kanalen ----
 REMIND_FILE = os.path.join(DATA_DIR, "reminders.json")
 
@@ -1300,7 +1341,8 @@ def remind_api(data):
             rid = "%s-%s" % (a["ch"], int(a["at"]))
             if not any(r.get("id") == rid for r in lst):
                 lst.append({"id": rid, "ch": str(a["ch"])[:40], "name": str(a.get("name") or "")[:40],
-                            "title": str(a.get("title") or "")[:120], "at": int(a["at"])})
+                            "title": str(a.get("title") or "")[:120], "at": int(a["at"]),
+                            "web": str(a.get("web") or "")[:600] if str(a.get("web") or "").startswith("http") else ""})
         if data.get("del"):
             lst = [r for r in lst if r.get("id") != data["del"]]
         lst = [r for r in lst if r["at"] > time.time() * 1000 - 3600000]
@@ -1322,7 +1364,8 @@ def _remind_loop():
                 if due:
                     _remind_save(lst)
             for r in due:
-                c = "svtlive:" + json.dumps({"id": r["ch"], "name": r.get("name") or "", "now": r.get("title") or ""}, ensure_ascii=False)
+                c = ("webplay:" + json.dumps({"url": r["web"], "title": r.get("title") or ""}, ensure_ascii=False)) if r.get("web") else \
+                    "svtlive:" + json.dumps({"id": r["ch"], "name": r.get("name") or "", "now": r.get("title") or ""}, ensure_ascii=False)
                 with CMD_LOCK:
                     for cmd in ("screen-on", c):
                         CMD_STATE["id"] += 1
@@ -1844,7 +1887,20 @@ class Handler(SimpleHTTPRequestHandler):
                         return self._json(svt_search(q.get("search", [""])[0]))
                     if q.get("sport") is not None:
                         d = (q.get("sport", [""])[0] or "").strip()
-                        return self._json(sport_day(d if re.fullmatch(r"\d{4}-\d{2}-\d{2}", d) else None))
+                        day = d if re.fullmatch(r"\d{4}-\d{2}-\d{2}", d) else None
+                        res, errs = {"items": []}, []
+                        try:
+                            res = dict(sport_day(day))
+                        except Exception as e:
+                            errs.append("tv.nu: %s" % e)
+                        try:
+                            mk = matchkollen_items(day)
+                        except Exception as e:
+                            mk, _ = [], errs.append("Matchkollen: %s" % e)
+                        res["items"] = sorted(list(res.get("items") or []) + mk, key=lambda x: x.get("at") or 0)
+                        if errs and not res["items"]:
+                            res["error"] = "; ".join(errs)
+                        return self._json(res)
                     if q.get("ondeck"):
                         return self._json(plex_ondeck())
                     if q.get("libs"):

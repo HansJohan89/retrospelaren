@@ -505,7 +505,7 @@ async function loadRadio(){ try { const j = await getJ("/api/radio?top=SE"); if 
 // TV: SVT:s kanaler och Plex-biblioteket. Kanalerna kan visas på Blaupunkt-skärmen redan nu;
 // projektorn kopplas in senare (då startar den och spelar det som väljs här).
 const TV = { tab: store.get("tvtab", "svt"), ch: [], secs: null, items: {}, sort: store.get("tvsort", "titleSort"), err: "", busy: false,
-  deck: [], epg: null, sport: {}, sday: 0, ssport: "", ssort: "tid", rem: [] };
+  deck: [], epg: null, sport: {}, sday: 0, ssport: "", ssort: "tid", rem: [], splay: store.get("tvsplay", true) };
 async function tvLoad(force){
   const now = Date.now();
   if (TV.tab === "svt" && (!tvLoad.chAt || now - tvLoad.chAt > 60000) && !(force || !tvLoad.at || now - tvLoad.at > 5 * 60000)){
@@ -550,9 +550,9 @@ async function tvFetch(pg){
 const sportDay = n => { const d = new Date(Date.now() + n * 864e5); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
 const hm = ms => { const d = new Date(ms); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
 const remOn = (ch, at) => TV.rem.some(r => r.ch === ch && Math.abs(r.at - at) < 60000);
-async function remToggle(ch, name, title, at){
+async function remToggle(ch, name, title, at, web){
   const r = TV.rem.find(x => x.ch === ch && Math.abs(x.at - at) < 60000);
-  try { const j = await (await fetch("/api/remind", { method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify(r ? { del: r.id } : { add: { ch, name, title, at } }) })).json();
+  try { const j = await (await fetch("/api/remind", { method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify(r ? { del: r.id } : { add: { ch, name, title, at, web: web || "" } }) })).json();
     TV.rem = j.items || []; toast(r ? "Påminnelsen borttagen" : "Byter till " + name + " när " + title + " börjar"); } catch(e){ toast("Kunde inte spara påminnelsen"); }
   render(true);
 }
@@ -560,6 +560,18 @@ function svtLive(ch, name, now){
   if (TV.where === "nest") return plOpen({ src:"svt", id: ch, title: name + (now ? " – " + now : ""), live: true });
   bpEnsure(); send("svtlive:" + JSON.stringify({ id: ch, name, now: now || "" })); toast(name + " på Blaupunkt-skärmen");
 }
+// en sportsändning: SVT-kanal eller webbsändning (t.ex. cupmatch från Matchkollen)
+function sportPlay(i){
+  const x = TV.sportView[i]; if (!x) return;
+  const ch = x.svt && x.svt !== "play" ? x.svt : "";
+  if (ch) return svtLive(ch, x.channels[0] || "SVT", x.title);
+  if (x.web){
+    if (TV.where === "nest") return toast("Webbsändningar kan än så länge bara visas på Blaupunkt-skärmen");
+    bpEnsure(); send("webplay:" + JSON.stringify({ url: x.web, title: x.title })); toast(x.title + " på Blaupunkt-skärmen");
+  }
+}
+function sportRem(i){ const x = TV.sportView[i]; if (!x) return; const ch = x.svt && x.svt !== "play" ? x.svt : ""; remToggle(ch || x.id, ch ? (x.channels[0] || "SVT") : (x.channels[0] || "Matchkollen"), x.title, x.at, ch ? "" : x.web); }
+const sportCan = x => !!((x.svt && x.svt !== "play") || x.web);
 function deckPick(i){ const m = TV.deck[i]; if (!m) return; if (!TV.meta[m.key]) TV.meta[m.key] = Object.assign({}, m); tvOpen({ k: "item", key: m.key, title: m.title }); }
 function epgOpen(ci, pi){ tvOpen({ k: "prog", ci, pi }); }
 function rDeck(){
@@ -577,22 +589,27 @@ function rSport(){
   const days = [0, 1, 2, 3, 4, 5, 6].map(n => { const dt = new Date(Date.now() + n * 864e5); return [n, n === 0 ? "Idag" : n === 1 ? "Imorgon" : ["sön","mån","tis","ons","tors","fre","lör"][dt.getDay()] + " " + dt.getDate()]; });
   let items = (S2.items || []).slice();
   const sports = [...new Set(items.map(x => x.sport).filter(Boolean))].sort((a, b) => a.localeCompare(b, "sv"));
+  if (TV.splay) items = items.filter(sportCan);
+  const sports2 = sports.filter(sp => !TV.splay || (S2.items || []).some(x => x.sport === sp && sportCan(x)));
   if (TV.ssport) items = items.filter(x => x.sport === TV.ssport);
   if (!TV.sday) items = items.filter(x => (x.at || 0) > Date.now() - 3 * 3600e3);
+  TV.sportView = items;
   if (TV.ssort === "sport") items.sort((a, b) => (a.sport || "").localeCompare(b.sport || "", "sv") || (a.at - b.at));
   const row = (x, i) => { const live = x.live || (x.at <= Date.now() && x.at > Date.now() - 2.5 * 3600e3 && !TV.sday);
     const where = x.channels.concat(x.providers.map(p => p.name)).filter((v, j, a) => a.indexOf(v) === j).join(", ");
-    const ch = x.svt && x.svt !== "play" ? x.svt : "";
-    const btn = ch && live ? `<button class="go press" data-tap="svtLive('${ch}','${esc(x.channels[0] || "SVT")}','${esc(x.title).replace(/'/g, "")}')">${ic("play")} Spela</button>`
-      : ch ? `<button class="go press${remOn(ch, x.at) ? "" : " ghost"}" data-tap="remToggle('${ch}','${esc(x.channels[0] || "SVT")}','${esc(x.title).replace(/'/g, "")}',${x.at})">${remOn(ch, x.at) ? "Påminner" : "Påminn"}</button>` : "";
-    return `<div class="sp"><span class="t">${live ? "NU" : hm(x.at)}</span><div class="m"><b>${esc(x.title)}</b><span>${esc([x.sport, x.tournament].filter(Boolean).join(" · "))}</span><span>${esc(where)}${x.rerun ? " · repris" : ""}</span></div>${btn}</div>`; };
+    const can = sportCan(x), key = x.svt && x.svt !== "play" ? x.svt : x.id;
+    const btn = can && live ? `<button class="go press" data-tap="sportPlay(${i})">${ic("play")} Spela</button>`
+      : can ? `<button class="go press${remOn(key, x.at) ? "" : " ghost"}" data-tap="sportRem(${i})">${remOn(key, x.at) ? "Påminner" : "Påminn"}</button>` : "";
+    return `<div class="sp"${can ? "" : ' style="opacity:.6"'}><span class="t">${live ? "NU" : hm(x.at)}</span><div class="m"><b>${esc(x.title)}</b><span>${esc([x.sport, x.tournament].filter(Boolean).join(" · "))}</span><span>${esc(where)}${x.rerun ? " · repris" : ""}</span></div>${btn}</div>`; };
   return `<div class="chips">${days.map(([n, t]) => `<button class="press${TV.sday === n ? " on" : ""}" data-tap="TV.sday=${n};tvLoad();render(true)">${t}</button>`).join("")}</div>
-    <div class="chips"><button class="press${!TV.ssport ? " on" : ""}" data-tap="TV.ssport='';render(true)">Alla</button>${sports.map(x => `<button class="press${TV.ssport === x ? " on" : ""}" data-tap="TV.ssport='${esc(x).replace(/'/g, "")}';render(true)">${esc(x)}</button>`).join("")}
+    ${whereSeg()}
+    <div class="chips"><button class="press${TV.splay ? " on" : ""}" data-tap="TV.splay=true;store.set('tvsplay',true);render(true)">${ic("play")} Det jag kan spela</button><button class="press${!TV.splay ? " on" : ""}" data-tap="TV.splay=false;store.set('tvsplay',false);render(true)">All sport</button></div>
+    <div class="chips"><button class="press${!TV.ssport ? " on" : ""}" data-tap="TV.ssport='';render(true)">Alla</button>${sports2.map(x => `<button class="press${TV.ssport === x ? " on" : ""}" data-tap="TV.ssport='${esc(x).replace(/'/g, "")}';render(true)">${esc(x)}</button>`).join("")}
       <button class="press" style="margin-left:auto" data-tap="TV.ssort=TV.ssort==='tid'?'sport':'tid';render(true)">Sortera: ${TV.ssort === "tid" ? "tid" : "sport"}</button></div>`
     + (!S2.items ? `<div class="empty">Hämtar sporten…</div>` : S2.err ? `<div class="empty">${esc(S2.err)}</div>` : items.length ? items.map(row).join("") : `<div class="empty">Ingen sport${TV.ssport ? " i " + esc(TV.ssport) : ""} här.</div>`)
-    + `<div class="mut" style="font-size:15px;margin-top:10px">SVT-sändningar startar på skärmen (eller påminner när de börjar). Övrigt visar var det sänds. Källa: tv.nu</div>`;
+    + `<div class="mut" style="font-size:15px;margin-top:10px">SVT och cupmatcher från Matchkollen kan spelas (eller påminna när de börjar). "All sport" visar även sådant som bara går på andra tjänster. Källor: tv.nu, Matchkollen</div>`;
 }
-rTv.sig = () => JSON.stringify([TV.deck.length, TV.epg && TV.epg.length, TV.sday, TV.ssport, TV.ssort, Object.keys(TV.sport).map(k => TV.sport[k].items ? TV.sport[k].items.length + (TV.sport[k].err || "") : -1), TV.rem.length, TV.tab, TV.sort, TV.ch, (TV.secs || []).length, curItems().length, TV.busy, TV.err, TV.err2, TV.stack, Object.values(TV.meta).filter(x => x && x.full).length, Object.keys(TV.meta).length, Object.keys(TV.kids).length]);
+rTv.sig = () => JSON.stringify([TV.splay, TV.where, TV.deck.length, TV.epg && TV.epg.length, TV.sday, TV.ssport, TV.ssort, Object.keys(TV.sport).map(k => TV.sport[k].items ? TV.sport[k].items.length + (TV.sport[k].err || "") : -1), TV.rem.length, TV.tab, TV.sort, TV.ch, (TV.secs || []).length, curItems().length, TV.busy, TV.err, TV.err2, TV.stack, Object.values(TV.meta).filter(x => x && x.full).length, Object.keys(TV.meta).length, Object.keys(TV.kids).length]);
 const mins = m => m >= 60 ? Math.floor(m / 60) + " h " + (m % 60 ? m % 60 + " min" : "") : m + " min";
 function rTv(){
   if (TV.stack.length) return rTvPage(TV.stack[TV.stack.length - 1]);

@@ -26,7 +26,7 @@ LOGIN = os.path.join(HERE, "dx80_login.json")
 STATE = os.path.join(HERE, "dx80_state.json")
 
 # kommandon till skärmen som betyder "visa något" respektive "stäng"
-WAKE_RE = re.compile(r'^(open|wake|svtlive:(?!\{"id":\s*"stop")|svtvid:|plexplay:|hl:|svt:|page:|viz:|palette:|osd:)')
+WAKE_RE = re.compile(r'^(open|wake|svtlive:(?!\{"id":\s*"stop")|svtvid:|webplay:|plexplay:|hl:|svt:|page:|viz:|palette:|osd:)')
 SHOW_SCREEN_RE = re.compile(r'"pic"\s*:\s*"on"|"anim"\s*:\s*"(warm|wake|noise)"')
 OFF_SCREEN_RE = re.compile(r'"pic"\s*:\s*"off"')
 # när en scen släcker bilden (t.ex. jalusin stängs) blir sidan svart men skärmen får vara vaken så här

@@ -3586,7 +3586,7 @@ function bpmRoot(){
   if (HL.on) items.push({ t:"Stäng det som spelas", s: (HL.item && (HL.item.program || HL.item.title)) || "", ic:"■", go: () => { hideHighlights(); bpmClose(); } });
   items.push({ t:"Fortsätt titta", s:"Plex", ic:"↻", load: bpmOnDeck });
   items.push({ t:"TV-kanaler", s:"SVT direkt", ic:"▶", load: bpmChannels });
-  items.push({ t:"Sport idag", s:"på SVT nu och senare", ic:"⚽", load: bpmSport });
+  items.push({ t:"Sport idag", s:"SVT och cupmatcher", ic:"⚽", load: bpmSport });
   items.push({ t:"Filmer", s:"Plex", ic:"▣", load: () => bpmPlex("movie") });
   items.push({ t:"Serier", s:"Plex", ic:"▤", load: () => bpmPlex("show") });
   items.push({ t:"Scener", s:"ljus och musik", ic:"✦", load: bpmScenes });
@@ -3606,13 +3606,15 @@ async function bpmOnDeck(){
 async function bpmSport(){
   const j = await bpmJ("/api/tv?sport=idag");
   const now = Date.now(), hm = ms => new Date(ms).toTimeString().slice(0, 5);
-  const items = (j.items || []).filter(x => x.at > now - 3 * 3600e3).map(x => {
+  // bara det som går att spela här: SVT:s kanaler och cupmatcher från Matchkollen
+  const items = (j.items || []).filter(x => x.at > now - 3 * 3600e3 && ((x.svt && x.svt !== "play") || x.web)).map(x => {
     const live = x.live || (x.at <= now && x.at > now - 2.5 * 3600e3), ch = x.svt && x.svt !== "play" ? x.svt : "";
     const where = x.channels.concat(x.providers.map(p => p.name)).filter((v, i, a) => a.indexOf(v) === i).join(", ");
-    return { t: (live ? "NU " : hm(x.at) + " ") + x.title, s: [x.sport, where].filter(Boolean).join(" · "),
-      go: ch && live ? () => { bpmClose(); runCmd("svtlive:" + JSON.stringify({ id: ch, name: x.channels[0] || "SVT", now: x.title })); } : undefined };
+    return { t: (live ? "NU " : hm(x.at) + " ") + x.title, s: [x.sport, x.tournament, where].filter(Boolean).join(" · "),
+      go: !live ? undefined : ch ? () => { bpmClose(); runCmd("svtlive:" + JSON.stringify({ id: ch, name: x.channels[0] || "SVT", now: x.title })); }
+        : () => { bpmClose(); showWeb({ url: x.web, title: x.title }); } };
   });
-  return items.length ? items : [{ t: "Ingen sport hittades" }];
+  return items.length ? items : [{ t: "Inget att spela just nu" }];
 }
 async function bpmChannels(){
   const j = await bpmJ("/api/tv?svt=1");
@@ -3697,13 +3699,13 @@ function bpmNav(d){
 }
 function unblankFor(c){
   // TV, film och klipp ska synas: tänd bilden om den var släckt (svarta skiktet ligger över videon)
-  if (/^(svtlive:(?!\{"id":\s*"stop")|svtvid:|plexplay:|hl:|svt:)/.test(c) && state.blanked){ $("#blank").classList.remove("on"); state.blanked = false; start(); }
+  if (/^(svtlive:(?!\{"id":\s*"stop")|svtvid:|webplay:|plexplay:|hl:|svt:)/.test(c) && state.blanked){ $("#blank").classList.remove("on"); state.blanked = false; start(); }
 }
 function runCmd(c){
   unblankFor(c);
   // Ny version av sidan ute: ladda om först och utför sedan kommandot (annars kör en kanal som
   // står på i timmar den gamla versionen hela tiden)
-  if (NEWVER && /^(svtlive|svtvid|plexplay|svt|hl):/.test(c)){
+  if (NEWVER && /^(svtlive|svtvid|webplay|plexplay|svt|hl):/.test(c)){
     try { sessionStorage.setItem("rs.after", c); } catch(e){}
     remote.flush(); location.reload(); return;
   }
@@ -3739,6 +3741,8 @@ function runCmd(c){
     if (o.id === "stop") hideHighlights(); else if (o.id) playItem({ src:"svt", id: String(o.id), title: o.now || "Direkt", program: o.name || "SVT", secs: 4 * 3600, room: o.room || "" }, "live"); }
   // svtvid:{"id":"8z77Dx9","title":"Rapport"}  ett program eller avsnitt från SVT Play (sökningen i appen)
   else if (c.startsWith("svtvid:")){ let o = {}; try { o = JSON.parse(c.slice(7)); } catch(e){} if (o.id) playItem({ src:"svt", id: String(o.id), title: o.title || "SVT Play", program: "SVT Play", secs: 4 * 3600 }, "svtplay"); }
+  // webplay:{"url":"https://…","title":"…"}  en webbsändning (t.ex. en cupmatch från Matchkollen) i helskärm
+  else if (c.startsWith("webplay:")){ let o = {}; try { o = JSON.parse(c.slice(8)); } catch(e){} if (o.url) showWeb(o); }
   else if (c.startsWith("sp:")){ try { spDeck(JSON.parse(c.slice(3))); } catch(e){} }
   else if (c.startsWith("screen:")){ try { runScreen(JSON.parse(c.slice(7))); } catch(e){} }
 }
@@ -4342,6 +4346,20 @@ addEventListener("message", e => {
   if (st === 0) hideHighlights();
   if (d && d.event === "onError") { osd("YouTube-klippet gick inte att spela"); hideHighlights(); }
 });
+// En webbsändning i helskärm (sidan visas i en ram). Vissa sajter tillåter inte det; då står ramen tom
+// och det får öppnas på telefonen i stället.
+function showWeb(o){
+  hideHighlights(true, true);
+  const el = $("#hl"); el.innerHTML = "";
+  HL.on = true; HL.item = { title: o.title || "Sändning", program: "Webbsändning" }; HL.prog = "web";
+  document.documentElement.classList.add("clip"); HL.wasBlank = state.blanked;
+  if (state.blanked){ $("#blank").classList.remove("on"); state.blanked = false; }
+  const f = Object.assign(document.createElement("iframe"), { src: o.url, allow: "autoplay; fullscreen; encrypted-media", referrerPolicy: "no-referrer-when-downgrade" });
+  el.append(f, Object.assign(document.createElement("div"), { className:"cap", innerHTML: `<small>Webbsändning</small>${esc(o.title || "")}` }));
+  el.classList.add("on"); requestAnimationFrame(() => el.classList.add("show"));
+  setTimeout(() => { const cap = el.querySelector(".cap"); if (cap) cap.style.opacity = "0"; }, 6000);
+  clearTimeout(HL.t); HL.t = setTimeout(hideHighlights, 4 * 3600 * 1000);
+}
 function hideHighlights(quick, keepAudio){
   clearTimeout(HL.t);
   // stäng Plex-sessionen, annars fortsätter Plex att koda om filmen i onödan
