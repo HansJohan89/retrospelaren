@@ -3604,7 +3604,7 @@ async function bpmOnDeck(){
   return items.length ? items : [{ t: j.error || "Inget påbörjat i Plex" }];
 }
 async function bpmSport(){
-  const j = await bpmJ("/api/tv?sport=");
+  const j = await bpmJ("/api/tv?sport=idag");
   const now = Date.now(), hm = ms => new Date(ms).toTimeString().slice(0, 5);
   const items = (j.items || []).filter(x => x.at > now - 3 * 3600e3).map(x => {
     const live = x.live || (x.at <= now && x.at > now - 2.5 * 3600e3), ch = x.svt && x.svt !== "play" ? x.svt : "";

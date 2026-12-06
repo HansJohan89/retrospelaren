@@ -358,7 +358,7 @@ function spLoad(){
   const d = spDay(SPG.day), cur = SPG.data[d];
   if (cur && Date.now() - cur.at < 600000) return;
   SPG.data[d] = { at: Date.now(), items: cur && cur.items };
-  getJ("/api/tv?sport=" + (SPG.day ? d : "")).then(j => { SPG.data[d] = { at: Date.now(), items: j.items || [], err: j.error }; spPaint(); }).catch(() => { SPG.data[d] = { at: Date.now(), items: [], err: "Sportguiden svarar inte" }; spPaint(); });
+  getJ("/api/tv?sport=" + (SPG.day ? d : "idag")).then(j => { SPG.data[d] = { at: Date.now(), items: j.items || [], err: j.error }; spPaint(); }).catch(() => { SPG.data[d] = { at: Date.now(), items: [], err: "Sportguiden svarar inte" }; spPaint(); });
   getJ("/api/remind").then(j => { SPG.rem = j.items || []; spPaint(); }).catch(() => {});
 }
 function spPaint(){ const el = $("#spBox"); if (el){ const f = document.activeElement && document.activeElement.id === "spQ"; el.innerHTML = sportHtml(); if (f){ const q = $("#spQ"); q.focus(); q.setSelectionRange(q.value.length, q.value.length); } } }

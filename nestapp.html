@@ -517,7 +517,7 @@ async function tvLoad(force){
     getJ("/api/remind").then(j => { TV.rem = j.items || []; render(); }).catch(() => {}); }
   if (TV.tab === "epg" && (!TV.epg || now - (TV.epgAt || 0) > 120000)){ TV.epgAt = now; getJ("/api/tv?epg=1").then(j => { TV.epg = j.channels || []; render(); }).catch(() => {}); }
   if (TV.tab === "sport"){ const d = sportDay(TV.sday); if (!TV.sport[d] || now - (TV.sport[d].at || 0) > 600000){ TV.sport[d] = Object.assign(TV.sport[d] || {}, { at: now });
-    getJ("/api/tv?sport=" + (TV.sday ? d : "")).then(j => { TV.sport[d] = { at: now, items: j.items || [], err: j.error || "" }; render(); }).catch(() => { TV.sport[d] = { at: now, items: [], err: "Sportguiden svarar inte" }; render(); }); } }
+    getJ("/api/tv?sport=" + (TV.sday ? d : "idag")).then(j => { TV.sport[d] = { at: now, items: j.items || [], err: j.error || "" }; render(); }).catch(() => { TV.sport[d] = { at: now, items: [], err: "Sportguiden svarar inte" }; render(); }); } }
   if (!["svt", "epg", "sport"].includes(TV.tab) && !TV.items[TV.tab + TV.sort]) tvMore();
 }
 async function tvMore(){
