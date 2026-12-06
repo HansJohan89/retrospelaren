@@ -592,7 +592,7 @@ function rSport(){
     + (!S2.items ? `<div class="empty">Hämtar sporten…</div>` : S2.err ? `<div class="empty">${esc(S2.err)}</div>` : items.length ? items.map(row).join("") : `<div class="empty">Ingen sport${TV.ssport ? " i " + esc(TV.ssport) : ""} här.</div>`)
     + `<div class="mut" style="font-size:15px;margin-top:10px">SVT-sändningar startar på skärmen (eller påminner när de börjar). Övrigt visar var det sänds. Källa: tv.nu</div>`;
 }
-rTv.sig = () => JSON.stringify([TV.deck.length, TV.epg && TV.epg.length, TV.sday, TV.ssport, TV.ssort, Object.keys(TV.sport).map(k => (TV.sport[k].items || []).length), TV.rem.length, TV.tab, TV.sort, TV.ch, (TV.secs || []).length, curItems().length, TV.busy, TV.err, TV.err2, TV.stack, Object.values(TV.meta).filter(x => x && x.full).length, Object.keys(TV.meta).length, Object.keys(TV.kids).length]);
+rTv.sig = () => JSON.stringify([TV.deck.length, TV.epg && TV.epg.length, TV.sday, TV.ssport, TV.ssort, Object.keys(TV.sport).map(k => TV.sport[k].items ? TV.sport[k].items.length + (TV.sport[k].err || "") : -1), TV.rem.length, TV.tab, TV.sort, TV.ch, (TV.secs || []).length, curItems().length, TV.busy, TV.err, TV.err2, TV.stack, Object.values(TV.meta).filter(x => x && x.full).length, Object.keys(TV.meta).length, Object.keys(TV.kids).length]);
 const mins = m => m >= 60 ? Math.floor(m / 60) + " h " + (m % 60 ? m % 60 + " min" : "") : m + " min";
 function rTv(){
   if (TV.stack.length) return rTvPage(TV.stack[TV.stack.length - 1]);
