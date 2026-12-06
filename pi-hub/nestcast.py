@@ -188,7 +188,9 @@ class NestCast:
                                 # Mottagaren visas men appen har inte hört av sig på länge (fastnat på
                                 # "Connected" efter en omstart av servern t.ex.): be om appen igen
                                 b = self._beat()
-                                if b >= 0 and time.time() - b > 75 and time.time() - self.last_try > 90:
+                                # (appen hör av sig var 20:e sekund; tappar mottagaren servern, t.ex. när den
+                                # startas om, står den på "Not connected" tills appen begärs igen)
+                                if b >= 0 and time.time() - b > 45 and time.time() - self.last_try > 60:
                                     self.log('  Nest Hub: mottagaren visas men inte appen, ber om den igen')
                                     self.busy = True
                                     try:
@@ -216,5 +218,5 @@ class NestCast:
                             self.found_at = 0          # leta upp den igen nästa varv
             except Exception as e:
                 self.log("(varning: Nest Hub: %s)" % e)
-            self.kick.wait(float(self.cfg.get("every_s", 60)))
+            self.kick.wait(float(self.cfg.get("every_s", 20)))
             self.kick.clear()
