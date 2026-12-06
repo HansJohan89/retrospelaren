@@ -142,6 +142,7 @@ body.mini #mini{display:flex}
 .sp .t{font-size:22px;font-weight:800;width:72px;flex:none;color:var(--acc)}.sp .m{flex:1;min-width:0}
 .sp .m b{display:block;font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sp .m span{display:block;font-size:16px;color:var(--mut);font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sp .go{flex:none;min-height:56px;padding:0 18px;border-radius:14px;background:var(--acc);color:#111;font-weight:800;font-size:17px}
+.sp .mk{display:inline-block;font-size:12px;font-weight:800;letter-spacing:.04em;background:#2f6b4f;color:#fff;border-radius:7px;padding:2px 7px;margin-right:8px;vertical-align:3px}
 .sp .go.ghost{background:var(--card2);color:var(--tx)}
 .chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin-bottom:12px}.chips button{flex:none;min-height:50px;padding:0 16px;border-radius:25px;background:var(--card);font-size:17px;font-weight:750}.chips button.on{background:var(--acc);color:#111}
 .po{text-align:left}
@@ -600,7 +601,7 @@ function rSport(){
     const can = sportCan(x), key = x.svt && x.svt !== "play" ? x.svt : x.id;
     const btn = can && live ? `<button class="go press" data-tap="sportPlay(${i})">${ic("play")} Spela</button>`
       : can ? `<button class="go press${remOn(key, x.at) ? "" : " ghost"}" data-tap="sportRem(${i})">${remOn(key, x.at) ? "Påminner" : "Påminn"}</button>` : "";
-    return `<div class="sp"${can ? "" : ' style="opacity:.6"'}><span class="t">${live ? "NU" : hm(x.at)}</span><div class="m"><b>${esc(x.title)}</b><span>${esc([x.sport, x.tournament].filter(Boolean).join(" · "))}</span><span>${esc(where)}${x.rerun ? " · repris" : ""}</span></div>${btn}</div>`; };
+    return `<div class="sp"${can ? "" : ' style="opacity:.6"'}><span class="t">${live ? "NU" : hm(x.at)}</span><div class="m"><b>${x.source === "matchkollen" ? `<span class="mk">Matchkollen</span>` : ""}${esc(x.title)}</b><span>${esc([x.sport, x.tournament].filter(Boolean).join(" · "))}</span><span>${esc(where)}${x.rerun ? " · repris" : ""}</span></div>${btn}</div>`; };
   return `<div class="chips">${days.map(([n, t]) => `<button class="press${TV.sday === n ? " on" : ""}" data-tap="TV.sday=${n};tvLoad();render(true)">${t}</button>`).join("")}</div>
     ${whereSeg()}
     <div class="chips"><button class="press${TV.splay ? " on" : ""}" data-tap="TV.splay=true;store.set('tvsplay',true);render(true)">${ic("play")} Det jag kan spela</button><button class="press${!TV.splay ? " on" : ""}" data-tap="TV.splay=false;store.set('tvsplay',false);render(true)">All sport</button></div>

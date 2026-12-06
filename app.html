@@ -52,6 +52,7 @@ nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:50;display:flex;padding:
 .btn.sq{width:44px;padding:0}
 .chips{display:flex;flex-wrap:wrap;gap:7px}
 .tvl{display:flex;flex-direction:column;gap:8px}
+.mkb{display:inline-block;font-size:10px;font-weight:800;letter-spacing:.04em;background:#2f6b4f;color:#fff;border-radius:5px;padding:1px 6px;margin-right:6px;vertical-align:1px}
 .tvc{border:1px solid var(--line2);border-radius:14px;background:var(--card2);padding:10px;cursor:pointer}
 .tvh{display:flex;align-items:center;gap:10px}
 .tvn{flex:none;min-width:86px;text-align:center;padding:8px 6px;border-radius:10px;color:#fff;font-weight:800;font-size:13px}
@@ -386,7 +387,7 @@ function sportHtml(){
   const sports = [...new Set(items.map(x => x.sport).filter(Boolean))].sort((a, b) => a.localeCompare(b, "sv"));
   if (SPG.sport) items = items.filter(x => x.sport === SPG.sport);
   const q = SPG.q.trim().toLowerCase();
-  if (q) items = items.filter(x => [x.title, x.sport, x.tournament, x.channels.join(" "), x.providers.map(p => p.name).join(" ")].join(" ").toLowerCase().includes(q));
+  if (q) items = items.filter(x => [x.title, x.team || "", x.source === "matchkollen" ? "matchkollen barn ungdom cup" : "", x.sport, x.tournament, x.channels.join(" "), x.providers.map(p => p.name).join(" ")].join(" ").toLowerCase().includes(q));
   if (!SPG.day) items = items.filter(x => (x.at || 0) > Date.now() - 3 * 3600e3);
   if (SPG.sort === "sport") items.sort((a, b) => (a.sport || "").localeCompare(b.sport || "", "sv") || a.at - b.at);
   else if (SPG.sort === "kanal") items.sort((a, b) => ((a.channels[0] || (a.providers[0] || {}).name || "")).localeCompare(b.channels[0] || (b.providers[0] || {}).name || "", "sv") || a.at - b.at);
@@ -399,7 +400,7 @@ function sportHtml(){
     const btn = can && live ? `<button class="btn pri" onclick="spPlay(${i})">${ic("play")}</button>${x.web ? open : ""}`
       : can ? `<button class="btn${spRem(key, x.at) ? " pri" : ""}" onclick="spRemindI(${i})">${spRem(key, x.at) ? "Påminner" : "Påminn"}</button>` : open;
     const where = x.channels.concat(x.providers.map(p => p.name)).filter((v, j, a) => a.indexOf(v) === j).join(", ");
-    return `<div class="tvc"${can ? "" : ' style="opacity:.65"'}><div class="tvh"><span class="tvn" style="background:var(--card);color:var(--acc);min-width:58px">${live ? "NU" : spHm(x.at)}</span><div class="tvt"><b>${esc(x.title)}</b><small>${esc([x.sport, x.tournament].filter(Boolean).join(" · "))}</small><small>${esc(where)}${x.rerun ? " · repris" : ""}</small></div>${btn}</div></div>`;
+    return `<div class="tvc"${can ? "" : ' style="opacity:.65"'}><div class="tvh"><span class="tvn" style="background:var(--card);color:var(--acc);min-width:58px">${live ? "NU" : spHm(x.at)}</span><div class="tvt"><b>${x.source === "matchkollen" ? `<span class="mkb">Matchkollen</span>` : ""}${esc(x.title)}</b><small>${esc([x.sport, x.tournament].filter(Boolean).join(" · "))}</small><small>${esc(where)}${x.rerun ? " · repris" : ""}</small></div>${btn}</div></div>`;
   }).join("");
   return `<div class="chips" style="margin-bottom:8px"><button class="chip${SPG.play ? " on" : ""}" onclick="SPG.play=true;store.set('spplay',true);spPaint()">Det jag kan spela</button><button class="chip${!SPG.play ? " on" : ""}" onclick="SPG.play=false;store.set('spplay',false);spPaint()">All sport</button>
       <select class="in" style="margin-left:auto" onchange="SPG.where=this.value;store.set('spwhere',this.value)">${PLAYERS.map(([k, t]) => `<option value="${k}"${SPG.where === k ? " selected" : ""}>Spela på ${t}</option>`).join("")}</select></div>

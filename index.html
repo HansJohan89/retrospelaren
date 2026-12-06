@@ -3610,7 +3610,7 @@ async function bpmSport(){
   const items = (j.items || []).filter(x => x.at > now - 3 * 3600e3 && ((x.svt && x.svt !== "play") || x.web)).map(x => {
     const live = x.live || (x.at <= now && x.at > now - 2.5 * 3600e3), ch = x.svt && x.svt !== "play" ? x.svt : "";
     const where = x.channels.concat(x.providers.map(p => p.name)).filter((v, i, a) => a.indexOf(v) === i).join(", ");
-    return { t: (live ? "NU " : hm(x.at) + " ") + x.title, s: [x.sport, x.tournament, where].filter(Boolean).join(" · "),
+    return { t: (live ? "NU " : hm(x.at) + " ") + x.title, s: [x.source === "matchkollen" ? "Matchkollen" : "", x.sport, x.tournament, where].filter(Boolean).join(" · "),
       go: !live ? undefined : ch ? () => { bpmClose(); runCmd("svtlive:" + JSON.stringify({ id: ch, name: x.channels[0] || "SVT", now: x.title })); }
         : () => { bpmClose(); showWeb({ url: x.web, title: x.title }); } };
   });

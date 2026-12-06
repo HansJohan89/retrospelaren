@@ -1302,8 +1302,12 @@ def matchkollen_items(day=None):
         cup = cups.get(str(x.get("cupId"))) or {}
         title = (x.get("title") or "").strip() or " – ".join(t for t in (x.get("home"), x.get("away")) if t)
         plat = (x.get("platform") or "").strip()
+        # sporten som Matchkollen anger (för matchen eller cupen); saknas den räknas det som övrig sport
+        sport = (x.get("sport") or cup.get("sport") or "").strip()
+        sport = sport[:1].upper() + sport[1:] if sport else "Övrig sport"
         out.append({"id": "mk-" + str(x.get("id")), "at": int(dt.timestamp() * 1000), "title": title,
-                    "sport": x.get("sport") or "Handboll", "tournament": " · ".join(t for t in (cup.get("name"), x.get("cls"), x.get("court")) if t),
+                    "home": x.get("home") or "", "away": x.get("away") or "", "team": " ".join(t for t in (x.get("home"), x.get("away")) if t),
+                    "sport": sport, "tournament": " · ".join(t for t in (cup.get("name"), x.get("cls"), x.get("court")) if t),
                     "desc": "", "live": bool(x.get("live")), "rerun": False, "img": "", "channels": [plat] if plat else [],
                     "providers": [{"name": plat or "Ström", "url": x.get("url") or ""}], "svt": "", "web": x.get("url") or "",
                     "source": "matchkollen"})
