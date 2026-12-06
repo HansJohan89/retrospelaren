@@ -271,6 +271,17 @@ SCRCOL = {"seq": 0, "r": None, "at": 0.0, "want": 0.0}   # skärmens färger fr�
 SCRCOL_COND = threading.Condition()
 ORGAN = {"seq": 0, "r": None, "at": 0.0, "want": 0.0}    # ljusorgeln på Blaupunkt (för ljuslisten)
 ORGAN_COND = threading.Condition()
+# Direktuppdatering: appar och Nest Hub väntar på /api/live och hämtar läget så fort lampor, musik,
+# scener eller skärmen ändras (i stället för att fråga varannan sekund)
+AMBGRID = {"g": None, "at": 0.0, "want": 0.0}    # datorns bild (via hubben) till Ambience-förhandsvisningen
+LIVE = {"seq": 0}
+LIVE_COND = threading.Condition()
+
+
+def live_bump():
+    with LIVE_COND:
+        LIVE["seq"] += 1
+        LIVE_COND.notify_all()
 NEST_BEAT = {"at": 0.0}
 SCREEN_BEAT = {"at": time.time()}         # när Blaupunkt-sidan på Pi:n senast hörde av sig (hubben startar om Chromium annars)           # när appen på Nest Hub senast hörde av sig (hubben kollar att den syns)
 HUB_LOG = []                      # senaste raderna från hubbens och skärmens logg (se /api/hublog)
@@ -1094,17 +1105,10 @@ def svt_channels():
             running[c.get("id")] = c.get("running") or {}
     except Exception as e:
         print("[svt] kanalerna: %s" % e, flush=True)
-    sh = TV_CACHE.get("svt-sched")
-    if sh and time.time() - sh[0] < 600:
-        sched = sh[1]
-    else:
-        try:
-            day = (datetime.now(timezone.utc) + timedelta(hours=1)).strftime("%Y-%m-%d")
-            for c in _svt_gql("BroadcastSchedule", {"abTestVariants": [], "day": day}):
-                sched[c.get("id")] = c.get("schedule") or []
-            TV_CACHE["svt-sched"] = (time.time(), sched)
-        except Exception as e:
-            print("[svt] tablån: %s" % e, flush=True)
+    try:
+        sched = _svt_sched()
+    except Exception as e:
+        print("[svt] tablån: %s" % e, flush=True)
     out = []
     for cid, name, color in SVT_CHANNELS:
         it = {"src": "svt", "id": cid, "name": name, "color": color, "now": "", "img": "", "title": "", "sub": "",
@@ -1132,6 +1136,202 @@ def svt_channels():
         out.append(it)
     TV_CACHE["svt"] = (time.time(), out)
     return out
+
+
+def _svt_sched():
+    """Dagens tablå för SVT:s kanaler (sparas tio minuter)."""
+    from datetime import datetime, timedelta, timezone
+    sh = TV_CACHE.get("svt-sched")
+    if sh and time.time() - sh[0] < 600:
+        return sh[1]
+    sched = {}
+    day = (datetime.now(timezone.utc) + timedelta(hours=1)).strftime("%Y-%m-%d")
+    for c in _svt_gql("BroadcastSchedule", {"abTestVariants": [], "day": day}):
+        sched[c.get("id")] = c.get("schedule") or []
+    TV_CACHE["svt-sched"] = (time.time(), sched)
+    return sched
+
+
+def svt_epg():
+    """Resten av dagens tablå per kanal (för tablårutnätet och påminnelser)."""
+    sched = _svt_sched()
+    out = []
+    for cid, name, color in SVT_CHANNELS:
+        items = sched.get(cid) or []
+        progs = []
+        for i, x in enumerate(items):
+            if x.get("state") == "ended":
+                continue
+            progs.append({"at": x.get("start") or "", "time": x.get("startTime") or "",
+                          "end": (items[i + 1].get("startTime") if i + 1 < len(items) else "") or "",
+                          "title": (x.get("name") or "").strip(), "sub": (x.get("subHeading") or "").strip(),
+                          "desc": (x.get("descriptionRaw") or "").strip()[:400], "img": _svt_img(x.get("image"), 400),
+                          "now": x.get("state") in ("running", "live"), "pause": bool(x.get("isBroadcastIntermission"))})
+        out.append({"id": cid, "name": name, "color": color, "progs": progs})
+    return {"channels": out}
+
+
+SVT_SEARCH_HASH = "f1fb40ea2cc259d6afa70efb2ad54daae4e373e40d5492b3e05c97fc8fe26aa7"
+
+
+def svt_search(q):
+    """Sök på SVT Play (program och avsnitt som går att spela på skärmen)."""
+    import re
+    q = (q or "").strip()[:80]
+    if not q:
+        return {"items": []}
+    key = "svts:" + q.lower()
+    hit = TV_CACHE.get(key)
+    if hit and time.time() - hit[0] < 600:
+        return hit[1]
+    u = "https://contento-search.svt.se/graphql?" + urllib.parse.urlencode({
+        "ua": "svtplaywebb-render-prod-client", "operationName": "SearchPage",
+        "variables": json.dumps({"abTestVariants": [], "kidsFilter": False, "onlyKidsContent": False, "query": q, "searchClickHistory": []}),
+        "extensions": json.dumps({"persistedQuery": {"sha256Hash": SVT_SEARCH_HASH, "version": 1}})})
+    j = _get_json(u, timeout=10)
+    if j.get("errors"):
+        return {"items": [], "error": "SVT Play-sökningen svarade inte som väntat"}
+    hits = (((j.get("data") or {}).get("searchPage") or {}).get("flat") or {}).get("hits") or []
+    out = []
+    strip = lambda t: re.sub(r"<[^>]+>", "", t or "").strip()
+    for h in hits:
+        t = (h or {}).get("teaser") or {}
+        it = t.get("item") or {}
+        vid = it.get("videoSvtId")
+        if not vid:
+            continue
+        img = ""
+        ims = t.get("images") or {}
+        for v in (ims.values() if isinstance(ims, dict) else ims if isinstance(ims, list) else []):
+            if isinstance(v, dict) and v.get("id"):
+                img = _svt_img(v, 400)
+                break
+        out.append({"id": vid, "title": strip(t.get("heading")), "sub": strip(t.get("subHeading")) or strip(t.get("byline")),
+                    "dur": t.get("durationFormatted") or "", "live": bool(t.get("liveNow")), "img": img,
+                    "kind": it.get("__typename") or "", "url": "https://www.svtplay.se" + ((it.get("urls") or {}).get("svtplay") or "")})
+    res = {"items": out}
+    TV_CACHE[key] = (time.time(), res)
+    return res
+
+
+# ---- Sportguiden: sport på TV och streaming (från tv.nu:s sportsida) ----
+SVT_NAMES = {"svt1": "ch-svt1", "svt2": "ch-svt2", "svt24": "ch-svt24", "svt barn": "ch-barnkanalen", "barnkanalen": "ch-barnkanalen",
+             "kunskapskanalen": "ch-kunskapskanalen"}
+PROVIDER_URLS = {"viaplay": "https://viaplay.se", "tv4 play": "https://www.tv4play.se", "tv4play": "https://www.tv4play.se",
+                 "max": "https://www.max.com/se", "svt play": "https://www.svtplay.se", "discovery+": "https://www.discoveryplus.com/se",
+                 "c more": "https://www.tv4play.se", "prime video": "https://www.primevideo.com", "dazn": "https://www.dazn.com",
+                 "allsvenskan.tv": "https://www.allsvenskan.tv", "netflix": "https://www.netflix.com"}
+
+
+def sport_day(day=None):
+    """En dags sportsändningar: tid, sport, turnering, titel, kanaler och strömningstjänster.
+    Det som går på SVT kan startas direkt på skärmen. Sparas en kvart."""
+    import re
+    key = "sport:" + (day or "idag")
+    hit = TV_CACHE.get(key)
+    if hit and time.time() - hit[0] < 900:
+        return hit[1]
+    url = "https://www.tv.nu/sport" + ("?date=" + urllib.parse.quote(day) if day else "")
+    with open_url(url, {"User-Agent": BROWSER_UA, "Accept-Language": "sv-SE"}, timeout=15) as r:
+        page = r.read(6 * 1024 * 1024).decode("utf-8", "ignore")
+    m = re.search(r'__INITIAL_STATE__\s*=\s*("(?:[^"\\]|\\.)*")', page)
+    if not m:
+        raise RuntimeError("sportsidan såg inte ut som väntat")
+    st = json.loads(json.loads(m.group(1)))
+    out = []
+    for e in (st.get("sportPageSchedule") or {}).values():
+        if not isinstance(e, dict):
+            continue
+        chans = []
+        for b in e.get("broadcasts") or []:
+            n = ((b.get("channel") or {}).get("name") or "").strip()
+            if n and n not in chans:
+                chans.append(n)
+        provs = []
+        for p in e.get("playEpisodes") or []:
+            pv = p.get("playProvider") or {}
+            n = (pv.get("name") or "").strip()
+            if n and n not in [x["name"] for x in provs]:
+                provs.append({"name": n, "url": pv.get("url") or PROVIDER_URLS.get(n.lower(), "")})
+        svt = next((SVT_NAMES[c.lower()] for c in chans if c.lower() in SVT_NAMES), "")
+        if not svt and any(p["name"].lower() == "svt play" for p in provs):
+            svt = "play"
+        out.append({"id": e.get("id"), "at": e.get("eventTime"), "title": (e.get("title") or "").strip(),
+                    "sport": e.get("sport") or e.get("sportGroup") or "", "tournament": e.get("tournament") or "",
+                    "desc": (e.get("description") or "").strip()[:300], "live": bool(e.get("isLive")), "rerun": bool(e.get("isRerun")),
+                    "img": e.get("imageLandscape") or "", "channels": chans, "providers": provs, "svt": svt})
+    out.sort(key=lambda x: x.get("at") or 0)
+    res = {"items": out, "day": day or "", "source": "tv.nu"}
+    TV_CACHE[key] = (time.time(), res)
+    return res
+
+
+# ---- påminnelser: när ett program börjar byter Blaupunkt-skärmen till kanalen ----
+REMIND_FILE = os.path.join(DATA_DIR, "reminders.json")
+
+
+def _remind_load():
+    try:
+        with open(REMIND_FILE, encoding="utf-8") as f:
+            return [r for r in json.load(f) if isinstance(r, dict)]
+    except Exception:
+        return []
+
+
+def _remind_save(lst):
+    try:
+        _write_json(REMIND_FILE, lst)
+    except OSError:
+        pass
+
+
+REMIND_LOCK = threading.Lock()
+
+
+def remind_api(data):
+    """{add: {ch, name, title, at (ms)}} lägger till, {del: id} tar bort; svarar med listan."""
+    with REMIND_LOCK:
+        lst = _remind_load()
+        a = data.get("add")
+        if isinstance(a, dict) and a.get("ch") and a.get("at"):
+            rid = "%s-%s" % (a["ch"], int(a["at"]))
+            if not any(r.get("id") == rid for r in lst):
+                lst.append({"id": rid, "ch": str(a["ch"])[:40], "name": str(a.get("name") or "")[:40],
+                            "title": str(a.get("title") or "")[:120], "at": int(a["at"])})
+        if data.get("del"):
+            lst = [r for r in lst if r.get("id") != data["del"]]
+        lst = [r for r in lst if r["at"] > time.time() * 1000 - 3600000]
+        lst.sort(key=lambda r: r["at"])
+        _remind_save(lst)
+        return {"items": lst}
+
+
+def _remind_loop():
+    while True:
+        time.sleep(15)
+        try:
+            with REMIND_LOCK:
+                lst = _remind_load()
+                now = time.time() * 1000
+                due = [r for r in lst if r["at"] - 20000 <= now and not r.get("done")]
+                for r in due:
+                    r["done"] = True
+                if due:
+                    _remind_save(lst)
+            for r in due:
+                c = "svtlive:" + json.dumps({"id": r["ch"], "name": r.get("name") or "", "now": r.get("title") or ""}, ensure_ascii=False)
+                with CMD_LOCK:
+                    for cmd in ("screen-on", c):
+                        CMD_STATE["id"] += 1
+                        CMD_STATE["list"].append({"id": CMD_STATE["id"], "c": cmd})
+                    CMD_STATE["list"] = CMD_STATE["list"][-60:]
+                    CMD_COND.notify_all()
+                print("[påminnelse] %s börjar på %s: byter till kanalen" % (r.get("title"), r.get("name")), flush=True)
+        except Exception as e:
+            print("[påminnelse] %s" % e, flush=True)
+
+
+threading.Thread(target=_remind_loop, daemon=True, name="paminnelser").start()
 
 
 def plex_lib(section=None, sort="titleSort", start=0):
@@ -1181,6 +1381,22 @@ def _plex_item(m, img):
             "poster": img(m.get("thumb") if t != "episode" else (m.get("grandparentThumb") or m.get("thumb")), 300, 450),
             "thumb": img(m.get("thumb"), 480, 270) if t == "episode" else "",
             "art": img(m.get("art") or m.get("grandparentArt"), 960, 540)}
+
+
+def plex_ondeck():
+    """Fortsätt titta: påbörjade filmer och nästa avsnitt i serier man håller på med (Plex On Deck)."""
+    if not PLEX_TOKEN:
+        return {"items": [], "error": "Plex är inte inställt"}
+    hit = TV_CACHE.get("plex:ondeck")
+    if hit and time.time() - hit[0] < 120:
+        return hit[1]
+    base = plex_base()
+    img = lambda p, w, h: ("/api/plex-img?w=%d&h=%d&p=%s" % (w, h, urllib.parse.quote(p, safe=""))) if p else ""
+    with _plex_open(base + "/library/onDeck?X-Plex-Container-Start=0&X-Plex-Container-Size=20", timeout=15) as r:
+        mc = json.loads(r.read().decode("utf-8")).get("MediaContainer") or {}
+    out = {"items": [_plex_item(m, img) for m in mc.get("Metadata") or []]}
+    TV_CACHE["plex:ondeck"] = (time.time(), out)
+    return out
 
 
 def plex_meta(key, children=False):
@@ -1619,6 +1835,15 @@ class Handler(SimpleHTTPRequestHandler):
                 try:
                     if q.get("svt"):
                         return self._json({"channels": svt_channels()})
+                    if q.get("epg"):
+                        return self._json(svt_epg())
+                    if q.get("search") is not None:
+                        return self._json(svt_search(q.get("search", [""])[0]))
+                    if q.get("sport") is not None:
+                        d = (q.get("sport", [""])[0] or "").strip()
+                        return self._json(sport_day(d if re.fullmatch(r"\d{4}-\d{2}-\d{2}", d) else None))
+                    if q.get("ondeck"):
+                        return self._json(plex_ondeck())
                     if q.get("libs"):
                         return self._json(plex_lib(None))
                     if q.get("meta"):
@@ -1668,6 +1893,19 @@ class Handler(SimpleHTTPRequestHandler):
                         SCRCOL_COND.wait(end - time.time())
                     out = {"seq": SCRCOL["seq"], "r": SCRCOL["r"], "age": time.time() - SCRCOL["at"] if SCRCOL["at"] else 1e9}
                 return self._json(out)
+            if path == "/api/remind":
+                return self._json(remind_api({}))
+            if path == "/api/ambgrid":
+                AMBGRID["want"] = time.time()
+                return self._json({"grid": AMBGRID["g"], "age": time.time() - AMBGRID["at"] if AMBGRID["at"] else 1e9})
+            if path == "/api/live":
+                since = int(q.get("since", ["0"])[0] or 0)
+                wait = max(0.0, min(25.0, float(q.get("wait", ["0"])[0] or 0)))
+                with LIVE_COND:
+                    end = time.time() + wait
+                    while LIVE["seq"] <= since and time.time() < end:
+                        LIVE_COND.wait(end - time.time())
+                    return self._json({"seq": LIVE["seq"]})
             if path == "/api/organ":
                 # Hubben följer ljusorgeln på Blaupunkt (ljuslisten följer den när musik spelas)
                 since = int(q.get("since", ["0"])[0] or 0)
@@ -1682,7 +1920,13 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/screenbeat":
                 if q.get("ping"):
                     SCREEN_BEAT["at"] = time.time()
-                return self._json({"age": time.time() - SCREEN_BEAT["at"] if SCREEN_BEAT["at"] else None})
+                    try:
+                        SCREEN_BEAT["fps"] = int(q.get("fps", ["0"])[0] or 0)
+                        SCREEN_BEAT["low"] = q.get("low", ["0"])[0] == "1"
+                    except ValueError:
+                        pass
+                return self._json({"age": time.time() - SCREEN_BEAT["at"] if SCREEN_BEAT["at"] else None,
+                                   "fps": SCREEN_BEAT.get("fps"), "low": SCREEN_BEAT.get("low", False)})
             if path == "/api/nestbeat":
                 if q.get("ping"):
                     NEST_BEAT["at"] = time.time()
@@ -1734,7 +1978,8 @@ class Handler(SimpleHTTPRequestHandler):
             except ValueError:
                 data = {}
             if path == "/api/sonos-rooms":
-                appapi.rooms_put(data)
+                if appapi.rooms_put(data):
+                    live_bump()
                 return self._json({"ok": True})
             if not self.authed():
                 return self._json({"error": "inloggning krävs"}, 401)
@@ -1754,7 +1999,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json({"error": "Spotify svarade %s: %s" % (e.code, e.read()[:200].decode("utf-8", "replace"))}, 502)
             except Exception as e:
                 return self._json({"error": str(e)}, 400)
-        if path not in ("/api/sched-toggle", "/api/scrcol", "/api/organ", "/api/gamepad-map", "/api/hublog", "/api/clipstate", "/api/login", "/api/state", "/api/sonos-now", "/api/tradfri-list", "/api/deck", "/api/deck/live", "/api/sonos-art", "/api/plex"):
+        if path not in ("/api/sched-toggle", "/api/scrcol", "/api/organ", "/api/remind", "/api/ambgrid", "/api/gamepad-map", "/api/hublog", "/api/clipstate", "/api/login", "/api/state", "/api/sonos-now", "/api/tradfri-list", "/api/deck", "/api/deck/live", "/api/sonos-art", "/api/plex"):
             return self._json({"error": "hittades inte"}, 404)
         limit = DECK_MAX_BYTES if path == "/api/deck" else 2500 * 1024 if path == "/api/sonos-art" else 512 * 1024
         try:
@@ -1868,8 +2113,18 @@ class Handler(SimpleHTTPRequestHandler):
             if isinstance(data.get("items"), list) and len(data["items"]) <= 200:
                 PLEX_LIST.clear(); PLEX_LIST.update({"items": data["items"], "total": data.get("total"), "at": time.time()})
             return self._json({"ok": True})
+        if path == "/api/remind":
+            return self._json(remind_api(data))
+        if path == "/api/ambgrid":
+            g = data.get("grid")
+            if isinstance(g, str) and len(g) == 2304 and re.fullmatch(r"[A-Za-z0-9+/=]+", g):
+                AMBGRID.update(g=g, at=time.time())
+            return self._json({"want": time.time() - AMBGRID["want"] < 10})
         if path == "/api/tradfri-list":
-            return self._json(set_tradfri_list(data))
+            out = set_tradfri_list(data)
+            if set(data) - {"health", "gamepad"}:
+                live_bump()
+            return self._json(out)
         if path == "/api/deck":
             if not self.authed():
                 return self._json({"error": "inloggning krävs"}, 401)

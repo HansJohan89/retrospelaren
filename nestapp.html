@@ -131,6 +131,19 @@ body.mini #mini{display:flex}
 .segs button{flex:none;height:60px;border-radius:18px;background:var(--card);font-size:20px;font-weight:750;padding:0 24px}
 .segs button.on{background:var(--acc);color:var(--ink)}
 .posters{display:grid;grid-template-columns:repeat(5,1fr);gap:14px}
+.deckrow{display:flex;gap:14px;overflow-x:auto;scrollbar-width:none;margin-bottom:18px;padding-bottom:4px}
+.deckrow .po{flex:none;width:170px}
+.deckrow .po .bar{height:5px;border-radius:3px;background:var(--card2);margin-top:6px;overflow:hidden}.deckrow .po .bar i{display:block;height:100%;background:var(--acc)}
+.grid5{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;align-items:start}
+.gcol h4{margin:0 0 8px;padding:10px 12px;border-radius:14px;color:#fff;font-size:19px}
+.gp{display:block;width:100%;text-align:left;background:var(--card);border-radius:14px;padding:10px 12px;margin-bottom:8px;font-size:16px;font-weight:700;line-height:1.2}
+.gp small{display:block;color:var(--acc);font-size:15px;font-weight:800;margin-bottom:2px}.gp.now{outline:3px solid var(--acc)}.gp.rem small::after{content:" · påminner";color:var(--mut)}
+.sp{display:flex;align-items:center;gap:14px;background:var(--card);border-radius:18px;padding:12px 16px;margin-bottom:10px;text-align:left;width:100%}
+.sp .t{font-size:22px;font-weight:800;width:72px;flex:none;color:var(--acc)}.sp .m{flex:1;min-width:0}
+.sp .m b{display:block;font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sp .m span{display:block;font-size:16px;color:var(--mut);font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sp .go{flex:none;min-height:56px;padding:0 18px;border-radius:14px;background:var(--acc);color:#111;font-weight:800;font-size:17px}
+.sp .go.ghost{background:var(--card2);color:var(--tx)}
+.chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin-bottom:12px}.chips button{flex:none;min-height:50px;padding:0 16px;border-radius:25px;background:var(--card);font-size:17px;font-weight:750}.chips button.on{background:var(--acc);color:#111}
 .po{text-align:left}
 .po .im{width:100%;aspect-ratio:2/3;border-radius:16px;background:var(--card2);overflow:hidden;display:flex;align-items:center;justify-content:center;color:var(--dim);font-size:48px;position:relative}
 .po .im img{width:100%;height:100%;object-fit:cover}
@@ -240,7 +253,7 @@ body.night #idle .d,body.night #idle .s{color:#55534f}
   <symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
   <symbol id="i-power" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v8M6.3 6.8a8 8 0 1 0 11.4 0"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></symbol>
-  <symbol id="i-news" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="4.5" width="15" height="15" rx="2"/><path d="M18 8.5h3v9a2 2 0 0 1-2 2H6M6.5 8.5h8M6.5 12h8M6.5 15.5h5"/></symbol>
+  <symbol id="i-news" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="4.5" width="15" height="15" rx="2"/><path d="M18 8.5h3v9a2 2 0 0 1-2 2H6M6.5 8.5h8M6.5 12h8M6.5 15.5h5"/></symbol><symbol id="i-ball" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7l4 3-1.5 4.5h-5L8 10z" fill="currentColor"/><path d="M12 3v4M21 10l-5 0M18 19l-3-4.5M6 19l3-4.5M3 10h5" stroke="currentColor" stroke-width="1.6" fill="none"/></symbol>
 </defs></svg>
 
 <div id="app">
@@ -491,15 +504,21 @@ function playPl(i){ const p = D.pls[i]; if (p) playLink(p.uri, p.name); }
 async function loadRadio(){ try { const j = await getJ("/api/radio?top=SE"); if (Array.isArray(j)){ D.radio = j.slice(0, 24); render(); } } catch(e){} }
 // TV: SVT:s kanaler och Plex-biblioteket. Kanalerna kan visas på Blaupunkt-skärmen redan nu;
 // projektorn kopplas in senare (då startar den och spelar det som väljs här).
-const TV = { tab: store.get("tvtab", "svt"), ch: [], secs: null, items: {}, sort: store.get("tvsort", "titleSort"), err: "", busy: false };
+const TV = { tab: store.get("tvtab", "svt"), ch: [], secs: null, items: {}, sort: store.get("tvsort", "titleSort"), err: "", busy: false,
+  deck: [], epg: null, sport: {}, sday: 0, ssport: "", ssort: "tid", rem: [] };
 async function tvLoad(force){
   const now = Date.now();
   if (TV.tab === "svt" && (!tvLoad.chAt || now - tvLoad.chAt > 60000) && !(force || !tvLoad.at || now - tvLoad.at > 5 * 60000)){
     tvLoad.chAt = now; getJ("/api/tv?svt=1").then(j => { TV.ch = j.channels || []; render(); }).catch(() => {}); }
   if (force || !tvLoad.at || now - tvLoad.at > 5 * 60000){ tvLoad.at = now; tvLoad.chAt = now;
     getJ("/api/tv?svt=1").then(j => { TV.ch = j.channels || []; render(); }).catch(() => {});
-    getJ("/api/tv?libs=1").then(j => { TV.secs = j.sections || []; TV.err = j.error || ""; render(); }).catch(() => { TV.secs = []; }); }
-  if (TV.tab !== "svt" && !TV.items[TV.tab + TV.sort]) tvMore();
+    getJ("/api/tv?libs=1").then(j => { TV.secs = j.sections || []; TV.err = j.error || ""; render(); }).catch(() => { TV.secs = []; });
+    getJ("/api/tv?ondeck=1").then(j => { TV.deck = j.items || []; render(); }).catch(() => {});
+    getJ("/api/remind").then(j => { TV.rem = j.items || []; render(); }).catch(() => {}); }
+  if (TV.tab === "epg" && (!TV.epg || now - (TV.epgAt || 0) > 120000)){ TV.epgAt = now; getJ("/api/tv?epg=1").then(j => { TV.epg = j.channels || []; render(); }).catch(() => {}); }
+  if (TV.tab === "sport"){ const d = sportDay(TV.sday); if (!TV.sport[d] || now - (TV.sport[d].at || 0) > 600000){ TV.sport[d] = Object.assign(TV.sport[d] || {}, { at: now });
+    getJ("/api/tv?sport=" + (TV.sday ? d : "")).then(j => { TV.sport[d] = { at: now, items: j.items || [], err: j.error || "" }; render(); }).catch(() => { TV.sport[d] = { at: now, items: [], err: "Sportguiden svarar inte" }; render(); }); } }
+  if (!["svt", "epg", "sport"].includes(TV.tab) && !TV.items[TV.tab + TV.sort]) tvMore();
 }
 async function tvMore(){
   const k = TV.tab + TV.sort, cur = TV.items[k] || { items: [], total: 1 };
@@ -528,16 +547,63 @@ async function tvFetch(pg){
   if (pg.k === "show"){ const ss = TV.kids[pg.key] || []; if (ss.length && !pg.season){ pg.season = (ss.find(x => !x.seen) || ss[0]).key; tvFetch({ k: "season", key: pg.season }); } }
   render(true);
 }
-rTv.sig = () => JSON.stringify([TV.tab, TV.sort, TV.ch, (TV.secs || []).length, curItems().length, TV.busy, TV.err, TV.err2, TV.stack, Object.values(TV.meta).filter(x => x && x.full).length, Object.keys(TV.meta).length, Object.keys(TV.kids).length]);
+const sportDay = n => { const d = new Date(Date.now() + n * 864e5); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+const hm = ms => { const d = new Date(ms); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
+const remOn = (ch, at) => TV.rem.some(r => r.ch === ch && Math.abs(r.at - at) < 60000);
+async function remToggle(ch, name, title, at){
+  const r = TV.rem.find(x => x.ch === ch && Math.abs(x.at - at) < 60000);
+  try { const j = await (await fetch("/api/remind", { method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify(r ? { del: r.id } : { add: { ch, name, title, at } }) })).json();
+    TV.rem = j.items || []; toast(r ? "Påminnelsen borttagen" : "Byter till " + name + " när " + title + " börjar"); } catch(e){ toast("Kunde inte spara påminnelsen"); }
+  render(true);
+}
+function svtLive(ch, name, now){
+  if (TV.where === "nest") return plOpen({ src:"svt", id: ch, title: name + (now ? " – " + now : ""), live: true });
+  bpEnsure(); send("svtlive:" + JSON.stringify({ id: ch, name, now: now || "" })); toast(name + " på Blaupunkt-skärmen");
+}
+function deckPick(i){ const m = TV.deck[i]; if (!m) return; if (!TV.meta[m.key]) TV.meta[m.key] = Object.assign({}, m); tvOpen({ k: "item", key: m.key, title: m.title }); }
+function epgOpen(ci, pi){ tvOpen({ k: "prog", ci, pi }); }
+function rDeck(){
+  if (!(TV.deck || []).length) return "";
+  return `<div class="mut" style="font-size:18px;font-weight:800;letter-spacing:.06em;margin:2px 0 10px">FORTSÄTT TITTA</div><div class="deckrow">${TV.deck.map((m, i) => `<button class="po press" data-tap="deckPick(${i})"><div class="im" style="aspect-ratio:16/9">${m.thumb || m.art ? `<img src="${esc(m.thumb || m.art)}" alt="" loading="lazy">` : m.poster ? `<img src="${esc(m.poster)}" alt="" loading="lazy">` : ic("film")}</div>
+    ${m.minutes && m.offset ? `<div class="bar"><i style="width:${Math.min(100, Math.round(m.offset / 60 / m.minutes * 100))}%"></i></div>` : ""}<b>${esc(m.type === "episode" ? m.show : m.title)}</b><span>${m.type === "episode" ? esc("S" + m.parent + " · A" + m.index + " " + m.title) : (m.year || "")}</span></button>`).join("")}</div>`;
+}
+function rEpg(){
+  if (!TV.epg) return `<div class="empty">Hämtar tablån…</div>`;
+  return `<div class="grid5">${TV.epg.map((c, ci) => `<div class="gcol"><h4 style="background:${esc(c.color)}">${esc(c.name)}</h4>${c.progs.filter(p => !p.pause).slice(0, 14).map((p, pi0) => { const pi = c.progs.indexOf(p); const at = Date.parse(p.at);
+    return `<button class="gp press${p.now ? " now" : ""}${remOn(c.id, at) ? " rem" : ""}" data-tap="epgOpen(${ci},${pi})"><small>${esc(p.time)}</small>${esc(p.title)}</button>`; }).join("") || `<div class="mut" style="font-size:16px">Inget mer idag</div>`}</div>`).join("")}</div>`;
+}
+function rSport(){
+  const d = sportDay(TV.sday), S2 = TV.sport[d] || {};
+  const days = [0, 1, 2, 3, 4, 5, 6].map(n => { const dt = new Date(Date.now() + n * 864e5); return [n, n === 0 ? "Idag" : n === 1 ? "Imorgon" : ["sön","mån","tis","ons","tors","fre","lör"][dt.getDay()] + " " + dt.getDate()]; });
+  let items = (S2.items || []).slice();
+  const sports = [...new Set(items.map(x => x.sport).filter(Boolean))].sort((a, b) => a.localeCompare(b, "sv"));
+  if (TV.ssport) items = items.filter(x => x.sport === TV.ssport);
+  if (!TV.sday) items = items.filter(x => (x.at || 0) > Date.now() - 3 * 3600e3);
+  if (TV.ssort === "sport") items.sort((a, b) => (a.sport || "").localeCompare(b.sport || "", "sv") || (a.at - b.at));
+  const row = (x, i) => { const live = x.live || (x.at <= Date.now() && x.at > Date.now() - 2.5 * 3600e3 && !TV.sday);
+    const where = x.channels.concat(x.providers.map(p => p.name)).filter((v, j, a) => a.indexOf(v) === j).join(", ");
+    const ch = x.svt && x.svt !== "play" ? x.svt : "";
+    const btn = ch && live ? `<button class="go press" data-tap="svtLive('${ch}','${esc(x.channels[0] || "SVT")}','${esc(x.title).replace(/'/g, "")}')">${ic("play")} Spela</button>`
+      : ch ? `<button class="go press${remOn(ch, x.at) ? "" : " ghost"}" data-tap="remToggle('${ch}','${esc(x.channels[0] || "SVT")}','${esc(x.title).replace(/'/g, "")}',${x.at})">${remOn(ch, x.at) ? "Påminner" : "Påminn"}</button>` : "";
+    return `<div class="sp"><span class="t">${live ? "NU" : hm(x.at)}</span><div class="m"><b>${esc(x.title)}</b><span>${esc([x.sport, x.tournament].filter(Boolean).join(" · "))}</span><span>${esc(where)}${x.rerun ? " · repris" : ""}</span></div>${btn}</div>`; };
+  return `<div class="chips">${days.map(([n, t]) => `<button class="press${TV.sday === n ? " on" : ""}" data-tap="TV.sday=${n};tvLoad();render(true)">${t}</button>`).join("")}</div>
+    <div class="chips"><button class="press${!TV.ssport ? " on" : ""}" data-tap="TV.ssport='';render(true)">Alla</button>${sports.map(x => `<button class="press${TV.ssport === x ? " on" : ""}" data-tap="TV.ssport='${esc(x).replace(/'/g, "")}';render(true)">${esc(x)}</button>`).join("")}
+      <button class="press" style="margin-left:auto" data-tap="TV.ssort=TV.ssort==='tid'?'sport':'tid';render(true)">Sortera: ${TV.ssort === "tid" ? "tid" : "sport"}</button></div>`
+    + (!S2.items ? `<div class="empty">Hämtar sporten…</div>` : S2.err ? `<div class="empty">${esc(S2.err)}</div>` : items.length ? items.map(row).join("") : `<div class="empty">Ingen sport${TV.ssport ? " i " + esc(TV.ssport) : ""} här.</div>`)
+    + `<div class="mut" style="font-size:15px;margin-top:10px">SVT-sändningar startar på skärmen (eller påminner när de börjar). Övrigt visar var det sänds. Källa: tv.nu</div>`;
+}
+rTv.sig = () => JSON.stringify([TV.deck.length, TV.epg && TV.epg.length, TV.sday, TV.ssport, TV.ssort, Object.keys(TV.sport).map(k => (TV.sport[k].items || []).length), TV.rem.length, TV.tab, TV.sort, TV.ch, (TV.secs || []).length, curItems().length, TV.busy, TV.err, TV.err2, TV.stack, Object.values(TV.meta).filter(x => x && x.full).length, Object.keys(TV.meta).length, Object.keys(TV.kids).length]);
 const mins = m => m >= 60 ? Math.floor(m / 60) + " h " + (m % 60 ? m % 60 + " min" : "") : m + " min";
 function rTv(){
   if (TV.stack.length) return rTvPage(TV.stack[TV.stack.length - 1]);
   const secs = TV.secs || [];
-  if (TV.tab !== "svt" && TV.secs && !secs.some(x => x.key === TV.tab)) TV.tab = "svt";
+  if (!["svt", "epg", "sport"].includes(TV.tab) && TV.secs && !secs.some(x => x.key === TV.tab)) TV.tab = "svt";
   let body = "";
-  if (TV.tab === "svt"){
-    body = TV.ch.length ? `<div class="chan">${TV.ch.map((c, i) => `<button class="ch press" style="background:${esc(c.color)}" data-tap="tvOpen({k:'chan',i:${i}})">${c.img ? `<img src="${esc(c.img)}" alt="" loading="lazy" onerror="this.remove()">` : ""}<span class="live">DIREKT</span><div><b${c.name.length > 10 ? ' style="font-size:27px"' : ""}>${esc(c.name)}</b>${c.title ? `<small>${esc(c.title)}${c.sub ? " · " + esc(c.sub) : ""}</small>` : c.now ? `<small>${esc(c.now)}</small>` : ""}${c.next && c.next[0] ? `<div class="tm">${c.end ? esc(c.end) + " " : ""}${esc(c.next[0].title)}</div>` : ""}</div>${c.progress != null ? `<span class="prog"><i style="width:${Math.max(2, Math.min(100, +c.progress || 0))}%"></i></span>` : ""}</button>`).join("")}</div>`
-      : `<div class="empty">Hämtar kanalerna…</div>`;
+  if (TV.tab === "epg") body = rEpg();
+  else if (TV.tab === "sport") body = rSport();
+  else if (TV.tab === "svt"){
+    body = rDeck() + (TV.ch.length ? `<div class="chan">${TV.ch.map((c, i) => `<button class="ch press" style="background:${esc(c.color)}" data-tap="tvOpen({k:'chan',i:${i}})">${c.img ? `<img src="${esc(c.img)}" alt="" loading="lazy" onerror="this.remove()">` : ""}<span class="live">DIREKT</span><div><b${c.name.length > 10 ? ' style="font-size:27px"' : ""}>${esc(c.name)}</b>${c.title ? `<small>${esc(c.title)}${c.sub ? " · " + esc(c.sub) : ""}</small>` : c.now ? `<small>${esc(c.now)}</small>` : ""}${c.next && c.next[0] ? `<div class="tm">${c.end ? esc(c.end) + " " : ""}${esc(c.next[0].title)}</div>` : ""}</div>${c.progress != null ? `<span class="prog"><i style="width:${Math.max(2, Math.min(100, +c.progress || 0))}%"></i></span>` : ""}</button>`).join("")}</div>`
+      : `<div class="empty">Hämtar kanalerna…</div>`);
   } else {
     const cur = TV.items[TV.tab + TV.sort] || { items: [], total: 0 };
     body = `<div class="seg" style="margin-bottom:12px">${[["titleSort","A–Ö"],["addedAt:desc","Senast tillagt"],["year:desc","Nyast"]].map(([k, t]) => `<button class="press${TV.sort === k ? " on" : ""}" data-tap="tvSort('${k}')">${t}</button>`).join("")}
@@ -546,7 +612,7 @@ function rTv(){
       + (TV.busy ? `<div class="empty">Hämtar…</div>` : cur.items.length < cur.total ? `<div class="row" style="margin-top:16px"><button class="btn press" data-tap="tvMore()">Visa fler (${cur.total - cur.items.length} kvar)</button></div>` : "")
       + (TV.err ? `<div class="empty">${esc(TV.err)}</div>` : !cur.items.length && !TV.busy ? `<div class="empty">Inget här.</div>` : "");
   }
-  $("#v-tv").innerHTML = `<div class="segs"><button class="press${TV.tab === "svt" ? " on" : ""}" data-tap="tvTab('svt')">${ic("tv")} SVT</button>${secs.map(x => `<button class="press${TV.tab === x.key ? " on" : ""}" data-tap="tvTab('${esc(x.key)}')">${ic("film")} ${esc(x.title)}</button>`).join("")}</div>` + body;
+  $("#v-tv").innerHTML = `<div class="segs"><button class="press${TV.tab === "svt" ? " on" : ""}" data-tap="tvTab('svt')">${ic("tv")} SVT</button><button class="press${TV.tab === "epg" ? " on" : ""}" data-tap="tvTab('epg')">Tablå</button><button class="press${TV.tab === "sport" ? " on" : ""}" data-tap="tvTab('sport')">${ic("ball")} Sport</button>${secs.map(x => `<button class="press${TV.tab === x.key ? " on" : ""}" data-tap="tvTab('${esc(x.key)}')">${ic("film")} ${esc(x.title)}</button>`).join("")}</div>` + body;
 }
 function tvPick(i){ const m = curItems()[i]; if (!m) return; if (!TV.meta[m.key]) TV.meta[m.key] = Object.assign({}, m); tvOpen({ k: m.type === "show" ? "show" : "item", key: m.key, title: m.title }); }
 const backBar = t => `<div style="display:flex;align-items:center;gap:14px;margin-bottom:16px"><button class="btn press" style="min-height:64px" data-tap="tvBack()">‹ Tillbaka</button><div class="mut" style="font-size:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t || "")}</div></div>`;
@@ -560,6 +626,17 @@ function rTvPage(pg){
       <div style="margin-top:16px">${whereSeg()}</div>
       <div class="row"><button class="btn pri press" data-tap="tvPlayChan(${pg.i})">${ic("play")} Spela${TV.where === "nest" ? " här" : " på Blaupunkt-skärmen"}</button>${TV.where === "bp" ? `<button class="btn press" style="flex:.6" data-tap="tvStop()">Stäng på skärmen</button>` : ""}</div>
       ${(c.next || []).length ? `<div class="mut" style="font-size:18px;font-weight:800;margin-top:20px;letter-spacing:.06em">SEDAN</div><div class="epg">${c.next.map(x => `<div class="li"><span class="t">${esc(x.time)}</span><div class="d"><b>${esc(x.title)}</b>${x.sub ? `<span>${esc(x.sub)}</span>` : ""}${x.desc ? `<span style="font-weight:500;margin-top:4px">${esc(x.desc.length > 160 ? x.desc.slice(0, 157) + "…" : x.desc)}</span>` : ""}</div></div>`).join("")}</div>` : ""}`;
+    return;
+  }
+  if (pg.k === "prog"){
+    const c = (TV.epg || [])[pg.ci] || {}, p = (c.progs || [])[pg.pi] || {}, at = Date.parse(p.at);
+    el.innerHTML = backBar("Tablå · " + (c.name || "")) + `<div class="det">${p.img ? `<div class="pimg" style="aspect-ratio:16/9;width:320px"><img src="${esc(p.img)}" alt=""></div>` : ""}<div style="flex:1;min-width:0">
+      <div class="mut" style="font-size:20px;font-weight:800">${esc(c.name)} · ${esc(p.time)}${p.end ? "–" + esc(p.end) : ""}${p.now ? " · sänds nu" : ""}</div>
+      <h2 style="margin:4px 0 0;font-size:32px;line-height:1.1">${esc(p.title)}</h2>${p.sub ? `<div class="mut" style="font-size:19px;margin-top:6px">${esc(p.sub)}</div>` : ""}
+      <p>${esc(p.desc || "")}</p>
+      ${p.now ? whereSeg() + `<div class="row"><button class="btn pri press" data-tap="svtLive('${c.id}','${esc(c.name)}','${esc(p.title).replace(/'/g, "")}')">${ic("play")} Spela${TV.where === "nest" ? " här" : " på Blaupunkt-skärmen"}</button></div>`
+        : `<div class="row"><button class="btn${remOn(c.id, at) ? "" : " pri"} press" data-tap="remToggle('${c.id}','${esc(c.name)}','${esc(p.title).replace(/'/g, "")}',${at})">${remOn(c.id, at) ? "Ta bort påminnelsen" : "Påminn mig – byt kanal när det börjar"}</button></div>`}
+    </div></div>`;
     return;
   }
   const m = TV.meta[pg.key];
@@ -922,6 +999,17 @@ async function poll(){
   document.querySelector('.rb[data-v="larm"]').classList.toggle("alert", (D.st.runs || []).some(x => x.alarm));
   render();
 }
+// Direktuppdatering: väntar på servern och hämtar läget så fort lampor, musik eller scener ändras
+async function liveLoop(){
+  let seq = -1;
+  for (;;){
+    try {
+      const j = await getJ("/api/live?since=" + Math.max(seq, 0) + (seq < 0 ? "" : "&wait=20"));
+      if (seq >= 0 && j.seq !== seq) await poll();
+      seq = j.seq;
+    } catch(e){ await new Promise(r => setTimeout(r, 3000)); }
+  }
+}
 async function slow(){
   try { D.deck = ((await getJ("/api/deck")) || {}).deck || {}; } catch(e){}
   try { D.S = ((await getJ("/api/state")) || {}).settings || {}; } catch(e){}
@@ -943,7 +1031,8 @@ try {
   go("hem"); wake();
   await Promise.all([slow(), poll()]);
   send("sonos-focus:" + room());
-  setInterval(poll, 2000);
+  liveLoop();                                   // läget uppdateras direkt när något ändras
+  setInterval(poll, 15000);                     // reserv om väntan på ändringar inte fungerar
   cmdLoop();
   // livstecken: hubben ser att appen faktiskt visas (annars ber den Nest Hub om den igen)
   const beat = () => fetch("/api/nestbeat?ping=1", { cache:"no-store" }).catch(() => {});

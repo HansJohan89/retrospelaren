@@ -239,11 +239,18 @@ def shot_get():
 
 # ---------- rummen ----------
 def rooms_put(d):
+    """Sparar rummens läge. Ger True när något annat än spelpositionen ändrats (då uppdateras apparna direkt)."""
+    changed = False
     if isinstance(d, dict):
         for k, v in d.items():
             if isinstance(v, dict) and len(ROOMS) < 40:
+                old = ROOMS.get(str(k)) or {}
+                skip = ("at", "pos", "position", "elapsed")
+                if {a: b for a, b in v.items() if a not in skip} != {a: b for a, b in old.items() if a not in skip}:
+                    changed = True
                 v["at"] = time.time()
                 ROOMS[str(k)] = v
+    return changed
 
 
 def rooms_get():

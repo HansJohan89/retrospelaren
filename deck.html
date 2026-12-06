@@ -3098,7 +3098,7 @@ function ambienceModal(){
   deck.ambience = deck.ambience && typeof deck.ambience === "object" ? deck.ambience : {};
   const A = deck.ambience; A.lamps = A.lamps && typeof A.lamps === "object" ? A.lamps : {};
   const body = h("div", { class:"tlWrap ambWrap" });
-  let saveT = 0, alive = true, src = "live", liveGrid = null, liveAt = 0, liveSeq = 0, drag = null, sel = null, lastT = performance.now();
+  let saveT = 0, alive = true, src = "live", liveGrid = null, liveAt = 0, liveSeq = 0, liveFrom = "", drag = null, sel = null, lastT = performance.now();
   const smooth = {};                       // lampans id -> färgen förhandsvisningen glider mot
   let barsS = [0, 0, 0, 0];
   const save = () => { clearTimeout(saveT); saveT = setTimeout(async () => {
@@ -3117,10 +3117,16 @@ function ambienceModal(){
   const poll = async () => {
     while (alive && cv.isConnected && $("#modal").classList.contains("open")){
       if (src === "live"){
-        try { const j = await (await fetch("/api/scrcol?since=" + liveSeq + "&wait=5", { cache:"no-store" })).json();
+        try {
+          // Blaupunkt/Nest Hub (spelaren) eller datorn (Skärmfärg-programmet, via hubben)
+          const [j, k] = await Promise.all([
+            fetch("/api/scrcol?since=" + liveSeq + "&wait=1", { cache:"no-store" }).then(r => r.json()).catch(() => ({})),
+            fetch("/api/ambgrid", { cache:"no-store" }).then(r => r.json()).catch(() => ({}))]);
           liveSeq = j.seq || liveSeq;
-          const gb = j.r && j.r.grid;
-          if (gb && j.age < 5){ const bin = atob(gb); const g = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) g[i] = bin.charCodeAt(i); liveGrid = g; liveAt = Date.now(); }
+          const gb = (j.r && j.r.grid && j.age < 5) ? j.r.grid : (k.grid && k.age < 5 ? k.grid : null);
+          liveFrom = gb ? (j.r && j.r.grid && j.age < 5 ? "skärmen" : "datorn") : liveFrom;
+          if (gb){ const bin = atob(gb); const g = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) g[i] = bin.charCodeAt(i); liveGrid = g; liveAt = Date.now(); }
+          await new Promise(r => setTimeout(r, 350));
         } catch { await new Promise(r => setTimeout(r, 2000)); }
       } else await new Promise(r => setTimeout(r, 500));
     }
@@ -3177,8 +3183,8 @@ function ambienceModal(){
       ctx.fillText(lampName(id), px, py + 27); ctx.shadowBlur = 0;
     }
     stat.textContent = src !== "live" ? "Testbild. Lamporna i rummet följer det som spelas, inte testbilden." :
-      g ? "Live: det som spelas på Blaupunkt eller Nest Hub just nu." :
-      "Ingen bild från Blaupunkt eller Nest Hub just nu (datorns Skärmfärg syns inte här). Välj en testbild för att ställa in.";
+      g ? "Live: bilden från " + (liveFrom === "datorn" ? "datorn (Skärmfärg-programmet)" : "Blaupunkt eller Nest Hub") + " just nu." :
+      "Ingen bild just nu, varken från Blaupunkt/Nest Hub eller datorns Skärmfärg-program. Välj en testbild för att ställa in.";
     requestAnimationFrame(frame);
   };
   // dra lamporna

@@ -197,7 +197,11 @@ class Sonos:
                     co = d.group.coordinator
                     if co.uid not in done:
                         done.add(co.uid)
-                        co.pause()
+                        try:
+                            co.pause()
+                        except Exception as e:
+                            if "701" not in str(e):        # 701 = spelade ändå inte (redan pausad/stoppad, TV-ljud)
+                                raise
                 self.log('  -> Sonos: pausar i %s' % ", ".join('"%s"' % d.player_name for d in [dev] + others))
                 return
             vol = m.get("vol")

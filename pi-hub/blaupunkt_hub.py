@@ -225,9 +225,38 @@ class Hub:
         self.out_q.put("bpnav:open")
         log("  -> menyn på Blaupunkt öppen (kontrollen styr den)")
 
+    def _ambgrid_loop(self):
+        """Datorns bild (från Skärmfärg-programmet) till förhandsvisningen i redigeraren, bara medan
+        någon tittar på den (servern svarar want)."""
+        import base64
+        want = False
+        while True:
+            try:
+                feed = self.timeline.effects.feed
+                with feed.lock:
+                    g, at = feed.grid, feed.at
+                if g and time.time() - at < 3 and want:
+                    want = (self.post_json("/api/ambgrid", {"grid": base64.b64encode(g).decode()}, timeout=5) or {}).get("want", False)
+                    time.sleep(0.5)
+                    continue
+                want = (self.post_json("/api/ambgrid", {}, timeout=5) or {}).get("want", False) if g and time.time() - at < 3 else False
+            except Exception:
+                pass
+            time.sleep(0.5 if want else 4)
+
     def _health(self):
         """Hur allt mår, till statussidan i appen."""
         h = {"hub": {"ok": True, "version": VERSION, "up": time.time() - START_AT}}
+        try:      # Pi:ns temperatur och lediga minne (statussidan)
+            with open("/sys/class/thermal/thermal_zone0/temp") as f:
+                h["hub"]["temp"] = round(int(f.read().strip()) / 1000, 1)
+            with open("/proc/meminfo") as f:
+                mi = {l.split(":")[0]: int(l.split()[1]) for l in f if l.split(":")[0] in ("MemTotal", "MemAvailable")}
+            h["hub"]["memFree"] = round(mi["MemAvailable"] / 1024)
+            h["hub"]["memTotal"] = round(mi["MemTotal"] / 1024)
+            h["hub"]["load"] = round(os.getloadavg()[0], 2)
+        except Exception:
+            pass
         dx = getattr(self.dx80, "health", {}) or {}
         h["dx80"] = dict(dx, enabled=self.dx80.enabled, want=self.dx80.want_on)
         try:
@@ -254,8 +283,9 @@ class Hub:
             h = None
             try:
                 h = self._health()
-                age = (self.get_json("/api/screenbeat", timeout=8) or {}).get("age")
-                h["screen"] = {"ok": age is not None and age < 90, "age": age}
+                sb = self.get_json("/api/screenbeat", timeout=8) or {}
+                age = sb.get("age")
+                h["screen"] = {"ok": age is not None and age < 90, "age": age, "fps": sb.get("fps"), "low": sb.get("low")}
                 # Blaupunkt-sidan har slutat höra av sig (Chromium kraschade eller hängde sig): starta om webbläsaren.
                 # kiosk.sh startar den igen av sig själv. Inte oftare än var 5:e minut, och inte precis efter start.
                 if age is not None and age > 120 and time.time() - START_AT > 240 and time.time() - last_restart > 300:
@@ -545,7 +575,7 @@ class Hub:
 
     # ---- egna scener (byggs på webbsidan under /deck) ----
     def _scenes(self):
-        return self.get_json("/api/scenes") or {}
+        return self.get_json("/api/scenes", timeout=15) or {}
 
     def run_scene(self, scene_id):
         """Kör en egen scen (lampor, Trådfri-scener, musik, skärmen, och tidslinjen om den har en)."""
@@ -694,7 +724,8 @@ class Hub:
                         self.fire_input("mood:%s:%s" % (g, cur), "run", cfg)
                     last_mood[g] = cur
             except Exception as e:
-                log("(varning: sensorbevakningen: %s)" % e)
+                if "timed out" not in str(e):          # servern som startar om: tyst nytt försök
+                    log("(varning: sensorbevakningen: %s)" % e)
                 time.sleep(10)
 
     def _z2m_loop(self):
@@ -934,6 +965,7 @@ class Hub:
             self.organ = Organ(self, log)              # ljuslisten följer ljusorgeln när musik spelas
         except Exception as e:
             log("(varning: ljusorgeln: %s)" % e)
+        threading.Thread(target=self._ambgrid_loop, daemon=True, name="ambience-bild").start()
         loops = [self._live_post_loop, self._out_loop, self._remote_log_loop, self._scrcol_loop, self.dx80.loop, self._health_loop]
         if self.deck:
             loops += [self.deck.run, self._live_poll_loop]

@@ -350,6 +350,64 @@ function tvListHtml(){
   </div>`).join("");
 }
 setInterval(() => { const el = $("#tvList"); if (el && !document.hidden){ TVL.at = 0; tvListLoad(); } }, 60000);
+// Sportguiden: sök, filtrera på sport och dag, sortera; SVT-sändningar startar på skärmen eller påminner
+const SPG = { day: 0, q: "", sport: "", sort: "tid", data: {}, rem: [] };
+const spDay = n => { const d = new Date(Date.now() + n * 864e5); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+const spHm = ms => { const d = new Date(ms); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
+function spLoad(){
+  const d = spDay(SPG.day), cur = SPG.data[d];
+  if (cur && Date.now() - cur.at < 600000) return;
+  SPG.data[d] = { at: Date.now(), items: cur && cur.items };
+  getJ("/api/tv?sport=" + (SPG.day ? d : "")).then(j => { SPG.data[d] = { at: Date.now(), items: j.items || [], err: j.error }; spPaint(); }).catch(() => { SPG.data[d] = { at: Date.now(), items: [], err: "Sportguiden svarar inte" }; spPaint(); });
+  getJ("/api/remind").then(j => { SPG.rem = j.items || []; spPaint(); }).catch(() => {});
+}
+function spPaint(){ const el = $("#spBox"); if (el){ const f = document.activeElement && document.activeElement.id === "spQ"; el.innerHTML = sportHtml(); if (f){ const q = $("#spQ"); q.focus(); q.setSelectionRange(q.value.length, q.value.length); } } }
+const spRem = (ch, at) => SPG.rem.find(r => r.ch === ch && Math.abs(r.at - at) < 60000);
+async function spRemind(ch, name, title, at){
+  const r = spRem(ch, at);
+  try { SPG.rem = (await postJ("/api/remind", r ? { del: r.id } : { add: { ch, name, title, at } })).items || []; toast(r ? "Påminnelsen borttagen" : "Skärmen byter till " + name + " när det börjar"); } catch(e){ toast("Kunde inte spara"); }
+  spPaint();
+}
+function sportHtml(){
+  spLoad();
+  const d = spDay(SPG.day), cur = SPG.data[d] || {};
+  let items = (cur.items || []).slice();
+  const sports = [...new Set(items.map(x => x.sport).filter(Boolean))].sort((a, b) => a.localeCompare(b, "sv"));
+  if (SPG.sport) items = items.filter(x => x.sport === SPG.sport);
+  const q = SPG.q.trim().toLowerCase();
+  if (q) items = items.filter(x => [x.title, x.sport, x.tournament, x.channels.join(" "), x.providers.map(p => p.name).join(" ")].join(" ").toLowerCase().includes(q));
+  if (!SPG.day) items = items.filter(x => (x.at || 0) > Date.now() - 3 * 3600e3);
+  if (SPG.sort === "sport") items.sort((a, b) => (a.sport || "").localeCompare(b.sport || "", "sv") || a.at - b.at);
+  else if (SPG.sort === "kanal") items.sort((a, b) => ((a.channels[0] || (a.providers[0] || {}).name || "")).localeCompare(b.channels[0] || (b.providers[0] || {}).name || "", "sv") || a.at - b.at);
+  const days = [0, 1, 2, 3, 4, 5, 6].map(n => { const dt = new Date(Date.now() + n * 864e5); return `<option value="${n}"${SPG.day === n ? " selected" : ""}>${n === 0 ? "Idag" : n === 1 ? "Imorgon" : ["Sön","Mån","Tis","Ons","Tors","Fre","Lör"][dt.getDay()] + " " + dt.getDate() + "/" + (dt.getMonth() + 1)}</option>`; }).join("");
+  const rows = items.slice(0, 80).map(x => {
+    const live = x.live || (!SPG.day && x.at <= Date.now() && x.at > Date.now() - 2.5 * 3600e3);
+    const ch = x.svt && x.svt !== "play" ? x.svt : "", nm = esc(x.channels[0] || "SVT"), tt = esc(x.title).replace(/'/g, "");
+    const btn = ch && live ? `<button class="btn pri" onclick="send('svtlive:'+JSON.stringify({id:'${ch}',name:'${nm}',now:'${tt}'}));toast('${nm} på skärmen')">${ic("play")}</button>`
+      : ch ? `<button class="btn${spRem(ch, x.at) ? " pri" : ""}" onclick="spRemind('${ch}','${nm}','${tt}',${x.at})">${spRem(ch, x.at) ? "Påminner" : "Påminn"}</button>`
+      : x.providers[0] && x.providers[0].url ? `<a class="btn" href="${esc(x.providers[0].url)}" target="_blank" rel="noopener">Öppna</a>` : "";
+    const where = x.channels.concat(x.providers.map(p => p.name)).filter((v, j, a) => a.indexOf(v) === j).join(", ");
+    return `<div class="tvc"><div class="tvh"><span class="tvn" style="background:var(--card);color:var(--acc);min-width:58px">${live ? "NU" : spHm(x.at)}</span><div class="tvt"><b>${esc(x.title)}</b><small>${esc([x.sport, x.tournament].filter(Boolean).join(" · "))}</small><small>${esc(where)}${x.rerun ? " · repris" : ""}</small></div>${btn}</div></div>`;
+  }).join("");
+  return `<div class="row" style="margin-top:0;flex-wrap:wrap"><input class="in" id="spQ" placeholder="Sök lag, sport, kanal" value="${esc(SPG.q)}" oninput="SPG.q=this.value;spPaint()" style="flex:1 1 160px">
+      <select class="in" onchange="SPG.day=+this.value;spPaint()">${days}</select>
+      <select class="in" onchange="SPG.sport=this.value;spPaint()"><option value="">Alla sporter</option>${sports.map(x => `<option${SPG.sport === x ? " selected" : ""}>${esc(x)}</option>`).join("")}</select>
+      <select class="in" onchange="SPG.sort=this.value;spPaint()">${[["tid","Sortera på tid"],["sport","Sortera på sport"],["kanal","Sortera på kanal"]].map(([k, t]) => `<option value="${k}"${SPG.sort === k ? " selected" : ""}>${t}</option>`).join("")}</select></div>
+    <div class="tvl" style="margin-top:8px">${!cur.items ? `<div class="sub">Hämtar sporten…</div>` : cur.err ? `<div class="sub">${esc(cur.err)}</div>` : rows || `<div class="sub">Inget hittades.</div>`}</div>
+    <div class="hint">SVT-sändningar startar på Blaupunkt-skärmen, eller byter dit när de börjar om du trycker Påminn. Övrigt öppnar tjänsten där det sänds. Källa: tv.nu.</div>`;
+}
+// SVT Play: sök och spela på skärmen
+const SVTS = { q: "", items: null, busy: false };
+async function svtSearch(q){ SVTS.q = (q || "").trim(); if (!SVTS.q) return; SVTS.busy = true; SVTS.items = null; $("#svtRes").innerHTML = svtResHtml();
+  try { const j = await getJ("/api/tv?search=" + encodeURIComponent(SVTS.q)); SVTS.items = j.items || []; SVTS.err = j.error || ""; } catch(e){ SVTS.items = []; SVTS.err = "SVT Play svarar inte"; }
+  SVTS.busy = false; $("#svtRes").innerHTML = svtResHtml(); }
+function svtResHtml(){
+  if (SVTS.busy) return `<div class="sub">Söker…</div>`;
+  if (!SVTS.items) return "";
+  if (!SVTS.items.length) return `<div class="sub">${esc(SVTS.err || "Inga träffar")}</div>`;
+  return SVTS.items.map(x => `<div class="tvc"><div class="tvh">${x.img ? `<img src="${esc(x.img)}" alt="" style="width:96px;aspect-ratio:16/9;object-fit:cover;border-radius:8px;margin:0;flex:none">` : ""}<div class="tvt"><b>${esc(x.title)}</b><small>${esc([x.sub, x.dur, x.live ? "direkt" : ""].filter(Boolean).join(" · "))}</small></div>
+    <button class="btn pri" onclick="send('svtvid:'+JSON.stringify({id:'${esc(x.id)}',title:'${esc(x.title).replace(/'/g, "")}'}));toast('Startar på skärmen')">${ic("play")}</button></div></div>`).join("");
+}
 async function postJ(u, d){ const r = await fetch(u, { method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify(d) }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || ("fel " + r.status)); return j; }
 
 // ---------- läget ----------
@@ -425,9 +483,12 @@ function statusRows(){
   const up = s => s > 86400 ? Math.floor(s / 86400) + " d" : s > 3600 ? Math.floor(s / 3600) + " h" : Math.floor(s / 60) + " min";
   return [
     [hub, "Hubben (Pi:n)", hub ? "Ansluten" + (H.hub ? " · version " + H.hub.version + " · igång " + up(H.hub.up) : "") : "Svarar inte – är Pi:n på?"],
+    [!fresh || !H.hub || H.hub.temp == null ? null : H.hub.temp < 75 && (H.hub.memFree || 999) > 80, "Pi:ns temperatur och minne",
+      !fresh || !H.hub || H.hub.temp == null ? "–" : H.hub.temp + " °C · " + H.hub.memFree + " av " + H.hub.memTotal + " MB ledigt · belastning " + H.hub.load + (H.hub.temp >= 75 ? " – varm, kolla ventilationen" : "")],
     [!fresh ? null : !dx.enabled ? null : dx.ok === false ? false : dx.want === false ? true : !!dx.pc, "Blaupunkt-skärmen (DX80)",
       !fresh ? "–" : !dx.enabled ? "Hubben styr inte DX80:n" : dx.ok === false ? "Svarar inte: " + (dx.err || "") : dx.want === false ? "Släckt (vilar)" : dx.pc ? "Tänd, visar Pi:ns bild" : "Tänd men visar inte Pi:ns bild (" + (dx.standby || "?") + ")"],
-    [!fresh || !H.screen ? null : H.screen.ok, "Blaupunkt-sidan (webbläsaren på Pi:n)", !fresh || !H.screen ? "–" : H.screen.ok ? "Igång" : "Svarar inte – hubben startar om webbläsaren"],
+    [!fresh || !H.screen ? null : H.screen.ok, "Blaupunkt-sidan (webbläsaren på Pi:n)", !fresh || !H.screen ? "–" : H.screen.ok ? "Igång" + (H.screen.fps ? " · " + H.screen.fps + " bilder/s" : "") + (H.screen.low ? " · tunga effekter avslagna tills Pi:n hinner med" : "") : "Svarar inte – hubben startar om webbläsaren"],
+    (() => { const bad = brokenScheds(); return [bad.length ? false : null, "Scener på tid", bad.length ? bad.length + (bad.length === 1 ? " tid startar en scen" : " tider startar scener") + " som inte finns längre: " + bad.map(x => x.time || "").join(", ") : "Alla tider pekar på scener som finns"]; })(),
     [!fresh ? null : tr.ok, "Trådfri-lamporna", !fresh ? "–" : tr.ok ? tr.lamps + " lampor" : tr.enabled ? "Ingen kontakt med gatewayen" : "Inte inställt"],
     [!fresh || !tp.enabled ? null : tp.ok, "Tapo-lampor", !fresh ? "–" : !tp.enabled ? "Inte inställt (kör uppdatera-pi.bat när listen är på plats)" : tp.ok ? tp.lamps + " st" : "Hittar inga i nätet"],
     [!fresh ? null : so.ok, "Sonos", !fresh ? "–" : so.ok ? so.rooms + " rum" : "Hittar inga högtalare"],
@@ -437,6 +498,14 @@ function statusRows(){
   ];
 }
 const statusBad = () => statusRows().some(r => r[0] === false);
+// tider som startar en scen som tagits bort
+const brokenScheds = () => ((D.deck || {}).schedules || []).filter(x => x && x.scene && !sceneOf(x.scene)).map(x => ({ id: x.id, time: schedWhenBig(x.when) }));
+async function fixBrokenScheds(){
+  const bad = new Set(brokenScheds().map(x => String(x.id)));
+  if (!bad.size || !confirm("Ta bort " + bad.size + (bad.size === 1 ? " tid" : " tider") + " som startar en scen som inte finns längre?")) return;
+  const list = (D.deck.schedules || []).filter(x => !bad.has(String(x.id)));
+  if (await saveDeck({ schedules: list })){ D.deck.schedules = list; toast("Borttaget"); renderInst(); }
+}
 
 // ======================================================================
 // SKÄRMEN: bild av Blaupunkt-skärmen, snabbkontroller, Stream Controller
@@ -472,6 +541,10 @@ function renderSkarm(){
     </div>
     <div class="card" id="nowCard"></div>
     <div class="card"><div class="lbl">TV-kanaler · sänds nu</div><div id="tvList" class="tvl">${tvListHtml()}</div></div>
+    <div class="card"><div class="lbl">Sport på TV</div><div id="spBox">${sportHtml()}</div></div>
+    <div class="card"><div class="lbl">SVT Play</div>
+      <div class="row" style="margin-top:0"><input class="in" id="svtQ" placeholder="Sök program, t.ex. Rapport" value="${esc(SVTS.q)}" onkeydown="if(event.key==='Enter')svtSearch(this.value)" style="flex:1"><button class="btn" onclick="svtSearch($('#svtQ').value)">Sök</button></div>
+      <div id="svtRes" class="tvl">${svtResHtml()}</div></div>
     <div class="card"><div class="lbl">Klipp och sändningar</div>
       <div class="big2">
         <button class="tile" onclick="send('svt:rapport');toast('Rapport startar')">${ic("news")}<span>Rapport<small>senaste sändningen</small></span></button>
@@ -1062,6 +1135,7 @@ function renderSetPage(p){
   else if (r[0] === "nest") body = `<div class="card"><div class="hint">Hubben castar den här appen till Google Nest Hub. Där kan du styra musik, ljus, scener och larm med touch. Efter två minuter utan tryck visas klockvyn.</div>
       <div class="row"><button class="btn pri" onclick="send('nest:now');toast('Castar till Nest Hub')">Visa på Nest Hub nu</button><button class="btn" onclick="send('nest:on');toast('På')">Slå på</button><button class="btn" onclick="send('nest:off');toast('Av')">Slå av</button></div></div>`;
   else if (r[0] === "hubb") body = `<div class="card"><div class="lbl">Hur allt mår</div>${statusRows().map(([ok, t, s]) => `<div class="setrow"><div><div class="t">${esc(t)}</div><div class="s">${esc(s)}</div></div><span class="stdot ${ok === true ? "ok" : ok === false ? "bad" : "na"}"></span></div>`).join("")}
+      ${brokenScheds().length ? `<div class="row"><button class="btn" onclick="fixBrokenScheds()">Ta bort tider som startar borttagna scener</button></div>` : ""}
       <div class="hint">Uppdateras var 30:e sekund av hubben på Pi:n.</div></div>
     <div class="card">
       <div class="row"><button class="btn" onclick="send('tradfri-refresh');toast('Läser om lamporna')">Läs om lampor och grupper</button><button class="btn" onclick="send('lamps-read');toast('Läser av')">Läs av nu</button></div>
@@ -1134,6 +1208,18 @@ if (NEST){
   wake();
 }
 
+// Direktuppdatering: väntar på servern och hämtar läget så fort lampor, musik eller scener ändras
+async function liveLoop(){
+  let seq = -1;
+  for (;;){
+    if (document.hidden){ await new Promise(r => setTimeout(r, 2000)); continue; }
+    try {
+      const j = await getJ("/api/live?since=" + Math.max(seq, 0) + (seq < 0 ? "" : "&wait=20"));
+      if (seq >= 0 && j.seq !== seq) await tick();
+      seq = j.seq;
+    } catch(e){ await new Promise(r => setTimeout(r, 3000)); }
+  }
+}
 // ---------- start ----------
 (async () => {
   await spFinish();
@@ -1141,7 +1227,8 @@ if (NEST){
   await tick();
   if (D.sp.connected) loadPlaylists().then(() => { if (TAB === "musik") renderRail(); });
   showTab(TAB);
-  setInterval(tick, 2500);
+  setInterval(tick, 10000);                    // reserv; ändringar kommer direkt via liveLoop
+  liveLoop();
   setInterval(slow, 60000);
   setInterval(() => { if (TAB === "musik" || TAB === "skarm") send("sonos-focus:" + curRoom()); }, 30000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden){ tick(); slow(); if (TAB === "skarm") shotTick(true); if (TAB === "musik") send("sonos-focus:" + curRoom()); } });

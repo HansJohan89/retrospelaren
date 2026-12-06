@@ -71,11 +71,19 @@ class Effects:
             if th is not None and th is not threading.current_thread() and th.is_alive():
                 th.join(3.0)
 
+    def stop_many(self, lids):
+        """Stoppar flera lampors effekter samtidigt (varje effekt hinner släppa sin lampa parallellt,
+        i stället för upp till några sekunder per lampa efter varandra)."""
+        ths = [threading.Thread(target=self.stop_lamp, args=(l,), daemon=True) for l in lids if str(l) in self.running]
+        for t in ths:
+            t.start()
+        for t in ths:
+            t.join(3.5)
+
     def stop_run(self, run):
         with self.lock:
             ids = [k for k, e in self.running.items() if e["run"] is run]
-        for k in ids:
-            self.stop_lamp(k)
+        self.stop_many(ids)
 
     def busy(self, run):
         with self.lock:

@@ -1151,7 +1151,10 @@ function glow(c, b){ ctx.shadowColor = c; ctx.shadowBlur = b*DPR; }
 const FX_OFF = new URLSearchParams(location.search).get("fx") === "0";
 const FX_ZERO = new Set();       // effekter som tillfälligt är avstängda (prestandatestet ?bench=1)
 const FX_MID = new Set(["bright", "contrast", "sat", "vsat"]);      // reglage där mitten (50) är neutralt
-const fxv = k => FX_OFF || FX_ZERO.has(k) || FX_ZERO.has("alla") ? (FX_MID.has(k) ? 0.5 : 0) : (S.fx[k] ?? (FX_MID.has(k) ? 50 : 0))/100;
+// Pi:n hinner inte: de tyngsta efterbehandlingarna slås av tills den hinner igen (se perfTick)
+const PERF = { fps: 0, n: 0, at: 0, lowSince: 0, okSince: 0, low: false };
+const FX_HEAVY = new Set(["blur", "persist", "ghost", "wobble", "chroma"]);
+const fxv = k => (PERF.low && FX_HEAVY.has(k)) ? 0 : FX_OFF || FX_ZERO.has(k) || FX_ZERO.has("alla") ? (FX_MID.has(k) ? 0.5 : 0) : (S.fx[k] ?? (FX_MID.has(k) ? 50 : 0))/100;
 // Färgmättnad: 50 = som färgläget är gjort, 0 = svartvitt, 100 = dubbelt så starkt
 const satK = () => fxv("sat") * 2, vsatK = () => fxv("vsat") * 2;
 function satHex(hex, k){
@@ -2843,6 +2846,18 @@ function wakeHold(ms){
   WAKE_HOLD = performance.now() + ms; sonosFast();
   if (S.source === "spotify"){ clearInterval(wakeHold.sp); wakeHold.sp = setInterval(() => { if (!WAKE_HOLD){ clearInterval(wakeHold.sp); return; } spPoll(); }, 800); }
 }
+function perfTick(nowMs){
+  PERF.n++;
+  if (!PERF.at) PERF.at = nowMs;
+  if (nowMs - PERF.at < 2000) return;
+  PERF.fps = Math.round(PERF.n * 1000 / (nowMs - PERF.at)); PERF.n = 0; PERF.at = nowMs;
+  if (!LITE || document.hidden || state.blanked) return;
+  const target = Math.min(FPS_MAX, 60) * 0.6;          // under 60 % av målet en längre stund = för tungt
+  if (PERF.fps < target){ PERF.okSince = 0; if (!PERF.lowSince) PERF.lowSince = nowMs;
+    if (!PERF.low && nowMs - PERF.lowSince > 20000){ PERF.low = true; try { applyFxStatic(); } catch(e){} } }
+  else { PERF.lowSince = 0; if (!PERF.okSince) PERF.okSince = nowMs;
+    if (PERF.low && nowMs - PERF.okSince > 120000){ PERF.low = false; try { applyFxStatic(); } catch(e){} } }
+}
 function frame(nowMs){
   requestAnimationFrame(frame);
   if (FPS_MAX < 60){ if (nowMs - (frame.lastMs || 0) < 1000 / FPS_MAX - 3) return; }
@@ -2851,6 +2866,7 @@ function frame(nowMs){
     const F = frame.fps = frame.fps || { n: 0, at: nowMs, el: document.body.appendChild(Object.assign(document.createElement("div"), { style: "position:fixed;left:6px;top:6px;z-index:99999;font:600 14px monospace;color:#0f0;background:#000a;padding:2px 6px" })) };
     F.n++; if (nowMs - F.at >= 1000){ F.el.textContent = F.n + " bilder/s · ritupplösning " + Math.round(RSCALE * 100) + " %"; F.n = 0; F.at = nowMs; }
   }
+  perfTick(nowMs);
   if (!W) resize();
   // säkerhetsnät: dukens storlek följer alltid sidans (t.ex. efter ett byte av bildläge på Pi:n)
   if (!(frame.chkN = ((frame.chkN || 0) + 1) % 60) && Math.abs(Math.round((view.clientHeight || 0) * DPR) - H) > 2) resize();
@@ -3568,7 +3584,9 @@ async function bpmJ(u){ const r = await fetch(u, { cache:"no-store" }); return r
 function bpmRoot(){
   const items = [];
   if (HL.on) items.push({ t:"Stäng det som spelas", s: (HL.item && (HL.item.program || HL.item.title)) || "", ic:"■", go: () => { hideHighlights(); bpmClose(); } });
+  items.push({ t:"Fortsätt titta", s:"Plex", ic:"↻", load: bpmOnDeck });
   items.push({ t:"TV-kanaler", s:"SVT direkt", ic:"▶", load: bpmChannels });
+  items.push({ t:"Sport idag", s:"på SVT nu och senare", ic:"⚽", load: bpmSport });
   items.push({ t:"Filmer", s:"Plex", ic:"▣", load: () => bpmPlex("movie") });
   items.push({ t:"Serier", s:"Plex", ic:"▤", load: () => bpmPlex("show") });
   items.push({ t:"Scener", s:"ljus och musik", ic:"✦", load: bpmScenes });
@@ -3580,9 +3598,25 @@ function bpmRoot(){
   items.push({ t:"Släck skärmen", ic:"◌", go: () => { bpmClose(); sendRaw("screen-off"); } });
   return { title:"Meny", items };
 }
+async function bpmOnDeck(){
+  const j = await bpmJ("/api/tv?ondeck=1");
+  const items = (j.items || []).map(it => ({ t: it.type === "episode" ? it.show + " – S" + it.parent + "A" + it.index : it.title, s: it.type === "episode" ? it.title : (it.year || ""), img: it.poster, load: () => bpmMovie(it) }));
+  return items.length ? items : [{ t: j.error || "Inget påbörjat i Plex" }];
+}
+async function bpmSport(){
+  const j = await bpmJ("/api/tv?sport=");
+  const now = Date.now(), hm = ms => new Date(ms).toTimeString().slice(0, 5);
+  const items = (j.items || []).filter(x => x.at > now - 3 * 3600e3).map(x => {
+    const live = x.live || (x.at <= now && x.at > now - 2.5 * 3600e3), ch = x.svt && x.svt !== "play" ? x.svt : "";
+    const where = x.channels.concat(x.providers.map(p => p.name)).filter((v, i, a) => a.indexOf(v) === i).join(", ");
+    return { t: (live ? "NU " : hm(x.at) + " ") + x.title, s: [x.sport, where].filter(Boolean).join(" · "),
+      go: ch && live ? () => { bpmClose(); runCmd("svtlive:" + JSON.stringify({ id: ch, name: x.channels[0] || "SVT", now: x.title })); } : undefined };
+  });
+  return items.length ? items : [{ t: "Ingen sport hittades" }];
+}
 async function bpmChannels(){
   const j = await bpmJ("/api/tv?svt=1");
-  return (j.channels || []).map(c => ({ t: c.name, s: c.now || "", go: () => { bpmClose(); runCmd("svtlive:" + JSON.stringify({ id: c.id, name: c.name, now: c.now || "" })); } }));
+  return (j.channels || []).map(c => ({ t: c.name, s: c.now ? c.now + (c.next && c.next[0] ? " · sedan " + (c.end || c.next[0].time) + " " + c.next[0].title : "") : "", go: () => { bpmClose(); runCmd("svtlive:" + JSON.stringify({ id: c.id, name: c.name, now: c.now || "" })); } }));
 }
 async function bpmPlex(type){
   const libs = (await bpmJ("/api/tv?libs=1")).sections || [];
@@ -3663,13 +3697,13 @@ function bpmNav(d){
 }
 function unblankFor(c){
   // TV, film och klipp ska synas: tänd bilden om den var släckt (svarta skiktet ligger över videon)
-  if (/^(svtlive:(?!\{"id":\s*"stop")|plexplay:|hl:|svt:)/.test(c) && state.blanked){ $("#blank").classList.remove("on"); state.blanked = false; start(); }
+  if (/^(svtlive:(?!\{"id":\s*"stop")|svtvid:|plexplay:|hl:|svt:)/.test(c) && state.blanked){ $("#blank").classList.remove("on"); state.blanked = false; start(); }
 }
 function runCmd(c){
   unblankFor(c);
   // Ny version av sidan ute: ladda om först och utför sedan kommandot (annars kör en kanal som
   // står på i timmar den gamla versionen hela tiden)
-  if (NEWVER && /^(svtlive|plexplay|svt|hl):/.test(c)){
+  if (NEWVER && /^(svtlive|svtvid|plexplay|svt|hl):/.test(c)){
     try { sessionStorage.setItem("rs.after", c); } catch(e){}
     remote.flush(); location.reload(); return;
   }
@@ -3703,6 +3737,8 @@ function runCmd(c){
   // svtlive:{"id":"ch-svt1","name":"SVT1"}  en av SVT:s kanaler direkt (från Nest Hubs TV-del)
   else if (c.startsWith("svtlive:")){ let o = {}; try { o = JSON.parse(c.slice(8)); } catch(e){ o = { id: c.slice(8) }; }
     if (o.id === "stop") hideHighlights(); else if (o.id) playItem({ src:"svt", id: String(o.id), title: o.now || "Direkt", program: o.name || "SVT", secs: 4 * 3600, room: o.room || "" }, "live"); }
+  // svtvid:{"id":"8z77Dx9","title":"Rapport"}  ett program eller avsnitt från SVT Play (sökningen i appen)
+  else if (c.startsWith("svtvid:")){ let o = {}; try { o = JSON.parse(c.slice(7)); } catch(e){} if (o.id) playItem({ src:"svt", id: String(o.id), title: o.title || "SVT Play", program: "SVT Play", secs: 4 * 3600 }, "svtplay"); }
   else if (c.startsWith("sp:")){ try { spDeck(JSON.parse(c.slice(3))); } catch(e){} }
   else if (c.startsWith("screen:")){ try { runScreen(JSON.parse(c.slice(7))); } catch(e){} }
 }
@@ -4326,7 +4362,7 @@ function hideHighlights(quick, keepAudio){
 // alltid har den senaste utan att någon behöver röra den. Det väntar tills det passar: inte mitt
 // i väckningen, och inte medan radion spelar i den här webbläsaren (då skulle ljudet avbrytas).
 // livstecken från skärmen i skåpet: kraschar Chromium (Aw, Snap!) slutar det, och hubben startar om webbläsaren
-if (LITE) setInterval(() => { fetch("/api/screenbeat?ping=1", { cache:"no-store" }).catch(() => {}); }, 20000);
+if (LITE) setInterval(() => { fetch("/api/screenbeat?ping=1&fps=" + PERF.fps + "&low=" + (PERF.low ? 1 : 0), { cache:"no-store" }).catch(() => {}); }, 20000);
 function watchVersion(){
   let mine = "";
   const check = async () => {

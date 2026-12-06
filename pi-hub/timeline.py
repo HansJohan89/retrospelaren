@@ -243,8 +243,13 @@ class Timeline:
                 cfg["schedules"] = list(cfg["schedules"]) + [alarm_schedule(a) for a in cfg["alarms"]]
                 self.cfg = cfg
                 self.cfg_at = time.time()
+                self.cfg_fails = 0
             except Exception as e:
-                self.log("(varning: kunde inte hämta scener och tider: %s)" % e)
+                # enstaka missar (t.ex. medan servern startar om) märks inte: den senaste konfigurationen
+                # används och nästa fråga försöker igen. Varna först när det håller i sig.
+                self.cfg_fails = getattr(self, "cfg_fails", 0) + 1
+                if self.cfg_fails == 3:
+                    self.log("(varning: kunde inte hämta scener och tider tre gånger i rad: %s; använder den senaste)" % e)
         return self.cfg
 
     def scene(self, sid, fresh=True):
@@ -402,7 +407,13 @@ class Timeline:
                         dev.join(co)
             for uid, sn in snaps.items():
                 was = str(getattr(sn, "transport_state", "")).upper()
-                sn.restore(fade=False)
+                try:
+                    sn.restore(fade=False)
+                except Exception as e:
+                    # 701 = Sonos kan inte gå tillbaka till det som var (t.ex. inget spelades, eller TV-ljud):
+                    # inget att återställa, och volym och grupper sätts ändå tillbaka nedan
+                    if "701" not in str(e):
+                        raise
                 if was != "PLAYING":
                     try:
                         sn.device.pause()
@@ -517,8 +528,14 @@ class Timeline:
             for m in ph.get("moods") or []:
                 if m.get("group"):
                     threading.Thread(target=self.lights.run_scene, args=(str(m.get("group")), str(m.get("mood") or ""), not m.get("mood")), daemon=True).start()
-        self._apply_lights(run, ph.get("lights") or {}, resume, force)
-        self._apply_music(run, ph.get("music") or {}, resume)
+        # ljus och musik samtidigt (förut väntade musiken tills alla lampor fått sitt läge)
+        m = ph.get("music") or {}
+        if m.get("do") and resume is None:
+            threading.Thread(target=self._apply_music, args=(run, m, None), daemon=True).start()
+            self._apply_lights(run, ph.get("lights") or {}, resume, force)
+        else:
+            self._apply_lights(run, ph.get("lights") or {}, resume, force)
+            self._apply_music(run, m, resume)
         if resume is None and ph.get("scene") and str(ph.get("scene")) != run.id:
             threading.Thread(target=self.start, args=(ph.get("scene"), "från scenen " + run.name), daemon=True).start()
 
@@ -527,6 +544,7 @@ class Timeline:
         if not lamps:
             return
         now, direct, fading = time.time(), {}, {}
+        self.effects.stop_many(list(lamps))
         for lid, s in lamps.items():
             # en lampa som får ett nytt läge slutar med sin effekt; har läget en effekt startar den
             self.effects.stop_lamp(lid)

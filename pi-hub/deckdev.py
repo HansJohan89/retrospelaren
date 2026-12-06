@@ -134,12 +134,24 @@ class DeckRuntime:
         self.hub.heartbeat_now()
 
     def _dev_call(self, fn):
+        """Ett anrop till enheten. En enstaka timeout (USB upptagen en stund) ger ett nytt försök i
+        stället för att kopplingen släpps; förut tappades den med några minuters mellanrum och alla
+        knappbilder ritades om."""
         if self.dev is None:
             return
-        try:
-            fn(self.dev)
-        except Exception as e:
-            self._drop(e)
+        for attempt in range(3):
+            try:
+                fn(self.dev)
+                self.dev_fails = 0
+                return
+            except Exception as e:
+                timeout = "timed out" in str(e).lower() or "timeout" in type(e).__name__.lower()
+                if timeout and attempt < 2:
+                    self.dev_fails = getattr(self, "dev_fails", 0) + 1
+                    time.sleep(0.25 * (attempt + 1))
+                    continue
+                self._drop(e)
+                return
 
     def _apply_brightness(self):
         self._dev_call(lambda d: d.set_brightness(0 if self.asleep else int(self.bri)))
