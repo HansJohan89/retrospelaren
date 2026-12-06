@@ -1262,6 +1262,9 @@ def sport_day(day=None):
                     "img": e.get("imageLandscape") or "", "channels": chans, "providers": provs, "svt": svt})
     out.sort(key=lambda x: x.get("at") or 0)
     res = {"items": out, "day": day or "", "source": "tv.nu"}
+    if not out:
+        sched = st.get("sportPageSchedule")
+        print("[sport] inga sändningar: sidan %d tecken, schema %s (%s)" % (len(page), type(sched).__name__, len(sched or {})), flush=True)
     TV_CACHE[key] = (time.time(), res)
     return res
 
