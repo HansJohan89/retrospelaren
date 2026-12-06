@@ -1111,7 +1111,7 @@ def svt_channels():
               "desc": "", "progress": None, "start": "", "end": "", "next": [], "pause": False}
         r = running.get(cid) or {}
         items = sched.get(cid) or []
-        live = next((i for i, x in enumerate(items) if x.get("state") == "live"), None)
+        live = next((i for i, x in enumerate(items) if x.get("state") in ("running", "live")), None)
         cur = items[live] if live is not None else {}
         title = (r.get("name") or cur.get("name") or "").strip()
         if title:
