@@ -37,7 +37,9 @@ export abstract class FloorItem extends Item {
 
   /** Take action after a resize */
   public resized(): void {
-    this.position.y = this.halfSize.y
+    // Hemmet: saker kan stå på en möbel (lyft i cm, t.ex. en bordslampa på ett sideboard)
+    const ex: any = (this.metadata as any).extra
+    this.position.y = this.halfSize.y + ((ex && +ex.lift) || 0)
   }
 
   /** */

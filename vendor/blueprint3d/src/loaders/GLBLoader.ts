@@ -151,6 +151,7 @@ export class GLBLoader {
         if (mat.map) {
           phongMat.map = mat.map
         }
+        phongMat.name = mat.name   // Hemmet: materialnamnen används för färgval och lampsken
 
         return phongMat
       }

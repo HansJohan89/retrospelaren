@@ -109,8 +109,8 @@ body.m3d .cvhint{display:none}
   </div>
 </div>
 <div id="toast"></div>
-<script src="/assets/hem/bp3d.js?v=1"></script>
-<script src="/assets/hem/hem3d.js?v=1"></script>
+<script src="/assets/hem/bp3d.js?v=2"></script>
+<script src="/assets/hem/hem3d.js?v=2"></script>
 <script>
 "use strict";
 const $ = s => document.querySelector(s);
@@ -195,7 +195,7 @@ setInterval(() => { const d = new Date(); $("#clk").textContent = pad2(d.getHour
 // =====================================================================================
 // Redigeraren (blueprint3d): rita väggarna i 2D, möblera och koppla enheterna i 3D
 // =====================================================================================
-const E = { bp: null, sel: null, room: null, wall: null, rooms: {}, cam: null, saved: "", auth: null, sort: "tak", spk: "symfonisk", fp: "draw" };
+const E = { bp: null, sel: null, room: null, wall: null, rooms: {}, cam: null, saved: "", auth: null, sort: "p-kon", spk: "symfonisk", fp: "draw" };
 function edInit(){
   if (E.bp) return;
   H.setupConfig();
@@ -215,6 +215,7 @@ function edInit(){
       E.keepPos = false;
       t.getController().setSelectedObject(it); t.needsUpdate();
     }
+    H.applyMats(it); t.needsUpdate();
     drawPal(); });
   E.bp.model.floorplan.fireOnUpdatedRooms(() => { if (document.body.classList.contains("m2d")) drawPal(); });
   // zooma ritningen med scrollhjulet
@@ -298,13 +299,19 @@ function addEntry(e, extra){
   toast(e[0] + " · dra den dit den ska stå");
 }
 function addCat(ci, ii){ addEntry(H.CATALOG[ci][1][ii]); }
-function lampItems(){ return E.bp ? E.bp.model.scene.getItems().filter(i => i.metadata.extra && i.metadata.extra.ref) : []; }
+function lampItems(){ return E.bp ? E.bp.model.scene.getItems().filter(i => i.metadata.extra && i.metadata.extra.dev === "lamp") : []; }
+function placedRefs(){ return new Set(lampItems().flatMap(i => H.refsOf(i.metadata.extra))); }
 function addLamp(id){
-  const ex = lampItems().find(i => i.metadata.extra.dev === "lamp" && String(i.metadata.extra.ref) === String(id));
+  const ex = lampItems().find(i => H.refsOf(i.metadata.extra).includes(String(id)));
   if (ex){ mode("3d"); E.bp.three.getController().setSelectedObject(ex); return; }
   const L = (D.st.lamps || []).find(l => String(l.id) === String(id)) || {};
-  const sort = L.tapo ? "list" : E.sort;
-  addEntry(H.LAMPS[sort], { dev: "lamp", ref: String(id), sort, name: L.name || "" });
+  const sort = L.tapo ? "ljuslist" : E.sort;
+  addEntry(H.LAMPS[sort], { dev: "lamp", refs: [String(id)], sort, name: "" });
+}
+function addFixture(){ addEntry(H.LAMPS[E.sort], { dev: "lamp", refs: [], sort: E.sort, name: "" }); }
+function lampSelect(){
+  const groups = {}; Object.entries(H.LAMPS).forEach(([k, v]) => (groups[v[5]] = groups[v[5]] || []).push([k, v[0]]));
+  return `<select onchange="E.sort=this.value">${Object.entries(groups).map(([g, l]) => `<optgroup label="${esc(g)}">${l.map(([k, n]) => `<option value="${k}"${E.sort === k ? " selected" : ""}>${esc(n)}</option>`).join("")}</optgroup>`).join("")}</select>`;
 }
 function addSpeaker(room){ addEntry(H.SPEAKERS[E.spk], { dev: "speaker", ref: room, sort: E.spk }); }
 function addSpecial(k){ addEntry(H.SPECIAL[k], { dev: k, ref: k === "blaupunkt" ? ((D.st.speakers || []).find(s => /vardag/i.test(s)) || "") : "" }); }
@@ -324,12 +331,14 @@ function drawPal(){
       <div class="hint">Namnen syns på planen och när du trycker på ett rum.</div>`;
     return;
   }
-  const placed = new Set(lampItems().map(i => String(i.metadata.extra.ref)));
+  const placed = placedRefs();
   const lamps = (D.st.lamps || []).filter(l => !l.outlet).slice().sort((a, b) => String(a.room + a.name).localeCompare(String(b.room + b.name), "sv"));
   const has = k => E.bp && E.bp.model.scene.getItems().some(i => i.metadata.extra && i.metadata.extra.dev === k);
   $("#pal").innerHTML = `<h4>Enheter</h4>
     <details open><summary>Lampor ${lamps.filter(l => placed.has(String(l.id))).length}/${lamps.length}</summary>
-      <div style="padding:0 10px 6px"><div class="fl"><label>Sort när du lägger till</label><select onchange="E.sort=this.value">${Object.entries(H.LAMPS).filter(([k]) => k !== "list").map(([k, v]) => `<option value="${k}"${E.sort === k ? " selected" : ""}>${v[0]}</option>`).join("")}</select></div></div>
+      <div style="padding:0 10px 6px"><div class="fl"><label>Armatur (${Object.keys(H.LAMPS).length} sorter)</label>${lampSelect()}</div>
+        <button class="pb" style="width:100%" onclick="addFixture()">＋ Lägg till armaturen (koppla lampor sen)</button>
+        <div class="hint">Eller klicka på en lampa nedan: den läggs till med armaturen ovan. En spotlist med tre spottar kopplar du till tre lampor.</div></div>
       <div class="pg">${lamps.map(l => `<button class="pb${placed.has(String(l.id)) ? " done" : ""}" onclick="addLamp('${esc(l.id)}')" title="${esc(l.room || "")}">${placed.has(String(l.id)) ? "✓ " : "＋ "}${esc(l.name)}<br><span style="font-size:10.5px;color:var(--mut)">${esc(l.room || "")}</span></button>`).join("") || `<div class="hint">Hämtar lamporna…</div>`}</div></details>
     <details><summary>Sonos</summary>
       <div style="padding:0 10px 6px"><div class="fl"><label>Sort</label><select onchange="E.spk=this.value">${Object.entries(H.SPEAKERS).map(([k, v]) => `<option value="${k}"${E.spk === k ? " selected" : ""}>${v[0]}</option>`).join("")}</select></div></div>
@@ -353,13 +362,20 @@ function drawProps(){
     const it = E.sel, ex = it.metadata.extra || {}, w = Math.round(it.getWidth()), d = Math.round(it.getDepth()), h = Math.round(it.getHeight());
     let s = `<h4>${esc(it.metadata.itemName || "Möbel")}</h4>`;
     if (ex.dev === "lamp"){
-      s += `<div class="fl"><label>Lampa i systemet</label><select onchange="setExtra('ref',this.value)"><option value="">– inte kopplad –</option>${(D.st.lamps || []).filter(l => !l.outlet).map(l => `<option value="${esc(l.id)}"${String(ex.ref) === String(l.id) ? " selected" : ""}>${esc(l.name)} (${esc(l.room || "")})</option>`).join("")}</select></div>
-        <div class="fl"><label>Sort</label><select onchange="changeSort(this.value)">${Object.entries(H.LAMPS).map(([k, v]) => `<option value="${k}"${ex.sort === k ? " selected" : ""}>${v[0]}</option>`).join("")}</select></div>
-        <button class="pb wide" style="width:100%;margin:4px 0" onclick="blink()">Blinka lampan (hitta den)</button>`;
+      const spec = H.lampSpec(ex.sort), n = H.lampPts(spec).length, refs = H.refsOf(ex), opts = (sel) => `<option value="">– inte kopplad –</option>${(D.st.lamps || []).filter(l => !l.outlet).map(l => `<option value="${esc(l.id)}"${String(sel) === String(l.id) ? " selected" : ""}>${esc(l.name)} (${esc(l.room || "")})</option>`).join("")}`;
+      s += `<div class="fl"><label>Namn på armaturen (valfritt)</label><input value="${esc(ex.name || "")}" placeholder="${esc(it.metadata.itemName)}" oninput="setExtra('name',this.value,true)"></div>
+        <div class="fl"><label>Sort</label><select onchange="changeSort(this.value)">${Object.entries(H.LAMPS).map(([k, v]) => `<option value="${k}"${H.lampSpec(ex.sort) === v ? " selected" : ""}>${esc(v[5] + ": " + v[0])}</option>`).join("")}</select></div>`;
+      for (let i = 0; i < n; i++) s += `<div class="fl"><label>${n > 1 ? "Spot " + (i + 1) : "Lampa i systemet"}</label><select onchange="setRef(${i},this.value)">${opts(refs[i])}</select></div>`;
+      s += `<div class="pg" style="padding:0;margin:6px 0"><button class="pb" onclick="blink()">Blinka (hitta den)</button><button class="pb" onclick="ctlLamp()">Styr ljus och färg</button></div>`;
     }
     if (ex.dev === "speaker" || ex.dev === "blaupunkt")
       s += `<div class="fl"><label>${ex.dev === "blaupunkt" ? "Musiken spelas i (Sonos-rum)" : "Sonos-rum"}</label><select onchange="setExtra('ref',this.value)"><option value="">–</option>${(D.st.speakers || []).map(x => `<option${ex.ref === x ? " selected" : ""}>${esc(x)}</option>`).join("")}</select></div>`;
-    s += `<div class="f3"><div class="fl"><label>Bredd cm</label><input type="number" value="${w}" onchange="resize()" id="rW"></div><div class="fl"><label>Djup cm</label><input type="number" value="${d}" onchange="resize()" id="rD"></div><div class="fl"><label>Höjd cm</label><input type="number" value="${h}" onchange="resize()" id="rH"></div></div>
+    const mn = H.matNames(it);
+    if (mn.length){ const mats = Array.isArray(it.material) ? it.material : [it.material];
+      s += `<h4>Färger</h4><div class="f3">${mn.map(n => { const m = mats.find(x => x.name === n); return `<div class="fl"><label>${esc(H.MAT_NAMES[n] || n)}</label><input type="color" value="#${m.color.getHexString()}" oninput="setMat(${esc(JSON.stringify(n))},this.value)"></div>`; }).join("")}</div>
+        <button class="pb" style="width:100%" onclick="resetMats()">Ursprungliga färger</button>`; }
+    if (it.metadata.itemType === 1) s += `<div class="fl"><label>Höjd över golvet (cm) – t.ex. en bordslampa på ett sideboard</label><input type="number" value="${Math.round(+(ex.lift || 0))}" onchange="setLift(+this.value)"></div>`;
+    s += `<h4>Mått och läge</h4><div class="f3"><div class="fl"><label>Bredd cm</label><input type="number" value="${w}" onchange="resize()" id="rW"></div><div class="fl"><label>Djup cm</label><input type="number" value="${d}" onchange="resize()" id="rD"></div><div class="fl"><label>Höjd cm</label><input type="number" value="${h}" onchange="resize()" id="rH"></div></div>
       <div class="pg" style="padding:0;margin-top:8px"><button class="pb" onclick="rot(-90)">↺ Vrid 90°</button><button class="pb" onclick="rot(90)">↻ Vrid 90°</button>
       <button class="pb" onclick="dupItem()">Kopiera</button><button class="pb${it.fixed ? " on" : ""}" onclick="E.sel.setFixed(!E.sel.fixed);drawProps()">${it.fixed ? "Låst" : "Lås fast"}</button>
       <button class="pb wide danger" onclick="delItem()">Ta bort</button></div>`;
@@ -369,19 +385,31 @@ function drawProps(){
     const r = E.room, u = r.getUuid(), cur = (r.getTexture() || {}).url || "";
     P.innerHTML = `<h4>Rum</h4><div class="fl"><label>Namn</label><input value="${esc((E.rooms[u] || {}).name || "")}" oninput="nameRoom('${u}',this.value)" placeholder="t.ex. Vardagsrum"></div>
       <div class="hint">${area(r).toFixed(1)} m²</div>
-      <h4>Golv</h4><div class="sw">${H.FLOORS.map(([k, n]) => `<button class="${cur.includes(k) ? "on" : ""}" style="background-image:url(${A + k}.jpg)" onclick="floorTex('${k}')">${esc(n)}</button>`).join("")}</div>`;
+      <h4>Golv (${H.FLOORS.length})</h4><div class="sw">${H.FLOORS.map(([k, n]) => `<button class="${cur.endsWith("/" + k + ".jpg") ? "on" : ""}" style="background-image:url(${A + k}.jpg)" onclick="floorTex('${k}')">${esc(n)}</button>`).join("")}</div>
+      <div class="fl"><label>Eller en egen golvfärg</label><input type="color" value="#9a7b5a" onchange="floorColor(this.value)"></div>
+      <h4>Väggarna i rummet</h4><div class="sw">${H.WALL_COLORS.map(c => `<button style="background:${c}" onclick="roomWalls(H.colorTex('${c}'))"></button>`).join("")}</div>
+      <div class="fl"><label>Egen väggfärg för hela rummet</label><input type="color" value="#ece4d6" onchange="roomWalls(H.colorTex(this.value))"></div>`;
     return;
   }
   if (E.wall){
-    P.innerHTML = `<h4>Vägg</h4><div class="hint">Färgen gäller den här sidan av väggen.</div><div class="sw">${H.WALLS.map(([k, n]) => `<button style="background-image:url(${A + k}.jpg)" onclick="wallTex('${k}')">${esc(n)}</button>`).join("")}</div>
-      <button class="pb" style="width:100%;margin-top:10px" onclick="wallTexAll()">Samma färg på alla väggar i huset</button>`;
+    P.innerHTML = `<h4>Vägg</h4>
+      <div class="fl"><label>Gäller</label><select id="wScope"><option value="side">den här sidan av väggen</option><option value="room">alla väggar i rummet</option><option value="all">alla väggar i huset</option></select></div>
+      <h4>Färg</h4><div class="sw">${H.WALL_COLORS.map(c => `<button style="background:${c}" onclick="wallApply(H.colorTex('${c}'))"></button>`).join("")}</div>
+      <div class="fl"><label>Egen färg</label><input type="color" value="#ece4d6" onchange="wallApply(H.colorTex(this.value))"></div>
+      <h4>Tapet, kakel och panel</h4><div class="sw">${H.WALLS.map(([k, n]) => `<button style="background-image:url(${A + k}.jpg)" onclick="wallApply('${A + k}.jpg')">${esc(n)}</button>`).join("")}</div>`;
     return;
   }
   P.innerHTML = document.body.classList.contains("m2d")
     ? `<h4>Ritningen</h4><div class="hint">Måtten står på väggarna. När väggarna är klara: gå till Möblera (3D).</div>`
     : `<h4>Ingenting markerat</h4><div class="hint">Klicka på en möbel, ett golv eller en vägg för att ändra den.<br><br>Lägg till lampor, Sonos, Blaupunkt och möbler till vänster. Nya saker hamnar mitt i rummet; dra dem dit de ska.<br><br>Tryck <b>Använd den här vinkeln på Nest Hub</b> när vyn ser ut som du vill ha den där.</div>`;
 }
-function setExtra(k, v){ const ex = E.sel.metadata.extra = Object.assign({}, E.sel.metadata.extra || {}); ex[k] = v; drawPal(); }
+function setExtra(k, v, quiet){ const ex = E.sel.metadata.extra = Object.assign({}, E.sel.metadata.extra || {}); ex[k] = v; if (!quiet) drawPal(); }
+function setRef(i, v){ const ex = E.sel.metadata.extra = Object.assign({}, E.sel.metadata.extra || {}); const r = H.refsOf(ex); r[i] = v; ex.refs = r; delete ex.ref; drawPal(); }
+function setMat(n, v){ const it = E.sel, ex = it.metadata.extra = Object.assign({}, it.metadata.extra || {}); ex.mats = Object.assign({}, ex.mats || {}, { [n]: v }); H.applyMats(it); E.bp.three.needsUpdate(); }
+function resetMats(){ const it = E.sel, ex = it.metadata.extra = Object.assign({}, it.metadata.extra || {}); delete ex.mats; H.applyMats(it); E.bp.three.needsUpdate(); drawProps(); }
+function setLift(v){ const it = E.sel, ex = it.metadata.extra = Object.assign({}, it.metadata.extra || {}); ex.lift = Math.max(0, Math.min(240, v || 0)); it.position.y = it.halfSize.y + ex.lift; E.bp.three.needsUpdate(); }
+function ctlLamp(){ const it = E.sel, ex = it && it.metadata.extra, ids = H.refsOf(ex).filter(Boolean); if (!ids.length){ toast("Koppla armaturen till en lampa först"); return; }
+  if (ids.length > 1) view.fixtureSheet(it, 0); else view.lampSheet(ids[0], it); }
 function resize(){ const w = +$("#rW").value, d = +$("#rD").value, h = +$("#rH").value; if (w > 1 && d > 1 && h > 1){ E.sel.resize(h, w, d); E.bp.three.needsUpdate(); } }
 function rot(deg){ const it = E.sel; if (!it) return; it.rotation.y += deg * Math.PI / 180; if (it.placeInRoom && it.metadata.itemType >= 2 && it.metadata.itemType <= 7){} E.bp.three.needsUpdate(); }
 function delItem(){ if (!E.sel) return; E.sel.removeFromScene(); E.sel = null; E.bp.three.needsUpdate(); drawProps(); drawPal(); }
@@ -390,18 +418,29 @@ function dupItem(){
   E.adding = true; E.keepPos = true; E.bp.model.scene.addItem(m.itemType, m.modelUrl, Object.assign({}, m, { extra: m.extra ? Object.assign({}, m.extra, m.extra.dev === "lamp" ? { ref: "" } : {}) : null }), p, it.rotation.y, it.scale.clone(), false);
 }
 function changeSort(sort){
-  const it = E.sel; if (!it) return; const ex = Object.assign({}, it.metadata.extra, { sort }), e = H.LAMPS[sort], s = H.scaleOf(e), url = A + e[1] + ".glb", p = it.position.clone();
+  const it = E.sel; if (!it) return; const ex = Object.assign({}, it.metadata.extra, { sort, refs: H.refsOf(it.metadata.extra) }), e = H.LAMPS[sort], s = H.scaleOf(e), url = A + e[1] + ".glb", p = it.position.clone(); delete ex.ref;
   it.removeFromScene(); E.adding = true; E.keepPos = true;
   E.bp.model.scene.addItem(e[2], url, { itemName: e[0], itemType: e[2], modelUrl: url, resizable: true, extra: ex }, e[2] === 1 ? p : undefined, it.rotation.y, new THREE.Vector3(s, s, s));
 }
-function floorTex(k){ E.room.setTexture(A + k + ".jpg", false, k === "golv-schack" ? 120 : 160); E.bp.three.needsUpdate(); drawProps(); }
-function wallTex(k){ E.wall.setTexture(A + k + ".jpg", true, 0); E.bp.three.needsUpdate(); }
-function wallTexAll(){ const k = prompt("Vilken färg? (" + H.WALLS.map(w => w[1]).join(", ") + ")", "Vit"); const w = H.WALLS.find(x => x[1].toLowerCase() === String(k || "").trim().toLowerCase()); if (!w) return;
-  E.bp.model.floorplan.getWalls().forEach(wl => { [wl.frontEdge, wl.backEdge].forEach(he => he && he.setTexture(A + w[0] + ".jpg", true, 0)); }); E.bp.three.needsUpdate(); }
+const redraw = () => { E.bp.three.needsUpdate(); [300, 1000, 2500].forEach(t => setTimeout(() => E.bp.three.needsUpdate(), t)); };   // bilderna laddas efter en stund
+function floorTex(k){ E.room.setTexture(A + k + ".jpg", false, /schack|kakel-stor|skiffer/.test(k) ? 120 : /hexagon|kakel/.test(k) ? 100 : 160); redraw(); drawProps(); }
+function floorColor(c){ E.room.setTexture(H.colorTex(c), false, 100); E.bp.three.needsUpdate(); }
+// väggarnas insidor i ett rum (blueprint3d går runt rummet kant för kant)
+function roomEdges(r){ const out = []; let e = r && r.edgePointer, n = 0; while (e && n++ < 200){ out.push(e); e = e.next; if (e === r.edgePointer) break; } return out; }
+function roomWalls(url){ roomEdges(E.room).forEach(he => he.setTexture(url, true, 0)); redraw(); }
+function wallApply(url){
+  const sc = ($("#wScope") || {}).value || "side";
+  if (sc === "side") E.wall.setTexture(url, true, 0);
+  else if (sc === "room") roomEdges(E.wall.room).forEach(he => he.setTexture(url, true, 0));
+  else E.bp.model.floorplan.getRooms().forEach(r => roomEdges(r).forEach(he => he.setTexture(url, true, 0)));
+  redraw();
+}
 function blink(){
-  const ex = E.sel && E.sel.metadata.extra; if (!ex || !ex.ref) return; const id = ex.ref, s = (D.st.states || {})[String(id)] || {};
-  [[0, { on: true, dim: 100 }], [900, { on: true, dim: 5 }], [1800, { on: true, dim: 100 }], [2900, s.on ? Object.assign({}, s) : { on: false }]].forEach(([t, v]) => setTimeout(() => send("lamps-set:" + JSON.stringify({ [id]: v })), t));
-  toast("Lampan blinkar");
+  const ids = H.refsOf(E.sel && E.sel.metadata.extra).filter(Boolean); if (!ids.length){ toast("Koppla armaturen till en lampa först"); return; }
+  const m = (f) => { const o = {}; ids.forEach(id => o[id] = f(id)); return o; }, st = id => (D.st.states || {})[String(id)] || {};
+  [[0, () => ({ on: true, dim: 100 })], [900, () => ({ on: true, dim: 5 })], [1800, () => ({ on: true, dim: 100 })], [2900, id => st(id).on ? Object.assign({}, st(id)) : { on: false }]]
+    .forEach(([t, f]) => setTimeout(() => send("lamps-set:" + JSON.stringify(m(f))), t));
+  toast(ids.length > 1 ? "Lamporna blinkar" : "Lampan blinkar");
 }
 
 // ---------- start ----------

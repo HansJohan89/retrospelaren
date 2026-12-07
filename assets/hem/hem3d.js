@@ -3,7 +3,10 @@
    Visas på /hem (datorn) och på Nest Hub (nestapp.html).
 
    home (GET /api/home): {v: 2, bp: "<blueprint3d-planen>", rooms: {rummets id: {name}}, cam: {pos, target}}
-   Enheterna är möbler med metadata.extra = {dev: "lamp"|"speaker"|"blaupunkt"|"nesthub", ref, sort}.
+   Enheterna är möbler med metadata.extra:
+     {dev: "lamp", refs: [lampans id per ljuspunkt], name}   en armatur kan ha flera lampor (t.ex. en spotlist med tre spottar)
+     {dev: "speaker"|"blaupunkt", ref: Sonos-rummet}, {dev: "nesthub"}
+   Alla möbler: extra.mats = {materialnamn: "#färg"}, extra.lift = cm över golvet (bordslampa på ett sideboard).
 
    new Hem3D(el, {big, send(cmd), data() -> {st, rooms, vals}, toast}) ; .setHome(h) ; .update() */
 (function(){
@@ -11,35 +14,52 @@
 const B = window.BP3D, THREE = B && B.THREE, A = "/assets/hem/";
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
 
-// ---- möbler (Kenney Furniture Kit, CC0) och egna modeller. [namn, fil, typ, skala efter "h"öjd/"w"idd i cm, modellens mått i m]
+// modellernas mått och ljuspunkter (assets/hem/models.json, görs av vendor/blueprint3d/mk3.mjs)
+let MODELS = {};
+const modelsReady = fetch(A + "models.json").then(r => r.json()).then(j => { MODELS = j || {}; }).catch(() => {});
+
+// ---- möbler: [namn, fil, typ, skala efter "h"öjd/"w"idd i cm (eller "s" = fast skala), modellens mått i m]
 // typ: 1 golv, 2 vägg, 3 i väggen (fönster), 7 i väggen från golvet (dörr), 8 platt på golvet (matta), 9 mot väggen
+// k- = Kenney Furniture Kit (CC0), m- = egna modeller
 const CATALOG = [
-  ["Vardagsrum", [
-    ["Soffa", "k-loungeSofa", 1, "h", 82, .46], ["Lång soffa", "k-loungeSofaLong", 1, "h", 82, .46], ["Hörnsoffa", "k-loungeSofaCorner", 1, "h", 82, .46],
+  ["Soffor och fåtöljer", [
+    ["Soffa, 3-sits", "m-soffa3", 1, "s", 1], ["Divansoffa", "m-divansoffa", 1, "s", 1], ["Fåtölj, klassisk", "m-fatolj", 1, "s", 1], ["Sittpuff", "m-puff", 1, "s", 1],
+    ["Soffa, rak", "k-loungeSofa", 1, "h", 82, .46], ["Lång soffa", "k-loungeSofaLong", 1, "h", 82, .46], ["Hörnsoffa", "k-loungeSofaCorner", 1, "h", 82, .46],
     ["Designsoffa", "k-loungeDesignSofa", 1, "h", 75, .4], ["Hörnsoffa, design", "k-loungeDesignSofaCorner", 1, "h", 75, .4], ["Fåtölj", "k-loungeChair", 1, "h", 82, .46],
     ["Vilfåtölj", "k-loungeChairRelax", 1, "h", 100, .63], ["Designfåtölj", "k-loungeDesignChair", 1, "h", 75, .4], ["Fotpall", "k-loungeSofaOttoman", 1, "h", 42, .23],
+    ["Bänk med dyna", "k-benchCushion", 1, "h", 48, .46], ["Låg bänk", "k-benchCushionLow", 1, "h", 42, .2]
+  ]],
+  ["Bord", [
     ["Soffbord", "k-tableCoffee", 1, "h", 42, .23], ["Soffbord, glas", "k-tableCoffeeGlass", 1, "h", 42, .23], ["Litet soffbord", "k-tableCoffeeSquare", 1, "h", 42, .23],
-    ["Sidobord", "k-sideTable", 9, "h", 55, .384], ["TV-bänk", "k-cabinetTelevision", 9, "h", 50, .31], ["TV-bänk med luckor", "k-cabinetTelevisionDoors", 9, "h", 50, .31],
-    ["Bokhylla", "k-bookcaseOpen", 9, "h", 190, .88], ["Låg bokhylla", "k-bookcaseOpenLow", 9, "h", 85, .4], ["Bred bokhylla", "k-bookcaseClosedWide", 9, "h", 180, .79],
-    ["Krukväxt", "k-pottedPlant", 1, "h", 110, .654], ["Matta", "k-rugRectangle", 8, "w", 200, 1.57], ["Rundad matta", "k-rugRounded", 8, "w", 200, 1.57],
-    ["Rund matta", "k-rugRound", 8, "w", 160, .92], ["Kvadratisk matta", "k-rugSquare", 8, "w", 160, .904], ["Dörrmatta", "k-rugDoormat", 8, "w", 80, .429],
-    ["Bänk", "k-benchCushion", 1, "h", 48, .46], ["Takfläkt", "k-ceilingFan", 2, "h", 25, .134]
+    ["Litet glasbord", "k-tableCoffeeGlassSquare", 1, "h", 42, .23], ["Sidobord", "k-sideTable", 9, "h", 55, .384], ["Sidobord med lådor", "k-sideTableDrawers", 9, "h", 55, .384],
+    ["Matbord", "k-table", 1, "h", 75, .327], ["Matbord med duk", "k-tableCloth", 1, "h", 75, .327], ["Matbord, kryssben", "k-tableCross", 1, "h", 75, .347],
+    ["Runt matbord", "k-tableRound", 1, "h", 75, .367], ["Glasbord", "k-tableGlass", 1, "h", 75, .327], ["Skrivbord", "k-desk", 9, "h", 74, .384], ["Hörnskrivbord", "k-deskCorner", 9, "h", 74, .384]
+  ]],
+  ["Stolar", [
+    ["Stol", "k-chair", 1, "h", 88, .47], ["Stol med dyna", "k-chairCushion", 1, "h", 88, .46], ["Modern stol", "k-chairModernCushion", 1, "h", 88, .46],
+    ["Stol, ramdesign", "k-chairModernFrameCushion", 1, "h", 88, .46], ["Rundad stol", "k-chairRounded", 1, "h", 88, .455], ["Kontorsstol", "k-chairDesk", 1, "h", 100, .608],
+    ["Barstol", "k-stoolBar", 1, "h", 75, .435], ["Barstol, kantig", "k-stoolBarSquare", 1, "h", 75, .405]
+  ]],
+  ["Förvaring och TV", [
+    ["Sideboard", "m-skank", 9, "s", 1], ["Vitrinskåp", "m-vitrin", 9, "s", 1], ["Byrå", "m-byra", 9, "s", 1], ["TV-bänk", "k-cabinetTelevision", 9, "h", 50, .31],
+    ["TV-bänk med luckor", "k-cabinetTelevisionDoors", 9, "h", 50, .31], ["Bokhylla", "k-bookcaseOpen", 9, "h", 190, .88], ["Låg bokhylla", "k-bookcaseOpenLow", 9, "h", 85, .4],
+    ["Bred bokhylla", "k-bookcaseClosedWide", 9, "h", 180, .79], ["Garderob", "k-bookcaseClosedDoors", 9, "h", 200, .85], ["Skåp", "k-bookcaseClosed", 9, "h", 190, .85],
+    ["Vägghylla med böcker", "m-vagghylla", 2, "s", 1], ["TV på väggen", "m-tv-vagg", 2, "s", 1], ["TV på fot", "m-tv-fot", 1, "s", 1],
+    ["TV, vintage", "k-televisionVintage", 1, "h", 50, .27], ["Projektor", "m-projektor", 1, "s", 1], ["Projektorduk", "m-duk", 2, "s", 1], ["Radio", "k-radio", 1, "h", 30, .228]
+  ]],
+  ["Sovrum", [
+    ["Dubbelsäng", "k-bedDouble", 1, "w", 160, .956], ["Bred dubbelsäng", "k-bedDouble", 1, "w", 180, .956], ["Enkelsäng", "k-bedSingle", 1, "w", 90, .571],
+    ["Våningssäng", "k-bedBunk", 1, "w", 90, .571], ["Nattduksbord", "k-cabinetBedDrawerTable", 9, "h", 55, .263], ["Nattduksbord, låda", "k-cabinetBedDrawer", 9, "h", 55, .263],
+    ["Hatthylla", "k-coatRackStanding", 1, "h", 175, .77], ["Klädkrokar", "k-coatRack", 2, "h", 30, .28]
   ]],
   ["Kök", [
     ["Köksskåp", "k-kitchenCabinet", 9, "h", 90, .45], ["Lådskåp", "k-kitchenCabinetDrawer", 9, "h", 90, .45], ["Hörnskåp", "k-kitchenCabinetCornerInner", 9, "h", 90, .45],
-    ["Diskbänk", "k-kitchenSink", 9, "h", 90, .49], ["Spis", "k-kitchenStove", 9, "h", 90, .45], ["Spis, glaskeramik", "k-kitchenStoveElectric", 9, "h", 90, .45],
-    ["Kyl/frys", "k-kitchenFridgeLarge", 9, "h", 200, .92], ["Kylskåp", "k-kitchenFridge", 9, "h", 185, .92], ["Inbyggd kyl", "k-kitchenFridgeBuiltIn", 9, "h", 200, .869],
-    ["Överskåp", "k-kitchenCabinetUpper", 2, "h", 70, .39], ["Dubbelt överskåp", "k-kitchenCabinetUpperDouble", 2, "h", 70, .39], ["Köksfläkt", "k-hoodModern", 2, "h", 60, .4],
-    ["Köksbar", "k-kitchenBar", 1, "h", 95, .42], ["Barstol", "k-stoolBar", 1, "h", 75, .435], ["Matbord", "k-table", 1, "h", 75, .327], ["Matbord med duk", "k-tableCloth", 1, "h", 75, .327],
-    ["Runt matbord", "k-tableRound", 1, "h", 75, .367], ["Glasbord", "k-tableGlass", 1, "h", 75, .327], ["Stol", "k-chair", 1, "h", 88, .47], ["Stol med dyna", "k-chairCushion", 1, "h", 88, .46],
-    ["Modern stol", "k-chairModernCushion", 1, "h", 88, .46], ["Rundad stol", "k-chairRounded", 1, "h", 88, .455], ["Mikrovågsugn", "k-kitchenMicrowave", 1, "h", 30, .18],
-    ["Kaffebryggare", "k-kitchenCoffeeMachine", 1, "h", 35, .177]
-  ]],
-  ["Sovrum och arbetsrum", [
-    ["Dubbelsäng", "k-bedDouble", 1, "w", 160, .956], ["Enkelsäng", "k-bedSingle", 1, "w", 90, .571], ["Våningssäng", "k-bedBunk", 1, "w", 90, .571],
-    ["Nattduksbord", "k-cabinetBedDrawerTable", 9, "h", 55, .263], ["Garderob", "k-bookcaseClosedDoors", 9, "h", 200, .85], ["Skåp", "k-bookcaseClosed", 9, "h", 190, .85],
-    ["Skrivbord", "k-desk", 9, "h", 74, .384], ["Hörnskrivbord", "k-deskCorner", 9, "h", 74, .384], ["Kontorsstol", "k-chairDesk", 1, "h", 100, .608],
-    ["Datorskärm", "k-computerScreen", 1, "h", 45, .294], ["Hatthylla", "k-coatRackStanding", 1, "h", 175, .77], ["Klädhängare på väggen", "k-coatRack", 2, "h", 30, .28]
+    ["Hörnskåp, rundat", "k-kitchenCabinetCornerRound", 9, "h", 90, .45], ["Diskbänk", "k-kitchenSink", 9, "h", 90, .49], ["Spis", "k-kitchenStove", 9, "h", 90, .45],
+    ["Spis, glaskeramik", "k-kitchenStoveElectric", 9, "h", 90, .45], ["Kyl/frys", "k-kitchenFridgeLarge", 9, "h", 200, .92], ["Kylskåp", "k-kitchenFridge", 9, "h", 185, .92],
+    ["Inbyggd kyl", "k-kitchenFridgeBuiltIn", 9, "h", 200, .869], ["Liten kyl", "k-kitchenFridgeSmall", 9, "h", 85, .6], ["Köksö", "m-kokso", 1, "s", 1],
+    ["Överskåp", "k-kitchenCabinetUpper", 2, "h", 70, .39], ["Dubbelt överskåp", "k-kitchenCabinetUpperDouble", 2, "h", 70, .39], ["Lågt överskåp", "k-kitchenCabinetUpperLow", 2, "h", 35, .195],
+    ["Köksfläkt", "k-hoodModern", 2, "h", 60, .4], ["Köksfläkt, stor", "k-hoodLarge", 2, "h", 55, .37], ["Köksbar", "k-kitchenBar", 1, "h", 95, .42],
+    ["Mikrovågsugn", "k-kitchenMicrowave", 1, "h", 30, .18], ["Kaffebryggare", "k-kitchenCoffeeMachine", 1, "h", 35, .177], ["Brödrost", "k-toaster", 1, "h", 20, .13], ["Mixer", "k-kitchenBlender", 1, "h", 38, .228]
   ]],
   ["Badrum och tvätt", [
     ["Toalett", "k-toilet", 9, "h", 80, .451], ["Toalett, kantig", "k-toiletSquare", 9, "h", 80, .451], ["Handfat", "k-bathroomSink", 9, "h", 90, .56],
@@ -48,33 +68,101 @@ const CATALOG = [
     ["Kommod", "k-bathroomCabinetDrawer", 9, "h", 85, .472], ["Tvättmaskin", "k-washer", 9, "h", 85, .47], ["Torktumlare", "k-dryer", 9, "h", 85, .47],
     ["Tvätt och tork", "k-washerDryerStacked", 9, "h", 170, .94], ["Papperskorg", "k-trashcan", 1, "h", 45, .428]
   ]],
+  ["Värme, växter och dekor", [
+    ["Öppen spis", "m-oppenspis", 9, "s", 1], ["Kakelugn", "m-kakelugn", 9, "s", 1], ["Element", "m-element", 9, "s", 1], ["Piano", "m-piano", 9, "s", 1],
+    ["Fikus", "m-fikus", 1, "s", 1], ["Monstera", "m-monstera", 1, "s", 1], ["Krukväxt", "k-pottedPlant", 1, "h", 110, .654], ["Liten växt", "k-plantSmall1", 1, "h", 30, .14],
+    ["Liten växt 2", "k-plantSmall2", 1, "h", 30, .14], ["Tavla, varm", "m-tavla1", 2, "s", 1], ["Tavla, grön", "m-tavla2", 2, "s", 1], ["Helfigursspegel", "m-spegel", 2, "s", 1],
+    ["Gardin", "m-gardin", 2, "s", 1], ["Takfläkt", "k-ceilingFan", 2, "h", 25, .134], ["Böcker", "k-books", 1, "h", 20, .104], ["Kudde", "k-pillow", 1, "h", 40, .222]
+  ]],
+  ["Mattor", [
+    ["Matta", "k-rugRectangle", 8, "w", 200, 1.57], ["Matta, rundade hörn", "k-rugRounded", 8, "w", 200, 1.57], ["Rund matta", "m-matta-rund", 8, "s", 1],
+    ["Orientalisk matta", "m-matta-orient", 8, "s", 1], ["Randig matta", "m-matta-rand", 8, "s", 1], ["Kvadratisk matta", "k-rugSquare", 8, "w", 160, .904],
+    ["Liten rund matta", "k-rugRound", 8, "w", 120, .92], ["Dörrmatta", "k-rugDoormat", 8, "w", 80, .429]
+  ]],
   ["Dörrar och fönster", [
     ["Dörr", "k-doorway", 7, "h", 205, 1.01], ["Dörr, öppen", "k-doorwayOpen", 7, "h", 205, 1.01], ["Ytterdörr", "k-doorwayFront", 7, "h", 205, 1.01],
     ["Fönster", "fonster", 3, "s", 1], ["Brett fönster", "fonster-brett", 3, "s", 1]
   ]]
 ];
-// enheterna: lampsorter, högtalare, Blaupunkt och Nest Hub. ly = var ljuset sitter (cm över golvet)
+// ---- lampor: [namn, fil, typ, skala..., grupp]. Ljuspunkterna står i models.json (Kenney-lampornas räknas ut)
 const LAMPS = {
-  tak:   ["Taklampa", "taklampa", 1, "s", 1, 195], kupa: ["Taklampa, kupa", "taklampa-kupa", 1, "s", 1, 185], spot: ["Spotlist i taket", "spotlist", 1, "s", 1, 225],
-  golv:  ["Golvlampa", "k-lampRoundFloor", 1, "h", 160, .86, 150], golv2: ["Golvlampa, kantig", "k-lampSquareFloor", 1, "h", 160, .86, 150],
-  bord:  ["Bordslampa", "k-lampRoundTable", 1, "h", 45, .314, 40], bord2: ["Bordslampa, kantig", "k-lampSquareTable", 1, "h", 45, .29, 40],
-  vagg:  ["Vägglampa", "k-lampWall", 2, "h", 22, .093, 0], list: ["Ljuslist", "ljuslist", 1, "s", 1, 5]
+  // taklampor
+  "p-kon": ["Pendel, kon", "p-kon", 1, "s", 1, "Taklampor"], "p-glob": ["Pendel, opalglob", "p-glob", 1, "s", 1, "Taklampor"],
+  "p-trumma": ["Pendel, tygtrumma", "p-trumma", 1, "s", 1, "Taklampor"], "p-industri": ["Pendel, industri", "p-industri", 1, "s", 1, "Taklampor"],
+  "p-kupa": ["Pendel, kupa", "p-kupa", 1, "s", 1, "Taklampor"], "p-glodlampa": ["Glödlampa i sladd", "p-glodlampa", 1, "s", 1, "Taklampor"],
+  "p-kluster": ["Klusterlampa", "p-kluster", 1, "s", 1, "Taklampor"], "p-krona": ["Kristallkrona", "p-krona", 1, "s", 1, "Taklampor"],
+  "p-plafond": ["Plafond", "p-plafond", 1, "s", 1, "Taklampor"], "p-takspot": ["Inbyggd spot", "p-takspot", 1, "s", 1, "Taklampor"],
+  "spot-1": ["Spotlist, 1 spot", "spot-1", 1, "s", 1, "Spotlistor"], "spot-2": ["Spotlist, 2 spottar", "spot-2", 1, "s", 1, "Spotlistor"],
+  "spot-3": ["Spotlist, 3 spottar", "spot-3", 1, "s", 1, "Spotlistor"], "spot-4": ["Spotlist, 4 spottar", "spot-4", 1, "s", 1, "Spotlistor"],
+  // golvlampor
+  "g-bage": ["Båglampa", "g-bage", 1, "s", 1, "Golvlampor"], "g-tripod": ["Golvlampa, tripod", "g-tripod", 1, "s", 1, "Golvlampor"],
+  "g-glob": ["Golvlampa, glob", "g-glob", 1, "s", 1, "Golvlampor"], "g-uplight": ["Uplight", "g-uplight", 1, "s", 1, "Golvlampor"],
+  "g-klassisk": ["Golvlampa, klassisk", "g-klassisk", 1, "s", 1, "Golvlampor"], "k-lampRoundFloor": ["Golvlampa, rund", "k-lampRoundFloor", 1, "h", 160, .86, "Golvlampor"],
+  "k-lampSquareFloor": ["Golvlampa, kantig", "k-lampSquareFloor", 1, "h", 160, .86, "Golvlampor"],
+  // bordslampor (ställ dem på en möbel med "Höjd över golvet")
+  "b-svamp": ["Bordslampa, svamp", "b-svamp", 1, "s", 1, "Bordslampor"], "b-glob": ["Bordslampa, glob", "b-glob", 1, "s", 1, "Bordslampor"],
+  "b-klassisk": ["Bordslampa, klassisk", "b-klassisk", 1, "s", 1, "Bordslampor"], "b-arbetslampa": ["Arbetslampa", "b-arbetslampa", 1, "s", 1, "Bordslampor"],
+  "k-lampRoundTable": ["Bordslampa, rund", "k-lampRoundTable", 1, "h", 45, .314, "Bordslampor"], "k-lampSquareTable": ["Bordslampa, kantig", "k-lampSquareTable", 1, "h", 45, .29, "Bordslampor"],
+  // vägglampor
+  "v-glob": ["Vägglampa, glob", "v-glob", 2, "s", 1, "Vägglampor"], "v-upner": ["Vägglampa, upp/ned", "v-upner", 2, "s", 1, "Vägglampor"],
+  "v-arm": ["Vägglampa med arm", "v-arm", 2, "s", 1, "Vägglampor"], "v-tavla": ["Tavelbelysning", "v-tavla", 2, "s", 1, "Vägglampor"],
+  "k-lampWall": ["Vägglampa, enkel", "k-lampWall", 2, "h", 22, .093, "Vägglampor"],
+  // list
+  "ljuslist": ["Ljuslist (LED)", "ljuslist", 1, "s", 1, "Ljuslister"]
 };
+// äldre namn (första versionen)
+const LAMP_ALIAS = { tak: "p-kon", kupa: "p-kupa", spot: "spot-3", golv: "k-lampRoundFloor", golv2: "k-lampSquareFloor", bord: "k-lampRoundTable", bord2: "k-lampSquareTable", vagg: "k-lampWall", list: "ljuslist",
+  taklampa: "p-kon", "taklampa-kupa": "p-kupa", spotlist: "spot-3" };
 const SPEAKERS = {
   symfonisk: ["Symfonisk (bokhylla)", "symfonisk", 1, "s", 1], soundbar: ["Soundbar (Arc)", "soundbar", 9, "s", 1],
   golv: ["Golvhögtalare", "k-speaker", 1, "h", 100, .636], liten: ["Liten högtalare", "k-speakerSmall", 1, "h", 40, .298]
 };
 const SPECIAL = { blaupunkt: ["Blaupunkt-skåpet", "blaupunkt", 9, "s", 1], nesthub: ["Nest Hub", "nesthub", 1, "s", 1] };
-const FLOORS = [["golv-ek", "Ek"], ["golv-ljus", "Ljust trä"], ["golv-mork", "Mörkt trä"], ["golv-schack", "Schackrutigt"], ["golv-kakel", "Kakel"], ["golv-klinker", "Klinker"], ["golv-betong", "Betong"], ["golv-matta", "Heltäckning"]];
-const WALLS = [["vagg-vit", "Vit"], ["vagg-beige", "Beige"], ["vagg-gra", "Grå"], ["vagg-gron", "Grön"], ["vagg-bla", "Blå"], ["vagg-mork", "Mörk"]];
+const FLOORS = [
+  ["golv-ek", "Ek"], ["golv-ljus", "Ljus ek"], ["golv-vitlaserad", "Vitlaserat"], ["golv-gra-ek", "Grå ek"], ["golv-valnot", "Valnöt"], ["golv-mork", "Mörkt trä"],
+  ["golv-bred", "Breda plankor"], ["golv-fiskben", "Fiskben"], ["golv-fiskben-ljus", "Fiskben, ljust"], ["golv-parkett", "Parkett"], ["golv-marmor", "Marmor"],
+  ["golv-marmor-svart", "Svart marmor"], ["golv-terrazzo", "Terrazzo"], ["golv-kakel", "Kakel"], ["golv-kakel-stor", "Stora plattor"], ["golv-kakel-svart", "Svart kakel"],
+  ["golv-hexagon", "Sexkantigt"], ["golv-schack", "Schackrutigt"], ["golv-klinker", "Klinker"], ["golv-tegel", "Tegel"], ["golv-skiffer", "Skiffer"],
+  ["golv-betong", "Betong"], ["golv-mikrocement", "Mikrocement"], ["golv-matta", "Heltäckning grå"], ["golv-matta-beige", "Heltäckning beige"], ["golv-matta-bla", "Heltäckning blå"],
+  ["golv-trall", "Trall"], ["golv-gras", "Gräs"]
+];
+const WALLS = [
+  ["vagg-parlspont", "Pärlspont"], ["vagg-parlspont-gron", "Pärlspont grön"], ["vagg-parlspont-bla", "Pärlspont blå"], ["vagg-tegel", "Tegel"], ["vagg-tegel-vit", "Vitt tegel"],
+  ["vagg-betong", "Betong"], ["vagg-randig", "Randig tapet"], ["vagg-randig-bla", "Randig blå"], ["vagg-blommig", "Blommig tapet"], ["vagg-blommig-gron", "Blommig grön"],
+  ["vagg-kakel", "Kakel"], ["vagg-kakel-gron", "Grönt kakel"], ["vagg-kakel-svart", "Svart kakel"], ["vagg-trapanel", "Träpanel"]
+];
+const WALL_COLORS = ["#f4f2ec", "#ece4d6", "#e2d3bb", "#cfc8bd", "#9a9790", "#5b5d61", "#2f3033", "#b9c6b0", "#7f9a83", "#3f5a4a", "#b8c8d8", "#6f8aa6", "#2f4a66",
+  "#e8c9c0", "#c98f7e", "#b4573e", "#e9d58f", "#c9a24f"];
+// standardfärger för Kenney-möblernas tyg (ursprungligen laxrosa)
+const DEFAULT_MATS = { carpet: "#8b919b", carpetDarker: "#6c717a" };
+const MAT_NAMES = { carpet: "Tyg", carpetDarker: "Tyg, mörkt", carpetWhite: "Tyg, ljust", carpetBlue: "Tyg, blått", wood: "Trä", woodDark: "Mörkt trä", metal: "Metall",
+  metalDark: "Mörk metall", metalLight: "Ljus metall", metalMedium: "Metall", glass: "Glas", plant: "Växt", lamp: "Lampskärm", _defaultMat: "Övrigt" };
 function scaleOf(e){ return e[3] === "s" ? e[4] : e[4] / (e[5] * 100); }
+function lampSpec(sort){ return LAMPS[sort] || LAMPS[LAMP_ALIAS[sort]] || LAMPS["p-kon"]; }
+// en armaturs ljuspunkter (cm, i modellens eget läge kring dess mitt, före skalning)
+function lampPts(spec){
+  const m = MODELS[spec[1]];
+  if (m && m.pts && m.pts.length) return m.pts;
+  if (spec[1].startsWith("k-lampWall")) return [[0, 0, 8]];
+  const h = (spec[5] || 1) * 100; return [[0, h * .32, 0]];
+}
+function refsOf(ex){ return ex ? (Array.isArray(ex.refs) ? ex.refs.map(String) : ex.ref ? [String(ex.ref)] : []) : []; }
 
 function whiteCol(t){ t = (t == null ? 40 : t) / 100; const a = [255, 186, 104], b = [222, 234, 255];
   return "#" + a.map((v, i) => Math.round(v + (b[i] - v) * t).toString(16).padStart(2, "0")).join(""); }
 function pip(x, y, pts){ let inside = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++){ const a = pts[i], b = pts[j];
   if (((a.y > y) !== (b.y > y)) && (x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x)) inside = !inside; } return inside; }
 function webgl2(){ try { return !!document.createElement("canvas").getContext("webgl2"); } catch(e){ return false; } }
-
+// enfärgad yta (väggar i valfri färg)
+function colorTex(hex){ const c = document.createElement("canvas"); c.width = c.height = 8; const g = c.getContext("2d"); g.fillStyle = hex; g.fillRect(0, 0, 8, 8); return c.toDataURL("image/png"); }
+// möbelns färger: extra.mats (materialnamn -> färg), annars standardfärgerna
+function applyMats(it){
+  const ex = it.metadata.extra || {}, want = Object.assign({}, DEFAULT_MATS, ex.mats || {});
+  const mats = Array.isArray(it.material) ? it.material : [it.material];
+  if (!it._origCols) it._origCols = mats.map(m => m.color ? m.color.getHex() : 0);
+  mats.forEach((m, i) => { if (!m.color) return; const c = want[m.name]; if (c) m.color.set(c); else m.color.setHex(it._origCols[i]); });
+}
+function matNames(it){ const s = []; (Array.isArray(it.material) ? it.material : [it.material]).forEach(m => { if (m && m.name && !/^Ljus\d*$|^lamp$|^Sladd$|^Skärm$|^Lins$|^Eld$/.test(m.name) && !s.includes(m.name)) s.push(m.name); }); return s; }
 const CSS = `
 .h3{position:relative;width:100%;height:100%;overflow:hidden}
 .h3-gl{position:absolute;inset:0}
@@ -122,8 +210,11 @@ const CSS = `
 .hp-big .hp-np b{font-size:23px}.hp-big .hp-np span{font-size:18px}
 .hp-x{margin-left:auto;background:#25272c;border:0;color:#f2efe8;width:40px;height:40px;border-radius:12px;font-size:20px;cursor:pointer}
 .hp-big .hp-x{width:56px;height:56px;font-size:26px}
+.hp-temp{background:linear-gradient(90deg,#ffba68,#fff1dc,#dfeaff)!important}
+.hp-sws button{box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
 `;
-const SWATCH = ["#ff3b30", "#ff6a00", "#ff9500", "#ffcc00", "#a8e05f", "#34c759", "#30b0c7", "#007aff", "#5856d6", "#af52de", "#ff2d55", "#ff8fb1"];
+const SWATCH = ["#ff3b30", "#ff6a00", "#ff9500", "#ffcc00", "#d4e157", "#34c759", "#1abc9c", "#30b0c7", "#5ac8fa", "#007aff", "#3f51b5", "#5856d6", "#af52de", "#e040fb", "#ff2d55", "#ff8fb1", "#ffd1a6", "#ffffff"];
+const WHITES = [[0, "Mysigt varmt"], [30, "Varmt"], [60, "Neutralt"], [100, "Kallt"]];
 function css(){ if (!document.getElementById("h3-css")){ const s = document.createElement("style"); s.id = "h3-css"; s.textContent = CSS; document.head.appendChild(s); } }
 
 // gemensam inställning för både visningen och redigeraren
@@ -144,6 +235,7 @@ class Hem3D {
     this.ev = this.opt.big ? "pointerup" : "click";
     this.sheet.addEventListener(this.ev, e => { if (e.target === this.sheet && Date.now() - (this._openAt || 0) > 450) this.close(); });
     document.body.appendChild(this.sheet);
+    if (this.opt.sheetOnly) { this.ok = false; return; }
     if (!B || !webgl2()){ this.ok = false; el.innerHTML = `<div class="h3-msg">Den här skärmen klarar inte 3D-grafiken (WebGL 2).</div>`; return; }
     this.ok = true;
     el.innerHTML = `<div class="h3-gl"></div><div class="h3-lab"></div><div class="h3-msg" style="display:none"></div>`;
@@ -153,7 +245,7 @@ class Hem3D {
     const sc = this.bp.model.scene.getScene();
     sc.traverse(o => { if (o.isHemisphereLight) this.hemi = o; if (o.isDirectionalLight) this.sun = o; });
     if (this.opt.big) this.bp.three.controls.enabled = false;           // Nest Hub: fast vinkel, bara tryck
-    this.bp.model.scene.itemLoadedCallbacks.add(() => { clearTimeout(this._lt); this._lt = setTimeout(() => this.refresh(true), 120); });
+    this.bp.model.scene.itemLoadedCallbacks.add(it => { applyMats(it); clearTimeout(this._lt); this._lt = setTimeout(() => this.refresh(true), 120); });
     this._wire();
     if (window.ResizeObserver) new ResizeObserver(() => { this.bp.three.updateWindowSize(); this._labels(true); }).observe(el);
     const tick = () => { this._labels(); this._raf = requestAnimationFrame(tick); };
@@ -173,13 +265,15 @@ class Hem3D {
   roomName(r){ const n = ((this.home && this.home.rooms) || {})[r.getUuid()]; return n && n.name ? n.name : ""; }
   roomOfPoint(x, z){ return this.rooms().find(r => pip(x, z, r.corners.map(c => ({ x: c.x, y: c.y })))); }
   itemsIn(r){ return this.items().filter(it => r && pip(it.position.x, it.position.z, r.corners.map(c => ({ x: c.x, y: c.y })))); }
-  setHome(h){
+  lampIdsIn(r){ return [...new Set(this.itemsIn(r).filter(i => i.metadata.extra && i.metadata.extra.dev === "lamp").flatMap(i => refsOf(i.metadata.extra)).filter(id => id && this.lamp(id)))]; }
+  async setHome(h){
     if (!this.ok) return;
+    await modelsReady;
     this.home = h || {};
     const sig = JSON.stringify([h && h.bp, h && h._rev]);
     if (sig === this._homeSig){ this.refresh(true); return; }
     this._homeSig = sig;
-    for (const L of this.lights.values()) L.light.parent && L.light.parent.remove(L.light);
+    for (const L of this.lights.values()) L.lights.forEach(l => l.parent && l.parent.remove(l));
     this.lights.clear();
     if (!h || h.v !== 2 || !h.bp){ this.bp.model.loadSerialized(JSON.stringify(EMPTY)); this.msg.style.display = ""; this.msg.innerHTML = "Huset är inte ritat ännu.<br>Rita upp det på datorn: öppna /hem och tryck Redigera."; return; }
     this.msg.style.display = "none";
@@ -187,21 +281,23 @@ class Hem3D {
     setTimeout(() => this.applyCam(), 80);
   }
   applyCam(){
+    if (!this.ok) return;
     const c = this.home && this.home.cam, t = this.bp.three;
     if (c && c.pos && c.target){ t.camera.position.set(c.pos[0], c.pos[1], c.pos[2]); t.controls.target.set(c.target[0], c.target[1], c.target[2]); t.controls.update(); }
     else {
-      // ingen sparad vinkel: snett ovanifrån, hela huset syns
       const ctr = this.bp.model.floorplan.getCenter(), size = this.bp.model.floorplan.getSize(), d = Math.max(size.x, size.z, 300);
       t.controls.target.set(ctr.x, 0, ctr.z); t.camera.position.set(ctr.x, d * 1.05, ctr.z + d * .62); t.controls.update();
     }
     t.needsUpdate(); this._labels(true);
   }
+  // ljuspunkterna i rummet för en armatur
+  lampPoints(it){ const spec = lampSpec((it.metadata.extra || {}).sort); it.updateMatrixWorld(true); return lampPts(spec).map(p => it.localToWorld(new THREE.Vector3(p[0], p[1], p[2]))); }
   // ---- ljuset ----
   update(){ this.refresh(false); }
   refresh(force){
     if (!this.ok) return;
     const its = this.items(), d = this.data();
-    const sig = JSON.stringify([its.length, its.filter(i => i.metadata.extra && i.metadata.extra.dev === "lamp").map(i => { const s = this.lampState(i.metadata.extra.ref); return [s.on, s.col, s.dim]; }),
+    const sig = JSON.stringify([its.length, its.filter(i => i.metadata.extra && i.metadata.extra.dev === "lamp").map(i => refsOf(i.metadata.extra).map(id => { const s = this.lampState(id); return [s.on, s.col, s.dim]; })),
       its.filter(i => i.metadata.extra && i.metadata.extra.ref && i.metadata.extra.dev !== "lamp").map(i => { const n = this.speakerNow(i.metadata.extra.ref); return [n.playing, n.title]; }), d.vals.screen, d.vals.jalusi, (this.home || {}).rooms]);
     if (!force && sig === this.sigv) return;
     const changed = sig !== this.sigv; this.sigv = sig;
@@ -209,23 +305,30 @@ class Hem3D {
     let anyOn = false;
     for (const it of its){
       const ex = it.metadata.extra; if (!ex || ex.dev !== "lamp") continue;
+      const pts = this.lampPoints(it), refs = refsOf(ex);
       let L = this.lights.get(it);
-      if (!L){
-        const light = new THREE.PointLight(0xffffff, 0, 700, 1.25); sc.add(light);
+      if (!L || L.lights.length !== pts.length){
+        if (L) L.lights.forEach(l => sc.remove(l));
+        const lights = pts.map(() => { const l = new THREE.PointLight(0xffffff, 0, 700, 1.25); sc.add(l); return l; });
         const mats = (Array.isArray(it.material) ? it.material : [it.material]).map(m => m.clone());
         it.material = Array.isArray(it.material) ? mats : mats[0];
-        L = { light, mats }; this.lights.set(it, L);
+        L = { lights, mats }; this.lights.set(it, L);
       }
-      const spec = LAMPS[ex.sort] || LAMPS.tak, ly = spec[2] === 2 ? it.position.y : (spec[6] != null ? spec[6] : spec[5]);
-      L.light.position.set(it.position.x, ly, it.position.z);
-      const s = this.lampState(ex.ref), dim = Math.max(5, s.dim || 100) / 100;
-      if (s.on){ anyOn = true; L.light.color.set(s.col); L.light.intensity = (ex.sort === "list" ? .5 : 1) * dim * 3200;
-        L.mats.forEach(m => { if (m.emissive){ m.emissive.set(s.col); m.emissiveIntensity = .35 + .4 * dim; } }); }
-      else { L.light.intensity = 0; L.mats.forEach(m => { if (m.emissive) m.emissive.set(0x000000); }); }
+      const states = pts.map((p, i) => refs[i] ? this.lampState(refs[i]) : refs.length === 1 ? this.lampState(refs[0]) : { on: false });
+      pts.forEach((p, i) => {
+        const l = L.lights[i], s = states[i], dim = Math.max(5, s.dim || 100) / 100;
+        l.position.copy(p);
+        if (s.on){ anyOn = true; l.color.set(s.col); l.intensity = (ex.sort === "ljuslist" || ex.sort === "list" ? .5 : pts.length > 1 ? .55 : 1) * dim * 3200; }
+        else l.intensity = 0;
+      });
+      // lampskärmen/spotten lyser i lampans färg
+      L.mats.forEach(m => {
+        if (!m.emissive) return;
+        const k = /^Ljus(\d+)$/.exec(m.name || ""), s = k ? states[+k[1] - 1] : (m.name === "Ljus" || m.name === "lamp") ? states.find(x => x && x.on) : null;
+        if (s && s.on){ m.emissive.set(s.col); m.emissiveIntensity = .35 + .4 * Math.max(5, s.dim || 100) / 100; } else m.emissive.set(0x000000);
+      });
     }
-    // lampor som tagits bort
-    for (const [it, L] of this.lights) if (!its.includes(it)){ sc.remove(L.light); this.lights.delete(it); }
-    // dagsljuset dämpas så att lamporna syns
+    for (const [it, L] of this.lights) if (!its.includes(it)){ L.lights.forEach(l => sc.remove(l)); this.lights.delete(it); }
     if (this.hemi) this.hemi.intensity = anyOn ? 1.0 : 1.6;
     if (this.sun) this.sun.intensity = .45;
     this.bp.three.needsUpdate();
@@ -243,10 +346,9 @@ class Hem3D {
       const pts = r.corners; let x = 0, z = 0; pts.forEach(c => { x += c.x; z += c.y; }); x /= pts.length; z /= pts.length;
       const p = t.projectVector(new THREE.Vector3(x, 10, z), true);
       if (p.x < -50 || p.y < -50 || p.x > this.gl.clientWidth + 50 || p.y > this.gl.clientHeight + 50) continue;
-      const inR = this.itemsIn(r), lamps = inR.filter(i => i.metadata.extra && i.metadata.extra.dev === "lamp" && i.metadata.extra.ref);
-      const on = lamps.filter(i => this.lampState(i.metadata.extra.ref).on).length;
-      const music = inR.filter(i => i.metadata.extra && i.metadata.extra.ref && (i.metadata.extra.dev === "speaker" || i.metadata.extra.dev === "blaupunkt")).map(i => this.speakerNow(i.metadata.extra.ref)).find(n => n.playing);
-      let sub = lamps.length ? (on ? on + " av " + lamps.length + " tänd" + (on > 1 ? "a" : "") : "släckt") : "";
+      const ids = this.lampIdsIn(r), on = ids.filter(id => this.lampState(id).on).length;
+      const music = this.itemsIn(r).filter(i => i.metadata.extra && i.metadata.extra.ref && (i.metadata.extra.dev === "speaker" || i.metadata.extra.dev === "blaupunkt")).map(i => this.speakerNow(i.metadata.extra.ref)).find(n => n.playing);
+      let sub = ids.length ? (on ? on + " av " + ids.length + " tänd" + (on > 1 ? "a" : "") : "släckt") : "";
       if (music) sub = "♪ " + (music.title || "spelar") + (sub ? " · " + sub : "");
       out.push(`<div class="h3-l" style="left:${p.x.toFixed(0)}px;top:${p.y.toFixed(0)}px">${esc(name)}${sub ? `<small class="${on || music ? "on" : ""}">${esc(sub.length > 36 ? sub.slice(0, 35) + "…" : sub)}</small>` : ""}</div>`);
     }
@@ -258,44 +360,36 @@ class Hem3D {
     }
     const html = out.join(""); if (html !== this._lh){ this._lh = html; this.lab.innerHTML = html; }
   }
-  // var enheten "syns": lampskärmen/ljuset för lampor, mitten av modellen för övriga
-  devPos(i){
-    const ex = i.metadata.extra || {};
-    if (ex.dev === "lamp"){ const L = this.lights.get(i); if (L) return L.light.position.clone(); }
-    return i.position.clone();
-  }
   // ---- tryck ----
   _wire(){
     const el = this.gl; let down = null;
     // lyssnar i "capture"-läget: 3D-vyns egna kontroller fångar annars upp släppet
-    el.addEventListener("pointerdown", e => { down = { x: e.clientX, y: e.clientY, t: Date.now() }; clearTimeout(this._lpt);
+    el.addEventListener("pointerdown", e => { down = { x: e.clientX, y: e.clientY }; clearTimeout(this._lpt);
       this._lpt = setTimeout(() => { if (down){ const d0 = down; down = null; this._tap(d0.x, d0.y, true); } }, 550); }, true);
     window.addEventListener("pointermove", e => { if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 10){ down = null; clearTimeout(this._lpt); } }, true);
     window.addEventListener("pointerup", e => { clearTimeout(this._lpt); if (down) this._tap(e.clientX, e.clientY, false); down = null; }, true);
     window.addEventListener("pointercancel", () => { clearTimeout(this._lpt); down = null; }, true);
   }
-  _tap(cx, cy, long){
-    const rc = this.gl.getBoundingClientRect(), t = this.bp.three;
-    const ndc = new THREE.Vector2((cx - rc.left) / rc.width * 2 - 1, -(cy - rc.top) / rc.height * 2 + 1);
+  _tap(cx, cy){
+    const rc = this.gl.getBoundingClientRect(), t = this.bp.three, mx = cx - rc.left, my = cy - rc.top;
+    const ndc = new THREE.Vector2(mx / rc.width * 2 - 1, -my / rc.height * 2 + 1);
     const ray = new THREE.Raycaster(); ray.setFromCamera(ndc, t.camera);
-    // enheterna först (med lite marginal: små lampor ska gå att träffa)
-    const its = this.items();
-    let it = null, bd = 1e9;
-    for (const i of its){ const ex = i.metadata.extra; if (!ex || !ex.dev) continue;
-      const p = t.projectVector(this.devPos(i), true), dd = Math.hypot(p.x - (cx - rc.left), p.y - (cy - rc.top));
-      if (dd < (this.opt.big ? 40 : 26) && dd < bd){ bd = dd; it = i; } }
-    if (!it){ const hit = ray.intersectObjects(its, false)[0]; it = hit && hit.object; }
+    // närmaste enhet på skärmen (lampornas ljuspunkter, högtalare, Blaupunkt)
+    const its = this.items(); let it = null, idx = 0, bd = this.opt.big ? 42 : 28;
+    for (const i of its){ const ex = i.metadata.extra; if (!ex || !ex.dev || ex.dev === "nesthub") continue;
+      const pts = ex.dev === "lamp" ? this.lampPoints(i) : [i.position.clone()];
+      pts.forEach((p, k) => { const s = t.projectVector(p, true), dd = Math.hypot(s.x - mx, s.y - my); if (dd < bd){ bd = dd; it = i; idx = k; } }); }
+    if (!it){ const hit = ray.intersectObjects(its, false)[0]; it = hit && hit.object; idx = 0; }
     const ex = it && it.metadata.extra;
     if (ex && ex.dev === "lamp"){
-      if (!ex.ref || !this.lamp(ex.ref)){ this.toast("Lampan är inte kopplad"); return; }
-      if (long) this.lampSheet(ex.ref); else this.setLamp(ex.ref, { on: !this.lampState(ex.ref).on });
+      const refs = refsOf(ex).filter(id => this.lamp(id));
+      if (!refs.length){ this.toast("Armaturen är inte kopplad till någon lampa"); return; }
+      if (refs.length > 1) this.fixtureSheet(it, idx); else this.lampSheet(refs[0], it);
       return;
     }
-    if (ex && ex.dev === "speaker" && ex.ref) return this.musicSheet(ex.ref, it);
+    if (ex && ex.dev === "speaker" && ex.ref) return this.musicSheet(ex.ref);
     if (ex && ex.dev === "blaupunkt") return this.bpSheet(it);
-    // golvet: vilket rum
-    const pt = new THREE.Vector3();
-    let x, z;
+    const pt = new THREE.Vector3(); let x, z;
     if (it){ x = it.position.x; z = it.position.z; }
     else if (ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), pt)){ x = pt.x; z = pt.z; }
     const r = x != null && this.roomOfPoint(x, z);
@@ -308,10 +402,10 @@ class Hem3D {
     this.send("lamps-set:" + JSON.stringify(map));
     this.refresh(true);
   }
-  setLamp(id, s){ this.setLamps({ [id]: s }); }
+  setMany(ids, s){ const m = {}; ids.forEach(id => m[id] = Object.assign({}, s)); this.setLamps(m); }
   // ---- bladen ----
   close(){ this.sheet.classList.remove("on"); this.cur = null; }
-  _open(html, cur){ if (!this.sheet.classList.contains("on")) this._openAt = Date.now(); this.cur = cur; this.sheet.firstChild.innerHTML = html; this.sheet.classList.add("on"); this._bind(); }
+  _open(html, cur){ if (!this.sheet.classList.contains("on")) this._openAt = Date.now(); this.cur = cur; const y = this.sheet.firstChild.scrollTop; this.sheet.firstChild.innerHTML = html; this.sheet.firstChild.scrollTop = y; this.sheet.classList.add("on"); this._bind(); }
   refreshSheet(){ if (this.cur && this.sheet.classList.contains("on") && !this._sliding) this.cur(); }
   _bind(){
     const box = this.sheet.firstChild;
@@ -321,70 +415,103 @@ class Hem3D {
       r.oninput = () => { this._sliding = true; clearTimeout(r._t); r._t = setTimeout(() => this._range(r.dataset.r, +r.value), 140); };
       r.onchange = () => { this._range(r.dataset.r, +r.value); setTimeout(() => { this._sliding = false; }, 600); };
     });
+    box.querySelectorAll("input[data-c]").forEach(r => { r.oninput = () => { clearTimeout(r._t); r._t = setTimeout(() => this.setMany(r.dataset.c.split(","), { on: true, kind: "color", color: r.value }), 160); }; });
   }
   _act(a){
-    const i = a.indexOf("|"), op = i < 0 ? a : a.slice(0, i), arg = i < 0 ? "" : a.slice(i + 1);
+    const parts = a.split("|"), op = parts[0];
     if (op === "x") return this.close();
-    if (op === "lt"){ this.setLamp(arg, { on: !this.lampState(arg).on }); this.refreshSheet(); return; }
-    if (op === "lo") return this.lampSheet(arg);
-    if (op === "all"){ const [on, ...ids] = arg.split(","); const m = {}; ids.forEach(x => m[x] = { on: on === "1" }); this.setLamps(m); this.refreshSheet(); return; }
-    if (op === "lc"){ const [id, c] = arg.split(","); this.setLamp(id, c[0] === "#" ? { on: true, kind: "color", color: c } : { on: true, kind: "white", temp: +c }); this.refreshSheet(); return; }
-    if (op === "so"){ const k = arg.lastIndexOf(","), room = arg.slice(0, k), act = arg.slice(k + 1); this.send("sonos:" + JSON.stringify({ room, action: act, value: null })); return; }
+    if (op === "back") return this._back ? this._back() : this.close();
+    const ids = (parts[1] || "").split(",").filter(Boolean);
+    if (op === "tog"){ const on = !ids.some(id => this.lampState(id).on); this.setMany(ids, { on }); this.refreshSheet(); return; }
+    if (op === "on"){ this.setMany(ids, { on: parts[2] === "1" }); this.refreshSheet(); return; }
+    if (op === "col"){ const c = parts[2]; this.setMany(ids, c[0] === "#" ? { on: true, kind: "color", color: c } : { on: true, kind: "white", temp: +c }); this.refreshSheet(); return; }
+    if (op === "lamp"){ const back = this.cur; this.lampSheet(ids[0], null, back); return; }
+    if (op === "so"){ this.send("sonos:" + JSON.stringify({ room: parts[1], action: parts[2], value: null })); return; }
     if (op === "scr"){ this.send("screen-toggle"); this.toast("Blaupunkt-skärmen"); return; }
-    if (op === "mu"){ this.musicSheet(arg); }
+    if (op === "mu") return this.musicSheet(parts[1]);
   }
   _range(key, v){
-    const i = key.indexOf("|"), op = key.slice(0, i), id = key.slice(i + 1);
-    if (op === "dim") this.setLamp(id, { on: true, dim: v });
-    if (op === "tmp") this.setLamp(id, { on: true, kind: "white", temp: v });
-    if (op === "vol") this.send("sonos:" + JSON.stringify({ room: id, action: "vol", value: v }));
+    const [op, arg] = key.split("|"), ids = (arg || "").split(",").filter(Boolean);
+    if (op === "dim") this.setMany(ids, { on: true, dim: v });
+    if (op === "tmp") this.setMany(ids, { on: true, kind: "white", temp: v });
+    if (op === "vol") this.send("sonos:" + JSON.stringify({ room: arg, action: "vol", value: v }));
   }
-  _hdr(title, sub){ return `<h3>${esc(title)}<button class="hp-x" data-a="x">✕</button></h3>${sub ? `<div class="hp-sub">${esc(sub)}</div>` : ""}`; }
-  _lampRow(id){
+  _hdr(title, sub, back){ return `<h3>${back ? `<button class="hp-x" style="margin:0" data-a="back">‹</button>` : ""}${esc(title)}<button class="hp-x" data-a="x">✕</button></h3>${sub ? `<div class="hp-sub">${esc(sub)}</div>` : ""}`; }
+  // reglagen för en eller flera lampor: av/på, ljusstyrka, vitt ljus och färger
+  _controls(ids){
+    const Ls = ids.map(id => this.lamp(id) || {}), ss = ids.map(id => this.lampState(id)), on = ss.some(s => s.on), key = ids.join(",");
+    const dims = ss.filter(s => s.on && s.dim).map(s => s.dim), dim = dims.length ? Math.round(dims.reduce((a, b) => a + b, 0) / dims.length) : 60;
+    const anyCol = Ls.some(L => L.color || L.tapo), anyTemp = Ls.some(L => L.temp || L.color || L.tapo), allOutlet = Ls.every(L => L.outlet);
+    const tmp = (ss.find(s => s.kind === "white" && s.temp != null) || {}).temp;
+    let h = `<div class="hp-row"><button class="hp-b${on ? " on" : ""}" data-a="tog|${esc(key)}">${on ? (ids.length > 1 ? "Tända · tryck för att släcka" : "Tänd · tryck för att släcka") : (ids.length > 1 ? "Släckta · tryck för att tända" : "Släckt · tryck för att tända")}</button></div>`;
+    if (allOutlet) return h;
+    h += `<div class="hp-sub" style="margin:14px 0 0">Ljusstyrka <b style="color:#f2efe8">${on ? dim + " %" : ""}</b></div><input class="hp-rng" type="range" min="1" max="100" value="${dim}" data-r="dim|${esc(key)}">`;
+    if (anyTemp){
+      h += `<div class="hp-sub" style="margin:14px 0 0">Vitt ljus</div><input class="hp-rng hp-temp" type="range" min="0" max="100" value="${tmp ?? 40}" data-r="tmp|${esc(key)}">
+        <div class="hp-row">${WHITES.map(([t, n]) => `<button class="hp-b" style="background:${whiteCol(t)};color:#1a1204" data-a="col|${esc(key)}|${t}">${n}</button>`).join("")}</div>`;
+    }
+    if (anyCol){
+      h += `<div class="hp-sub" style="margin:14px 0 0">Färg</div><div class="hp-sws">${SWATCH.map(c => `<button style="background:${c}" data-a="col|${esc(key)}|${c}"></button>`).join("")}</div>`;
+      if (!this.opt.big) h += `<label class="hp-sub" style="display:flex;align-items:center;gap:10px">Egen färg <input type="color" data-c="${esc(key)}" value="${(ss.find(s => s.kind === "color" && s.color) || {}).color || "#ff8800"}" style="width:60px;height:36px;border:0;background:none"></label>`;
+    }
+    return h;
+  }
+  _lampRow(id, label){
     const L = this.lamp(id) || { name: "Lampa" }, s = this.lampState(id);
-    return `<div class="hp-l" data-a="lo|${esc(id)}"><span class="hp-dot" style="background:${s.on ? s.col : "#33363c"}"></span><b>${esc(L.name)}</b><span style="color:#a3a6ad">${s.on ? (s.dim ? s.dim + " %" : "tänd") : "släckt"}</span><button class="hp-sw${s.on ? " on" : ""}" data-a="lt|${esc(id)}"></button></div>`;
+    return `<div class="hp-l" data-a="lamp|${esc(id)}"><span class="hp-dot" style="background:${s.on ? s.col : "#33363c"}"></span><b>${esc(label || L.name)}</b><span style="color:#a3a6ad">${s.on ? (s.dim ? s.dim + " %" : "tänd") : "släckt"} ›</span><button class="hp-sw${s.on ? " on" : ""}" data-a="tog|${esc(id)}"></button></div>`;
+  }
+  lampSheet(id, it, back){
+    const L = this.lamp(id) || { name: "Lampa" };
+    this._back = back || null;
+    this._open(this._hdr(L.name, [it && it.metadata.itemName, L.room].filter(Boolean).join(" · "), !!back) + this._controls([id]), () => this.lampSheet(id, it, back));
+  }
+  // en armatur med flera lampor (t.ex. spotlist): alla tillsammans eller var för sig
+  fixtureSheet(it, focus){
+    const ex = it.metadata.extra, refs = refsOf(ex), ids = refs.filter(id => this.lamp(id));
+    const n = lampPts(lampSpec(ex.sort)).length, title = ex.name || it.metadata.itemName || "Armatur";
+    this._back = null;
+    let h = this._hdr(title, `${ids.length} lampor · styr alla tillsammans eller var och en för sig`);
+    h += `<div class="hp-sub" style="margin:4px 0 0;font-weight:800;color:#f0a63a">ALLA</div>` + this._controls(ids);
+    h += `<div class="hp-sub" style="margin:18px 0 0;font-weight:800;color:#f0a63a">VAR FÖR SIG</div>`;
+    for (let i = 0; i < Math.max(n, refs.length); i++){ const id = refs[i]; if (id && this.lamp(id)) h += this._lampRow(id, (n > 1 ? "Spot " + (i + 1) + " · " : "") + this.lamp(id).name); }
+    this._open(h, () => this.fixtureSheet(it, focus));
   }
   roomSheet(r){
-    const inR = this.itemsIn(r), ids = [...new Set(inR.filter(i => i.metadata.extra && i.metadata.extra.dev === "lamp" && i.metadata.extra.ref && this.lamp(i.metadata.extra.ref)).map(i => String(i.metadata.extra.ref)))];
+    const ids = this.lampIdsIn(r), inR = this.itemsIn(r);
     const refs = [...new Set(inR.filter(i => i.metadata.extra && i.metadata.extra.ref && (i.metadata.extra.dev === "speaker" || i.metadata.extra.dev === "blaupunkt")).map(i => i.metadata.extra.ref))];
     const on = ids.filter(i => this.lampState(i).on).length;
-    let html = this._hdr(this.roomName(r) || "Rum", ids.length ? `${on} av ${ids.length} lampor tända` : "Inga lampor utplacerade här");
-    if (ids.length) html += `<div class="hp-row"><button class="hp-b" data-a="all|1,${ids.join(",")}">Tänd allt</button><button class="hp-b" data-a="all|0,${ids.join(",")}">Släck allt</button></div>` + ids.map(i => this._lampRow(i)).join("");
-    refs.forEach(ref => { const nw = this.speakerNow(ref);
-      html += `<div class="hp-l" data-a="mu|${esc(ref)}"><span class="hp-dot" style="background:${nw.playing ? "#f0a63a" : "#33363c"}"></span><b>${esc(ref)}</b><span style="color:#a3a6ad">${esc(nw.playing ? (nw.title || "spelar") : "tyst")}</span></div>`; });
-    if (inR.some(i => i.metadata.extra && i.metadata.extra.dev === "blaupunkt")) html += `<div class="hp-row"><button class="hp-b" data-a="scr">Blaupunkt-skärmen på/av</button></div>`;
-    this._open(html, () => this.roomSheet(r));
-  }
-  lampSheet(id){
-    const L = this.lamp(id) || { name: "Lampa" }, s = this.lampState(id);
-    let html = this._hdr(L.name, L.room || "");
-    html += `<div class="hp-row"><button class="hp-b${s.on ? " on" : ""}" data-a="lt|${esc(id)}">${s.on ? "Tänd · tryck för att släcka" : "Släckt · tryck för att tända"}</button></div>`;
-    if (!L.outlet){
-      html += `<div class="hp-sub" style="margin:12px 0 0">Ljusstyrka</div><input class="hp-rng" type="range" min="1" max="100" value="${s.dim || 60}" data-r="dim|${esc(id)}">`;
-      if (L.color || L.tapo) html += `<div class="hp-sws">${[["15", whiteCol(15)], ["45", whiteCol(45)], ["80", whiteCol(80)]].map(([t, c]) => `<button style="background:${c}" data-a="lc|${esc(id)},${t}"></button>`).join("")}${SWATCH.map(c => `<button style="background:${c}" data-a="lc|${esc(id)},${c}"></button>`).join("")}</div>`;
-      else if (L.temp) html += `<div class="hp-sub" style="margin:12px 0 0">Varmt – kallt</div><input class="hp-rng" type="range" min="0" max="100" value="${s.temp ?? 40}" data-r="tmp|${esc(id)}">`;
+    this._back = null;
+    let h = this._hdr(this.roomName(r) || "Rum", ids.length ? `${on} av ${ids.length} lampor tända` : "Inga lampor utplacerade här");
+    if (ids.length){
+      h += `<div class="hp-sub" style="margin:4px 0 0;font-weight:800;color:#f0a63a">HELA RUMMET</div>` + this._controls(ids);
+      h += `<div class="hp-sub" style="margin:18px 0 0;font-weight:800;color:#f0a63a">LAMPORNA</div>` + ids.map(i => this._lampRow(i)).join("");
     }
-    this._open(html, () => this.lampSheet(id));
+    refs.forEach(ref => { const nw = this.speakerNow(ref);
+      h += `<div class="hp-l" data-a="mu|${esc(ref)}"><span class="hp-dot" style="background:${nw.playing ? "#f0a63a" : "#33363c"}"></span><b>${esc(ref)}</b><span style="color:#a3a6ad">${esc(nw.playing ? (nw.title || "spelar") : "tyst")} ›</span></div>`; });
+    if (inR.some(i => i.metadata.extra && i.metadata.extra.dev === "blaupunkt")) h += `<div class="hp-row"><button class="hp-b" data-a="scr">Blaupunkt-skärmen på/av</button></div>`;
+    this._open(h, () => this.roomSheet(r));
   }
   musicSheet(ref){
     const nw = this.speakerNow(ref);
-    let html = this._hdr(ref, "Sonos");
-    html += `<div class="hp-np">${nw.art ? `<img src="${esc(nw.art)}" alt="">` : "<i></i>"}<div><b>${esc(nw.title || (nw.playing ? "Spelar" : "Inget spelas"))}</b><span>${esc(nw.artist || "")}</span></div></div>
-      <div class="hp-row"><button class="hp-b" data-a="so|${esc(ref)},prev">⏮</button><button class="hp-b on" data-a="so|${esc(ref)},toggle">${nw.playing ? "Pausa" : "Spela"}</button><button class="hp-b" data-a="so|${esc(ref)},next">⏭</button></div>
+    this._back = null;
+    let h = this._hdr(ref, "Sonos");
+    h += `<div class="hp-np">${nw.art ? `<img src="${esc(nw.art)}" alt="">` : "<i></i>"}<div><b>${esc(nw.title || (nw.playing ? "Spelar" : "Inget spelas"))}</b><span>${esc(nw.artist || "")}</span></div></div>
+      <div class="hp-row"><button class="hp-b" data-a="so|${esc(ref)}|prev">⏮</button><button class="hp-b on" data-a="so|${esc(ref)}|toggle">${nw.playing ? "Pausa" : "Spela"}</button><button class="hp-b" data-a="so|${esc(ref)}|next">⏭</button></div>
       <div class="hp-sub" style="margin:12px 0 0">Volym</div><input class="hp-rng" type="range" min="0" max="100" value="${nw.vol ?? 20}" data-r="vol|${esc(ref)}">`;
-    this._open(html, () => this.musicSheet(ref));
+    this._open(h, () => this.musicSheet(ref));
   }
   bpSheet(it){
     const v = this.data().vals, ref = it.metadata.extra.ref, nw = ref ? this.speakerNow(ref) : {};
-    let html = this._hdr("Blaupunkt", `Skärmen ${v.screen === "on" ? "på" : v.screen === "off" ? "av" : "–"} · jalusin ${v.jalusi === "open" ? "öppen" : v.jalusi === "closed" ? "stängd" : "okänd"}`);
-    html += `<div class="hp-row"><button class="hp-b${v.screen === "on" ? " on" : ""}" data-a="scr">Skärmen ${v.screen === "on" ? "på · tryck för att släcka" : "av · tryck för att tända"}</button></div>`;
-    if (ref) html += `<div class="hp-np">${nw.art ? `<img src="${esc(nw.art)}" alt="">` : "<i></i>"}<div><b>${esc(nw.title || (nw.playing ? "Spelar" : "Inget spelas"))}</b><span>${esc([nw.artist, ref].filter(Boolean).join(" · "))}</span></div></div>
-        <div class="hp-row"><button class="hp-b" data-a="so|${esc(ref)},prev">⏮</button><button class="hp-b on" data-a="so|${esc(ref)},toggle">${nw.playing ? "Pausa" : "Spela"}</button><button class="hp-b" data-a="so|${esc(ref)},next">⏭</button></div>
+    this._back = null;
+    let h = this._hdr("Blaupunkt", `Skärmen ${v.screen === "on" ? "på" : v.screen === "off" ? "av" : "–"} · jalusin ${v.jalusi === "open" ? "öppen" : v.jalusi === "closed" ? "stängd" : "okänd"}`);
+    h += `<div class="hp-row"><button class="hp-b${v.screen === "on" ? " on" : ""}" data-a="scr">Skärmen ${v.screen === "on" ? "på · tryck för att släcka" : "av · tryck för att tända"}</button></div>`;
+    if (ref) h += `<div class="hp-np">${nw.art ? `<img src="${esc(nw.art)}" alt="">` : "<i></i>"}<div><b>${esc(nw.title || (nw.playing ? "Spelar" : "Inget spelas"))}</b><span>${esc([nw.artist, ref].filter(Boolean).join(" · "))}</span></div></div>
+        <div class="hp-row"><button class="hp-b" data-a="so|${esc(ref)}|prev">⏮</button><button class="hp-b on" data-a="so|${esc(ref)}|toggle">${nw.playing ? "Pausa" : "Spela"}</button><button class="hp-b" data-a="so|${esc(ref)}|next">⏭</button></div>
         <input class="hp-rng" type="range" min="0" max="100" value="${nw.vol ?? 20}" data-r="vol|${esc(ref)}">`;
-    this._open(html, () => this.bpSheet(it));
+    this._open(h, () => this.bpSheet(it));
   }
 }
-Hem3D.CATALOG = CATALOG; Hem3D.LAMPS = LAMPS; Hem3D.SPEAKERS = SPEAKERS; Hem3D.SPECIAL = SPECIAL; Hem3D.FLOORS = FLOORS; Hem3D.WALLS = WALLS;
-Hem3D.scaleOf = scaleOf; Hem3D.setupConfig = setupConfig; Hem3D.EMPTY = EMPTY; Hem3D.webgl2 = webgl2; Hem3D.pip = pip; Hem3D.A = A;
+Object.assign(Hem3D, { CATALOG, LAMPS, LAMP_ALIAS, SPEAKERS, SPECIAL, FLOORS, WALLS, WALL_COLORS, MAT_NAMES, DEFAULT_MATS, scaleOf, lampSpec, lampPts, refsOf,
+  setupConfig, EMPTY, webgl2, pip, A, colorTex, applyMats, matNames, modelsReady, models: () => MODELS });
 window.Hem3D = Hem3D;
 })();
