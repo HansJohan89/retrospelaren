@@ -311,6 +311,10 @@ function toast(t){ const el = $("#toast"); el.textContent = t; el.classList.add(
 function send(c){ fetch("/api/send?c=" + encodeURIComponent(c), { keepalive: true }).catch(() => toast("Ingen kontakt")); clearTimeout(send.t); send.t = setTimeout(() => poll(), 700); }
 const getJ = u => fetch(u, { cache:"no-store" }).then(r => r.json());
 fetch("/api/nestbeat?ping=1", { cache:"no-store" }).catch(() => {});      // appen visas (se hub/nestcast.py)
+// vad Nest Hubs grafik klarar (för 3D-planen): skrivs i loggen en gång per start
+try { const c = document.createElement("canvas"), g2 = c.getContext("webgl2"), g1 = g2 || c.getContext("webgl"), dbg = g1 && g1.getExtension("WEBGL_debug_renderer_info");
+  fetch("/api/hublog", { method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify({ src: "nest", lines: ["grafik: webgl2=" + !!g2 + " webgl=" + !!g1 + " gpu=" + (dbg ? g1.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : g1 ? g1.getParameter(g1.RENDERER) : "-") + " skärm=" + screen.width + "x" + screen.height + "@" + devicePixelRatio + " ua=" + navigator.userAgent.slice(0, 160)] }) }).catch(() => {});
+} catch(e){}
 
 const D = { st:{}, rooms:{}, deck:{}, S:{}, wx:null, pls:[], sp:false, radio:[], vals:{}, homeRev:-1 };
 let VIEW = "hem", ROOM = store.get("room", "");
