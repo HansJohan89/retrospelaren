@@ -449,6 +449,35 @@ def page_version():
 PAGE_VER = {}
 
 
+# ---- Hemmet: planritningen (rum, möbler och var lamporna, högtalarna och Blaupunkt står) ----
+# Ritas i /hem (redigeras där) och visas på Nest Hub. Egen fil, skild från deck.json.
+HOME_FILE = os.path.join(DATA_DIR, "home.json")
+HOME_BG_FILE = os.path.join(DATA_DIR, "home-bg.jpg")
+HOME = {"home": None, "rev": 0}
+
+
+def get_home():
+    if HOME["home"] is None:
+        d = _read_json(HOME_FILE, {})
+        HOME["home"] = d.get("home") if isinstance(d.get("home"), dict) else {}
+        HOME["rev"] = int(d.get("rev") or 0)
+    return {"home": HOME["home"], "rev": HOME["rev"]}
+
+
+def save_home(data):
+    h = data.get("home")
+    if not isinstance(h, dict) or len(json.dumps(h)) > 400000:
+        return {"ok": False, "error": "ogiltig data"}
+    get_home()
+    HOME["home"], HOME["rev"] = h, HOME["rev"] + 1
+    try:
+        _write_json(HOME_FILE, {"rev": HOME["rev"], "home": h})
+    except OSError as e:
+        return {"ok": False, "error": str(e)}
+    live_bump()
+    return {"ok": True, "rev": HOME["rev"]}
+
+
 def get_ambience():
     _deck_load()
     with DECK_LOCK:
@@ -705,6 +734,7 @@ def get_tradfri_list():
         own = [g for g in (deck.get("lightGroups") or []) if isinstance(g, dict) and str(g.get("name") or "").strip()]
         out["screen"] = (DECK_LIVE.get("vals") or {}).get("screen")     # Blaupunkt-skärmen på/av (hubben vet)
     out["nestAge"] = time.time() - NEST_BEAT["at"] if NEST_BEAT["at"] else None   # Nest Hub-appen hördes av senast
+    out["homeRev"] = get_home()["rev"]                  # planritningen har ändrats: hämta /api/home igen
     if own:
         # Egna ljusgrupper (byggda i appen) ersätter Trådfris grupper överallt. Trådfris finns kvar
         # under tradfriGroups, för deras Trådfri-scener (en egen grupp med samma namn får dem också).
@@ -1718,7 +1748,7 @@ class Handler(SimpleHTTPRequestHandler):
     def do_HEAD(self):
         path = urllib.parse.urlparse(self.path).path
         name = path[len("/assets/"):] if path.startswith("/assets/") else ""
-        ok = path in ("/", "/callback", "/index.html", "/deck", "/deck.html", "/app", "/app-pad", "/nest", "/nestapp", "/api/ping") or (
+        ok = path in ("/", "/callback", "/index.html", "/deck", "/deck.html", "/app", "/app-pad", "/hem", "/nest", "/nestapp", "/api/ping") or (
             name and "/" not in name and not name.startswith(".") and os.path.isfile(os.path.join(ROOT, "assets", name)))
         self.send_response(200 if ok else 404)
         self.end_headers()
@@ -1797,7 +1827,21 @@ class Handler(SimpleHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(body)
                 return
-            if path in ("/deck", "/deck.html", "/app", "/app-pad"):
+            if path == "/api/home":
+                return self._json(get_home())
+            if path == "/api/home-bg":
+                if not os.path.isfile(HOME_BG_FILE):
+                    return self._json({"error": "ingen bild"}, 404)
+                with open(HOME_BG_FILE, "rb") as f:
+                    img = f.read()
+                self.send_response(200)
+                self.send_header("Content-Type", "image/jpeg")
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Content-Length", str(len(img)))
+                self.end_headers()
+                self.wfile.write(img)
+                return
+            if path in ("/deck", "/deck.html", "/app", "/app-pad", "/hem"):
                 if not self.authed():
                     body = LOGIN_PAGE.encode("utf-8")
                     self.send_response(200)
@@ -1807,7 +1851,7 @@ class Handler(SimpleHTTPRequestHandler):
                     self.wfile.write(body)
                     return
                 # /app = appen (app.html); /app-pad = Stream Controller-emulatorn som appen visar under Skärmen
-                self.path = "/app.html" if path == "/app" else "/deck.html"
+                self.path = "/app.html" if path == "/app" else "/home.html" if path == "/hem" else "/deck.html"
                 return super().do_GET()
             if path == "/api/auth":
                 return self._json({"required": bool(ADMIN_PASSWORD), "ok": self.authed()})
@@ -2025,6 +2069,30 @@ class Handler(SimpleHTTPRequestHandler):
             except Exception as e:
                 code, data = 502, {"error": str(e)}
             return self._json({"status": code, "data": data})
+        if path == "/api/home-bg":
+            # planritningens bakgrundsbild (en inskannad ritning att rita av), redan förminskad i webbläsaren
+            n = int(self.headers.get("Content-Length") or 0)
+            if not self.authed():
+                return self._json({"error": "inloggning krävs"}, 401)
+            if not 0 < n < 4 * 1024 * 1024:
+                return self._json({"error": "fel storlek"}, 400)
+            img = self.rfile.read(n)
+            if img[:3] != b"\xff\xd8\xff":
+                return self._json({"error": "inte en jpeg-bild"}, 400)
+            os.makedirs(DATA_DIR, exist_ok=True)
+            with open(HOME_BG_FILE + ".tmp", "wb") as f:
+                f.write(img)
+            os.replace(HOME_BG_FILE + ".tmp", HOME_BG_FILE)
+            return self._json({"ok": True})
+        if path == "/api/home":
+            n = int(self.headers.get("Content-Length") or 0)
+            if not self.authed():
+                return self._json({"error": "inloggning krävs"}, 401)
+            try:
+                data = json.loads(self.rfile.read(n).decode("utf-8")) if 0 < n < 512 * 1024 else {}
+            except ValueError:
+                data = {}
+            return self._json(save_home(data if isinstance(data, dict) else {}))
         if path == "/api/screenshot":
             n = int(self.headers.get("Content-Length") or 0)
             if not 0 < n < 3 * 1024 * 1024:
@@ -2236,7 +2304,8 @@ class Handler(SimpleHTTPRequestHandler):
         """Bilder i mappen assets (t.ex. Dalatrafiks logotyp). Bara enkla filnamn och bildformat."""
         import re
         types = {".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp",
-                 ".html": "text/html; charset=utf-8"}       # html: bara testsidor som ligger i förrådet
+                 ".html": "text/html; charset=utf-8",       # html: bara testsidor som ligger i förrådet
+                 ".js": "application/javascript; charset=utf-8"}
         ext = os.path.splitext(name)[1].lower()
         if not re.fullmatch(r"[A-Za-z0-9_.-]+", name) or ext not in types:
             return self._json({"error": "hittades inte"}, 404)
@@ -2247,6 +2316,7 @@ class Handler(SimpleHTTPRequestHandler):
             data = f.read()
         self.send_response(200)
         self.send_header("Content-Type", types[ext])
+        self.send_header("Cache-Control", "no-cache")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)

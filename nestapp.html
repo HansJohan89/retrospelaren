@@ -16,8 +16,8 @@ svg.ic{width:1em;height:1em;flex:none}
 #app{position:absolute;inset:0;display:flex}
 /* vänsterlisten */
 #rail{width:112px;flex:none;display:flex;flex-direction:column;gap:6px;padding:12px 10px;background:#121315;border-right:1px solid var(--line)}
-.rb{height:84px;border-radius:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--mut);font-size:15px;font-weight:700;position:relative}
-.rb svg{font-size:32px}
+.rb{height:72px;border-radius:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--mut);font-size:15px;font-weight:700;position:relative}
+.rb svg{font-size:30px}
 .rb.on{background:var(--acc);color:var(--ink)}
 .rb.alert::after{content:"";position:absolute;top:12px;right:22px;width:14px;height:14px;border-radius:50%;background:var(--bad)}
 #main{flex:1;min-width:0;position:relative}
@@ -47,6 +47,12 @@ body.mini .view.withbar{bottom:96px}
 .bar.lit i{background:#a8691f}
 .bar span{position:absolute;inset:0;display:flex;align-items:center;justify-content:space-between;padding:0 22px;font-size:22px;font-weight:750;pointer-events:none}
 .bar span b:last-child{font-variant-numeric:tabular-nums}
+/* ---- Hemmet (planritningen) ---- */
+#v-plan{padding:0;overflow:hidden}
+.pltop{position:absolute;left:0;right:0;top:0;height:64px;display:flex;align-items:center;gap:12px;padding:0 18px;z-index:2}
+.pltop b{font-size:24px}.pltop span{font-size:18px;color:var(--mut);font-weight:650;flex:1}
+.pltop button{height:52px;border-radius:16px;background:var(--card);font-size:18px;font-weight:750;padding:0 18px}
+#hpEl{position:absolute;left:8px;right:8px;top:60px;bottom:6px;border-radius:22px;background:radial-gradient(ellipse at 50% 40%,#25272c,#141518 72%)}
 /* ---- Hem ---- */
 .home{display:grid;grid-template-columns:330px 1fr;gap:18px;height:100%}
 .clock{font-size:84px;font-weight:800;line-height:.95;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
@@ -231,6 +237,7 @@ body.night #idle .d,body.night #idle .s{color:#55534f}
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-map" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 4.5h17v15h-17zM3.5 12h7v7.5M10.5 4.5V9M14 12h6.5M14 12v3"/></symbol>
   <symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 11 12 4l8.5 7M5.5 9.5V20h13V9.5"/></symbol>
   <symbol id="i-music" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5.5l11-2V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></symbol>
   <symbol id="i-bulb" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1.1 2V16h5v-.2c.1-.8.5-1.5 1.1-2A6 6 0 0 0 12 3z"/></symbol>
@@ -261,6 +268,7 @@ body.night #idle .d,body.night #idle .s{color:#55534f}
   <nav id="rail"></nav>
   <div id="main">
     <section class="view" id="v-hem"></section>
+    <section class="view withbar" id="v-plan"><div class="pltop" id="plTop"></div><div id="hpEl"></div></section>
     <section class="view withbar" id="v-musik"></section>
     <section class="view withbar" id="v-tv"></section>
     <section class="view withbar" id="v-ljus"></section>
@@ -289,6 +297,7 @@ body.night #idle .d,body.night #idle .s{color:#55534f}
 <div id="learn"><div class="st" id="lnSt"></div><div class="q" id="lnQ"></div><div class="got" id="lnGot"></div><div class="sum" id="lnSum"></div>
   <div class="row" id="lnBtns"></div></div>
 
+<script src="/assets/homeplan.js?v=1"></script>
 <script>
 "use strict";
 // Blaupunkt på bordet: appen för Google Nest Hub (castad hit av hubben, se hub/nestcast.py och
@@ -303,7 +312,7 @@ function send(c){ fetch("/api/send?c=" + encodeURIComponent(c), { keepalive: tru
 const getJ = u => fetch(u, { cache:"no-store" }).then(r => r.json());
 fetch("/api/nestbeat?ping=1", { cache:"no-store" }).catch(() => {});      // appen visas (se hub/nestcast.py)
 
-const D = { st:{}, rooms:{}, deck:{}, S:{}, wx:null, pls:[], sp:false, radio:[] };
+const D = { st:{}, rooms:{}, deck:{}, S:{}, wx:null, pls:[], sp:false, radio:[], vals:{}, homeRev:-1 };
 let VIEW = "hem", ROOM = store.get("room", "");
 const rooms = () => (D.st.speakers && D.st.speakers.length ? D.st.speakers : ["Vardagsrum"]);
 const room = () => ROOM || D.S.clipRoom || rooms()[0];
@@ -314,14 +323,14 @@ const hold = (k, v, ms) => { HOLD[k] = { v, until: Date.now() + (ms || 4000) }; 
 const held = (k, real) => (HOLD[k] && Date.now() < HOLD[k].until) ? HOLD[k].v : real;
 
 // ---------- vänsterlisten ----------
-const VIEWS = [["hem","Hem","home"],["musik","Musik","music"],["tv","TV","tv"],["ljus","Ljus","bulb"],["scener","Scener","spark"],["larm","Larm","alarm"]];
+const VIEWS = [["hem","Hem","home"],["plan","Hemmet","map"],["musik","Musik","music"],["tv","TV","tv"],["ljus","Ljus","bulb"],["scener","Scener","spark"],["larm","Larm","alarm"]];
 $("#rail").innerHTML = VIEWS.map(([k, t, i]) => `<button class="rb press" data-v="${k}" data-tap="go('${k}')">${ic(i)}<span>${t}</span></button>`).join("");
 function go(v){
   VIEW = v;
   document.querySelectorAll(".rb").forEach(b => b.classList.toggle("on", b.dataset.v === v));
   document.querySelectorAll(".view").forEach(x => x.classList.toggle("on", x.id === "v-" + v));
   document.body.classList.toggle("mini", v !== "hem");
-  if (v === "ljus") send("lamps-read");
+  if (v === "ljus" || v === "plan") send("lamps-read");
   if (v === "tv") tvLoad();
   render(true);
   $("#v-" + v).scrollTop = 0;
@@ -370,12 +379,31 @@ document.addEventListener("pointermove", e => { const b = e.target.closest("[dat
 function render(force){
   paintPlayer(); paintRing();
   if (!force && (touching || Date.now() - lastTouch < 450)){ pendingRender = true; return; }
-  const f = { hem: rHem, musik: rMusik, tv: rTv, ljus: rLjus, scener: rScener, larm: rLarm }[VIEW];
+  const f = { hem: rHem, plan: rPlan, musik: rMusik, tv: rTv, ljus: rLjus, scener: rScener, larm: rLarm }[VIEW];
   const s = f.sig ? f.sig() : "";
   if (!force && sig[VIEW] === s) return;
   if (document.querySelector(".bar") && document.querySelector(".bar")._drag) return;
   sig[VIEW] = s; f();
 }
+// Hemmet: planritningen (ritas upp på datorn under /hem), lamporna och musiken där de står
+let HP = null;
+function hpInit(){
+  if (HP || !window.HomePlan) return HP;
+  HP = new HomePlan($("#hpEl"), { big: true, send, toast, data: () => ({ st: D.st, rooms: D.rooms, vals: D.vals }) });
+  loadHome();
+  return HP;
+}
+async function loadHome(){ try { const j = await getJ("/api/home"); D.homeRev = j.rev; const h = j.home || {}; h._rev = j.rev; if (HP) HP.setHome(h); } catch(e){} }
+rPlan.sig = () => String(Date.now());          // planen jämför själv om något ändrats
+function rPlan(){
+  if (!hpInit()) { $("#plTop").innerHTML = `<b>Hemmet</b><span>Kunde inte läsa in planen</span>`; return; }
+  const lamps = (D.st.lamps || []).filter(l => !l.outlet), on = lamps.filter(l => HP.lampState(l.id).on).length;
+  const t = `<b>Hemmet</b><span>${on ? on + " av " + lamps.length + " lampor tända" : "Alla lampor släckta"}</span><button class="press" data-tap="hpAllOff()">Släck allt</button>`;
+  if ($("#plTop").innerHTML !== t) $("#plTop").innerHTML = t;
+  HP.update();
+}
+function hpAllOff(){ if (!HP) return; const m = {}; (D.st.lamps || []).filter(l => !l.outlet).forEach(l => m[String(l.id)] = { on: false }); HP.setLamps(m); toast("Släcker allt"); render(true); }
+setInterval(() => { if (VIEW === "plan" && !document.hidden) send("lamps-read"); }, 30000);
 // Hem
 function wxIcon(c, day){ return c <= 1 ? (day ? "sun" : "moon") : c <= 48 ? "cloud" : (c >= 71 && c <= 77) || c === 85 || c === 86 ? "snow" : "rain"; }
 const WXT = c => c===0?"Klart":c===1?"Mest klart":c===2?"Halvklart":c===3?"Mulet":(c===45||c===48)?"Dimma":(c>=51&&c<=67)?"Regn":(c>=71&&c<=77)?"Snö":(c>=80&&c<=82)?"Regnskurar":(c>=85&&c<=86)?"Snöbyar":c>=95?"Åska":"";
@@ -430,6 +458,7 @@ function bpToggle(){ bpOpen = !bpOpen; send("screen-toggle"); bpPaint(); toast(b
 function bpPaint(){ const b = document.getElementById("bpBtn"); if (b){ b.classList.toggle("on", bpOpen); const t = b.querySelector("span"); if (t) t.textContent = bpOpen ? "Blaupunkt-skärmen på" : "Blaupunkt-skärmen av"; } }
 async function bpPoll(){
   try { const j = await (await fetch("/api/deck/live?ev=0", { cache:"no-store" })).json();
+    D.vals = j.vals || {}; if (VIEW === "plan") render();
     const v = j.vals && j.vals.screen; if (v === "on" || v === "off"){ bpOpen = v === "on"; bpPaint(); } } catch(e){}
   setTimeout(bpPoll, 5000);
 }
@@ -1014,6 +1043,7 @@ setInterval(() => { if ($("#idle").classList.contains("on")) paintIdle(); else i
 // ---------- hämtning ----------
 async function poll(){
   try { const [st, rm] = await Promise.all([getJ("/api/tradfri-list"), getJ("/api/sonos-rooms")]); D.st = st || {}; D.rooms = rm || {}; } catch(e){}
+  if (HP && D.st.homeRev != null && D.st.homeRev !== D.homeRev) await loadHome();     // planen har sparats om på datorn
   document.querySelector('.rb[data-v="larm"]').classList.toggle("alert", (D.st.runs || []).some(x => x.alarm));
   render();
 }
