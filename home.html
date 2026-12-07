@@ -8,122 +8,122 @@
 <style>
 :root{--bg:#0f1012;--card:#18191c;--card2:#222428;--line:#2c2f34;--tx:#f2efe8;--mut:#a3a6ad;--dim:#6b6f77;--acc:#f0a63a;--ink:#1a1204;--ok:#34c759;--bad:#ff5a4f}
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font-family:"Segoe UI",Roboto,system-ui,Arial,sans-serif}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font-family:"Segoe UI",Roboto,system-ui,Arial,sans-serif;overflow:hidden}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer}
 #app{position:absolute;inset:0;display:flex;flex-direction:column}
-header{display:flex;align-items:center;gap:14px;padding:14px 20px 10px}
-header h1{margin:0;font-size:22px;font-weight:800;letter-spacing:.02em}
-header .clk{font-size:22px;font-weight:700;color:var(--mut);font-variant-numeric:tabular-nums}
-header .sp{flex:1}
-.hb{height:40px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 16px;font-weight:700;font-size:14px;display:inline-flex;align-items:center;gap:8px}
+header{display:flex;align-items:center;gap:12px;padding:12px 20px 10px;flex-wrap:wrap}
+header h1{margin:0;font-size:22px;font-weight:800}
+header .clk{font-size:20px;font-weight:700;color:var(--mut);font-variant-numeric:tabular-nums}
+.sp{flex:1}
+.hb{height:38px;border-radius:11px;border:1px solid var(--line);background:var(--card);padding:0 14px;font-weight:700;font-size:14px;display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
 .hb.on,.hb.pri{background:var(--acc);border-color:var(--acc);color:var(--ink)}
 .hb:disabled{opacity:.45;cursor:default}
 a.hb{text-decoration:none;color:var(--tx)}
-/* korten överst */
-#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;padding:0 20px 12px}
-.cd{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px 16px;min-height:92px;display:flex;flex-direction:column;justify-content:space-between;text-align:left;cursor:default}
-.cd small{font-size:12.5px;color:var(--mut);font-weight:650;letter-spacing:.02em}
-.cd b{font-size:24px;font-weight:800;line-height:1.1}
+.edonly{display:none!important}
+body.edit .edonly{display:inline-flex!important}
+body.edit .viewonly{display:none!important}
+body.edit.m2d .only3d,body.edit.m3d .only2d{display:none!important}
+#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:12px;padding:0 20px 12px}
+.cd{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px 16px;min-height:88px;display:flex;flex-direction:column;justify-content:space-between}
+.cd small{font-size:12.5px;color:var(--mut);font-weight:650}
+.cd b{font-size:23px;font-weight:800;line-height:1.1}
 .cd span{font-size:13px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cd.hot{background:#2a1f10;border-color:#5a3f17}
 .cd.bad{background:#2c1513;border-color:#5c2622}
 .cd.click{cursor:pointer}
 .cd .mx{display:flex;gap:8px;margin-top:6px}
 .cd .mx button{flex:1;height:30px;border-radius:9px;border:0;background:var(--card2);font-size:13px;font-weight:700}
-#planWrap{flex:1;min-height:0;position:relative;margin:0 20px 18px;border-radius:22px;background:radial-gradient(ellipse at 50% 40%,#2a2c31,#16171a 70%);border:1px solid var(--line);overflow:hidden}
-#plan{position:absolute;inset:0}
-.legend{position:absolute;left:16px;bottom:12px;font-size:12.5px;color:var(--mut);pointer-events:none}
+#viewWrap{flex:1;min-height:0;position:relative;margin:0 20px 18px;border-radius:22px;border:1px solid var(--line);overflow:hidden;background:#d9d8d2}
+#view3d{position:absolute;inset:0}
+body.edit #cards,body.edit #viewWrap{display:none}
 /* redigeraren */
-#ed{display:none;flex:1;min-height:0;gap:0;border-top:1px solid var(--line)}
+#ed{display:none;flex:1;min-height:0;border-top:1px solid var(--line)}
 body.edit #ed{display:flex}
-body.edit #cards,body.edit #planWrap{display:none}
-#pal,#props{width:260px;flex:none;overflow-y:auto;background:#141517;padding:14px}
-#pal{border-right:1px solid var(--line)}
-#props{border-left:1px solid var(--line);width:280px}
-#pal h4,#props h4{margin:16px 0 8px;font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--acc)}
-#pal h4:first-child,#props h4:first-child{margin-top:0}
-.pg{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-.pb{min-height:36px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:13px;font-weight:650;text-align:left;padding:6px 10px;line-height:1.2}
-.pb:hover{border-color:#4a4d54}
+#pal,#props{flex:none;overflow-y:auto;background:#141517;padding:14px}
+#pal{width:270px;border-right:1px solid var(--line)}
+#props{width:290px;border-left:1px solid var(--line)}
+h4{margin:16px 0 8px;font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--acc)}
+#pal>h4:first-child,#props>h4:first-child{margin-top:0}
+details{margin:0 0 8px;border:1px solid var(--line);border-radius:12px;background:#17181b}
+summary{cursor:pointer;padding:10px 12px;font-weight:750;font-size:14px;list-style:none;display:flex;justify-content:space-between}
+summary::after{content:"▾";color:var(--mut)}
+details[open] summary::after{content:"▴"}
+.pg{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:0 10px 10px}
+.pb{min-height:34px;border-radius:9px;border:1px solid var(--line);background:var(--card);font-size:12.5px;font-weight:650;text-align:left;padding:6px 9px;line-height:1.2}
+.pb:hover{border-color:#55585f}
 .pb.on{background:var(--acc);color:var(--ink);border-color:var(--acc)}
-.pb.done{opacity:.55}
+.pb.done{opacity:.6}
 .pb.wide{grid-column:span 2}
-.pl{display:flex;flex-direction:column;gap:5px}
-.hint{font-size:12.5px;color:var(--mut);line-height:1.45;margin:6px 0}
-#cv{flex:1;min-width:0;position:relative;overflow:hidden;background:#1a1b1e;cursor:default}
-#cv.room{cursor:crosshair}
-#cv.pan{cursor:grabbing}
-#grid,#edo{position:absolute;inset:0;width:100%;height:100%}
-#edo{pointer-events:none}
-#eplan{position:absolute;inset:0}
+.hint{font-size:12.5px;color:var(--mut);line-height:1.5;margin:6px 0}
+.hint b{color:var(--tx)}
+#cv{flex:1;min-width:0;position:relative;overflow:hidden;background:#e9e8e3}
+#fpWrap,#ed3d{position:absolute;inset:0}
+body.m3d #fpWrap{display:none}
+body.m2d #ed3d{visibility:hidden}
+#fp{display:block}
+body.m3d .cvhint{display:none}
+.cvhint{position:absolute;left:14px;bottom:12px;background:rgba(17,18,21,.82);color:#f2efe8;border-radius:10px;padding:8px 12px;font-size:12.5px;max-width:60%;pointer-events:none;line-height:1.45}
 .fl{display:flex;flex-direction:column;gap:4px;margin:8px 0}
 .fl label{font-size:12px;color:var(--mut);font-weight:650}
 .fl input,.fl select{height:36px;border-radius:9px;border:1px solid var(--line);background:var(--card);padding:0 10px;width:100%}
-.fl input[type=color]{padding:2px 4px}
-.fl input[type=range]{padding:0}
-.f2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .f3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
-.rot{display:flex;gap:6px}
-.rot button{flex:1;height:34px;border-radius:9px;border:1px solid var(--line);background:var(--card);font-weight:700}
-.rot button.on{background:var(--acc);color:var(--ink)}
+.sw{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.sw button{height:48px;border-radius:9px;border:2px solid transparent;background-size:cover;background-position:center;font-size:10.5px;font-weight:800;color:#111;text-shadow:0 0 4px #fff;display:flex;align-items:flex-end;justify-content:center;padding-bottom:3px}
+.sw button.on{border-color:var(--acc)}
 .danger{background:#3a1715!important;color:#ffb3ad!important;border-color:#5c2622!important}
-#toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:#2b2e33;padding:10px 20px;border-radius:12px;font-weight:700;z-index:99;display:none}
+#toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:#2b2e33;padding:10px 20px;border-radius:12px;font-weight:700;z-index:99;display:none;max-width:80%;text-align:center}
 #toast.on{display:block}
-.tl{display:flex;align-items:center;gap:8px;padding:0 20px 10px;flex-wrap:wrap}
-body:not(.edit) .tl{display:none}
-.tl .sep{width:1px;height:26px;background:var(--line);margin:0 4px}
-.tl .st{font-size:13px;color:var(--mut);margin-left:6px}
-@media (max-width:900px){#pal{width:200px}#props{width:220px}}
+.st{font-size:13px;color:var(--mut)}
+.rl{display:flex;gap:6px;align-items:center;margin:6px 0}
+.rl input{flex:1;height:34px;border-radius:9px;border:1px solid var(--line);background:var(--card);padding:0 10px}
+.rl span{font-size:11px;color:var(--mut);white-space:nowrap}
 </style>
 </head>
-<body>
+<body class="m3d">
 <div id="app">
   <header>
-    <h1>Hemmet</h1><span class="clk" id="clk"></span><span class="sp"></span>
-    <button class="hb" id="b3d" onclick="toggle3d()">Platt</button>
-    <button class="hb" id="bEd" onclick="editMode(true)">Redigera</button>
-    <a class="hb" href="/app">Appen ›</a>
+    <h1>Hemmet</h1><span class="clk viewonly" id="clk"></span>
+    <button class="hb edonly" id="b2d" onclick="mode('2d')">Ritning (2D)</button>
+    <button class="hb edonly" id="b3d" onclick="mode('3d')">Möblera (3D)</button>
+    <span class="edonly only2d" style="gap:6px">
+      <button class="hb" id="tMove" onclick="fpMode('move')">Flytta</button>
+      <button class="hb" id="tDraw" onclick="fpMode('draw')">Rita väggar</button>
+      <button class="hb" id="tDel" onclick="fpMode('delete')">Ta bort väggar</button>
+    </span>
+    <span class="edonly only3d"><button class="hb" onclick="saveCam()">Använd den här vinkeln på Nest Hub</button></span>
+    <span class="sp"></span>
+    <span class="st edonly" id="edSt"></span>
+    <button class="hb pri edonly" onclick="save()">Spara</button>
+    <button class="hb edonly" onclick="editMode(false)">Klar</button>
+    <button class="hb viewonly" onclick="resetCam()">Visa allt</button>
+    <button class="hb viewonly" onclick="editMode(true)">Redigera</button>
+    <a class="hb viewonly" href="/app">Appen ›</a>
   </header>
-  <div class="tl">
-    <button class="hb" id="tSel" onclick="tool('sel')">Välj och flytta</button>
-    <button class="hb" id="tRoom" onclick="tool('room')">Rita rum</button>
-    <span class="sep"></span>
-    <button class="hb" id="bUndo" onclick="undo()">Ångra</button>
-    <button class="hb" id="bRedo" onclick="redo()">Gör om</button>
-    <button class="hb" onclick="fitView()">Visa allt</button>
-    <button class="hb" id="bPrev" onclick="preview()">Förhandsvisa 3D</button>
-    <span class="st" id="edSt"></span>
-    <span class="sp" style="flex:1"></span>
-    <button class="hb pri" id="bSave" onclick="save()">Spara</button>
-    <button class="hb" onclick="editMode(false)">Klar</button>
-  </div>
   <div id="cards"></div>
-  <div id="planWrap"><div id="plan"></div><div class="legend">Tryck på en lampa för att tända/släcka · håll inne för ljusstyrka och färg · tryck på ett rum för allt i rummet</div></div>
+  <div id="viewWrap"><div id="view3d"></div></div>
   <div id="ed">
     <div id="pal"></div>
-    <div id="cv"><svg id="grid"></svg><div id="eplan"></div><svg id="edo"></svg></div>
+    <div id="cv"><div id="fpWrap"><canvas id="fp"></canvas></div><div id="ed3d"></div><div class="cvhint" id="cvHint"></div></div>
     <div id="props"></div>
   </div>
 </div>
 <div id="toast"></div>
-<input type="file" id="bgFile" accept="image/*" style="display:none">
-<script src="/assets/homeplan.js?v=1"></script>
+<script src="/assets/hem/bp3d.js?v=1"></script>
+<script src="/assets/hem/hem3d.js?v=1"></script>
 <script>
 "use strict";
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
 const pad2 = n => String(n).padStart(2, "0");
 const getJ = u => fetch(u, { cache:"no-store" }).then(r => r.json());
-const store = { get(k, d){ try { const v = localStorage.getItem("hem." + k); return v == null ? d : JSON.parse(v); } catch(e){ return d; } }, set(k, v){ try { localStorage.setItem("hem." + k, JSON.stringify(v)); } catch(e){} } };
-function toast(t){ const el = $("#toast"); el.textContent = t; el.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("on"), 2000); }
+function toast(t){ const el = $("#toast"); el.textContent = t; el.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("on"), 2400); }
 function send(c){ fetch("/api/send?c=" + encodeURIComponent(c), { keepalive: true }).catch(() => toast("Ingen kontakt")); }
-const T = HomePlan.TYPES, foot = HomePlan.foot;
+const H = Hem3D, THREE = BP3D.THREE, A = H.A;
 
-const D = { st:{}, rooms:{}, vals:{}, deck:{}, S:{}, wx:null, home:{ rooms:[], items:[] }, rev:-1 };
+const D = { st:{}, rooms:{}, vals:{}, deck:{}, S:{}, wx:null, home:{}, rev:-1 };
 const data = () => ({ st: D.st, rooms: D.rooms, vals: D.vals });
-let FLAT = store.get("flat", false);
-const plan = new HomePlan($("#plan"), { send, data, toast, flat: FLAT });
+const view = new Hem3D($("#view3d"), { send, data, toast });
 
 // ---------- hämtning ----------
 async function poll(){
@@ -131,7 +131,7 @@ async function poll(){
   if (D.st.homeRev != null && D.st.homeRev !== D.rev && !document.body.classList.contains("edit")) await loadHome();
   paint();
 }
-async function loadHome(){ try { const j = await getJ("/api/home"); D.home = j.home || {}; D.rev = j.rev; D.home._rev = j.rev; plan.setHome(D.home); } catch(e){} }
+async function loadHome(){ try { const j = await getJ("/api/home"); D.home = j.home || {}; D.rev = j.rev; D.home._rev = j.rev; view.setHome(D.home); } catch(e){} }
 async function liveVals(){ try { const j = await getJ("/api/deck/live?ev=0"); D.vals = j.vals || {}; paint(); } catch(e){} }
 async function liveLoop(){
   let seq = -1;
@@ -144,31 +144,26 @@ async function slow(){
   try { D.deck = ((await getJ("/api/deck")) || {}).deck || {}; } catch(e){}
   try { D.S = ((await getJ("/api/state")) || {}).settings || {}; } catch(e){}
   const e = Object.assign({ lat:60.6065, lon:15.6355 }, D.S.edge || {});
-  try { const j = await getJ(`https://api.open-meteo.com/v1/forecast?latitude=${e.lat}&longitude=${e.lon}&current=temperature_2m,weather_code,is_day,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,weather_code&timezone=auto&forecast_days=2`);
+  try { const j = await getJ(`https://api.open-meteo.com/v1/forecast?latitude=${e.lat}&longitude=${e.lon}&current=temperature_2m,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,weather_code&timezone=auto&forecast_days=2`);
     D.wx = { t: j.current.temperature_2m, c: j.current.weather_code, w: j.current.wind_speed_10m, hi: j.daily.temperature_2m_max, lo: j.daily.temperature_2m_min, dc: j.daily.weather_code }; } catch(err){}
   paint();
 }
 const WXT = c => c===0?"Klart":c===1?"Mest klart":c===2?"Halvklart":c===3?"Mulet":(c===45||c===48)?"Dimma":(c>=51&&c<=67)?"Regn":(c>=71&&c<=77)?"Snö":(c>=80&&c<=82)?"Regnskurar":(c>=85&&c<=86)?"Snöbyar":c>=95?"Åska":"";
 const hhmm = ts => { const d = new Date(ts * 1000); return pad2(d.getHours()) + ":" + pad2(d.getMinutes()); };
-
-// ---------- korten ----------
 function problems(){
-  const H = D.st.health || {}, out = [];
+  const H0 = D.st.health || {}, out = [];
   if (!D.st.at || Date.now() / 1000 - D.st.at > 150) return ["Hubben svarar inte"];
   if (!D.st.healthAt || Date.now() / 1000 - D.st.healthAt > 120) return out;
-  const dx = H.dx80 || {};
+  const dx = H0.dx80 || {};
   if (dx.enabled && dx.ok === false) out.push("Blaupunkt-skärmen svarar inte");
-  if (H.tradfri && H.tradfri.enabled && !H.tradfri.ok) out.push("Ingen kontakt med Trådfri");
-  if (H.sonos && !H.sonos.ok) out.push("Hittar inte Sonos");
-  if (H.hub && H.hub.temp > 75) out.push("Pi:n är varm (" + Math.round(H.hub.temp) + "°)");
-  const placed = new Set((D.home.items || []).filter(t => t.ref).map(t => String(t.ref)));
-  (D.home.items || []).filter(t => (t.type === "lamp" || t.type === "strip") && t.ref && D.st.lamps && !D.st.lamps.some(l => String(l.id) === String(t.ref))).forEach(t => out.push("Lampa saknas: " + (t.name || t.ref)));
+  if (H0.tradfri && H0.tradfri.enabled && !H0.tradfri.ok) out.push("Ingen kontakt med Trådfri");
+  if (H0.sonos && !H0.sonos.ok) out.push("Hittar inte Sonos");
+  if (H0.hub && H0.hub.temp > 75) out.push("Pi:n är varm (" + Math.round(H0.hub.temp) + "°)");
   return out;
 }
 function nextUp(){
   const sch = D.deck.schedules || [], al = D.deck.alarms || [];
-  const up = (D.st.upcoming || []).slice().sort((a, b) => a.at - b.at).filter(u => u.at * 1000 > Date.now());
-  for (const u of up){
+  for (const u of (D.st.upcoming || []).slice().sort((a, b) => a.at - b.at).filter(u => u.at * 1000 > Date.now())){
     const id = String(u.id);
     if (id.startsWith("alarm-")){ const a = al.find(x => "alarm-" + x.id === id); if (a && a.on !== false) return { at: u.at, t: a.name || "Larm" }; continue; }
     const x = sch.find(s => String(s.id) === id); if (x && x.on !== false){ const sc = (D.deck.scenes || []).find(s => String(s.id) === String(x.scene)); return { at: u.at, t: x.name || (sc && sc.name) || "Scen" }; }
@@ -192,435 +187,221 @@ function paintCards(){
   ].join("");
   if (html !== lastCards){ lastCards = html; $("#cards").innerHTML = html; }
 }
-function allLamps(on){ const m = {}; (D.st.lamps || []).filter(l => !l.outlet).forEach(l => m[String(l.id)] = { on }); plan.setLamps(m); toast(on ? "Tänder allt" : "Släcker allt"); }
-function paint(){ paintCards(); plan.update(); }
-function toggle3d(){ FLAT = !FLAT; store.set("flat", FLAT); plan.opt.flat = FLAT; $("#b3d").textContent = FLAT ? "3D" : "Platt"; plan.update(true); }
-$("#b3d").textContent = FLAT ? "3D" : "Platt";
+function allLamps(on){ const m = {}; (D.st.lamps || []).filter(l => !l.outlet).forEach(l => m[String(l.id)] = { on }); view.setLamps(m); toast(on ? "Tänder allt" : "Släcker allt"); }
+function paint(){ paintCards(); view.update(); }
+function resetCam(){ view.applyCam(); }
 setInterval(() => { const d = new Date(); $("#clk").textContent = pad2(d.getHours()) + ":" + pad2(d.getMinutes()); }, 1000);
 
 // =====================================================================================
-// Redigeraren: rita rummen, ställ ut möbler och koppla lamporna och högtalarna till ritningen
+// Redigeraren (blueprint3d): rita väggarna i 2D, möblera och koppla enheterna i 3D
 // =====================================================================================
-const E = { home: null, sel: null, tool: "sel", view: { S: 60, ox: 40, oy: 40 }, hist: [], fut: [], dirty: false, prev: false, auth: null };
-const eplan = new HomePlan($("#eplan"), { edit: true, flat: true, data, view: E.view });
-const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-const snap = (v, e) => e && e.altKey ? Math.round(v * 100) / 100 : Math.round(v / .05) * .05;
-const rnd = v => Math.round(v * 100) / 100;
-
+const E = { bp: null, sel: null, room: null, wall: null, rooms: {}, cam: null, saved: "", auth: null, sort: "tak", spk: "symfonisk", fp: "draw" };
+function edInit(){
+  if (E.bp) return;
+  H.setupConfig();
+  E.bp = new BP3D.Blueprint3d({ floorplannerElement: "fp", threeElement: $("#ed3d"), main: { resize: false, spin: false } });
+  const t = E.bp.three;
+  t.itemSelectedCallbacks.add(it => { E.sel = it; E.room = E.wall = null; drawProps(); });
+  t.itemUnselectedCallbacks.add(() => { E.sel = null; drawProps(); });
+  t.wallClicked.add(he => { E.wall = he; E.sel = E.room = null; drawProps(); });
+  t.floorClicked.add(r => { E.room = r; E.sel = E.wall = null; drawProps(); });
+  t.nothingClicked.add(() => { E.sel = E.room = E.wall = null; drawProps(); });
+  E.bp.model.scene.itemLoadedCallbacks.add(it => {
+    if (E.adding){
+      E.adding = false;
+      // nya golvsaker hamnar mitt i vyn (där kameran tittar), lite förskjutna så att de inte staplas
+      if ([1, 8].includes(it.metadata.itemType) && !E.keepPos){ const tg = t.controls.target, j = () => (Math.random() - .5) * 60;
+        it.position.x = tg.x + j(); it.position.z = tg.z + j(); }
+      E.keepPos = false;
+      t.getController().setSelectedObject(it); t.needsUpdate();
+    }
+    drawPal(); });
+  E.bp.model.floorplan.fireOnUpdatedRooms(() => { if (document.body.classList.contains("m2d")) drawPal(); });
+  // zooma ritningen med scrollhjulet
+  $("#fp").addEventListener("wheel", e => { e.preventDefault(); const r = $("#fp").getBoundingClientRect(); E.bp.floorplanner.zoomAt(Math.pow(1.0015, -e.deltaY), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+  new ResizeObserver(() => { if (document.body.classList.contains("m2d")) E.bp.floorplanner.resizeView(); else t.updateWindowSize(); }).observe($("#cv"));
+}
 async function editMode(on){
   if (on){
     if (E.auth === null){ try { E.auth = !!(await getJ("/api/auth")).ok; } catch(e){ E.auth = false; } }
     if (!E.auth){ toast("Logga in först"); location.href = "/deck"; return; }
     await loadHome();
-    E.home = JSON.parse(JSON.stringify(D.home || {})); delete E.home._rev;
-    E.home.rooms = E.home.rooms || []; E.home.items = E.home.items || [];
-    E.hist = []; E.fut = []; E.dirty = false; E.sel = null; E.prev = false;
     document.body.classList.add("edit");
+    edInit();
+    const h = D.home || {};
+    E.rooms = JSON.parse(JSON.stringify(h.rooms || {})); E.cam = h.cam || null;
+    E.bp.model.loadSerialized(h.v === 2 && h.bp ? h.bp : JSON.stringify(H.EMPTY));
+    E.saved = snapshot(); E.sel = E.room = E.wall = null;
     send("lamps-read");
-    requestAnimationFrame(() => { fitView(); drawAll(); });
+    mode(h.v === 2 && h.bp ? "3d" : "2d");
+    if (!(h.v === 2 && h.bp)) fpMode("draw");
+    setTimeout(() => { E.bp.three.updateWindowSize(); if (E.cam) applyCamTo(E.bp.three, E.cam); }, 120);
   } else {
-    if (E.dirty && !confirm("Du har osparade ändringar. Lämna utan att spara?")) return;
-    E.dirty = false;
+    if (dirty() && !confirm("Du har osparade ändringar. Lämna utan att spara?")) return;
     document.body.classList.remove("edit");
-    await loadHome(); paint();
+    await loadHome(); setTimeout(() => { view.bp && view.bp.three.updateWindowSize(); view.applyCam(); }, 60); paint();
   }
 }
-window.addEventListener("beforeunload", e => { if (E.dirty){ e.preventDefault(); e.returnValue = ""; } });
+const snapshot = () => E.bp ? E.bp.model.exportSerialized() + JSON.stringify(E.rooms) + JSON.stringify(E.cam) : "";
+const dirty = () => document.body.classList.contains("edit") && E.bp && snapshot() !== E.saved;
+setInterval(() => { if (document.body.classList.contains("edit")) $("#edSt").textContent = dirty() ? "Osparade ändringar" : "Allt sparat"; }, 1500);
+window.addEventListener("beforeunload", e => { if (dirty()){ e.preventDefault(); e.returnValue = ""; } });
+function applyCamTo(t, c){ t.camera.position.set(c.pos[0], c.pos[1], c.pos[2]); t.controls.target.set(c.target[0], c.target[1], c.target[2]); t.controls.update(); t.needsUpdate(); }
 
-function snapshot(){ E.hist.push(JSON.stringify(E.home)); if (E.hist.length > 80) E.hist.shift(); E.fut = []; E.dirty = true; }
-function undo(){ if (!E.hist.length) return; E.fut.push(JSON.stringify(E.home)); E.home = JSON.parse(E.hist.pop()); E.dirty = true; if (!findSel()) E.sel = null; drawAll(); }
-function redo(){ if (!E.fut.length) return; E.hist.push(JSON.stringify(E.home)); E.home = JSON.parse(E.fut.pop()); E.dirty = true; drawAll(); }
-function findSel(){ if (!E.sel) return null; return E.sel.k === "room" ? E.home.rooms.find(r => r.id === E.sel.id) : E.home.items.find(t => t.id === E.sel.id); }
-function rectOf(o, k){ if (k === "room") return { x: o.x, y: o.y, w: o.w, d: o.h }; const f = foot(o); return { x: f.x, y: f.y, w: f.w, d: f.d }; }
-
+function mode(m){
+  document.body.classList.toggle("m2d", m === "2d"); document.body.classList.toggle("m3d", m === "3d");
+  $("#b2d").classList.toggle("on", m === "2d"); $("#b3d").classList.toggle("on", m === "3d");
+  if (!E.bp) return;
+  if (m === "2d"){ setTimeout(() => { E.bp.floorplanner.reset(); E.bp.floorplanner.resetOrigin(); E.bp.floorplanner.resizeView(); fpMode(E.fp); }, 30); }
+  else { E.bp.model.floorplan.update(); setTimeout(() => E.bp.three.updateWindowSize(), 40); }
+  E.sel = E.room = E.wall = null; drawPal(); drawProps();
+}
+function fpMode(m){
+  E.fp = m; const M = BP3D.floorplannerModes;
+  if (E.bp) E.bp.floorplanner.setMode(m === "draw" ? M.DRAW : m === "delete" ? M.DELETE : M.MOVE);
+  $("#tMove").classList.toggle("on", m === "move"); $("#tDraw").classList.toggle("on", m === "draw"); $("#tDel").classList.toggle("on", m === "delete");
+  $("#cvHint").innerHTML = m === "draw" ? "<b>Rita väggar:</b> klicka för varje hörn. Klicka på första hörnet för att stänga rummet, Esc för att sluta. Ett slutet område blir ett rum. Scrolla för att zooma."
+    : m === "delete" ? "<b>Ta bort:</b> klicka på en vägg eller ett hörn." : "<b>Flytta:</b> dra i väggar och hörn. Dra i tom yta för att flytta ritningen.";
+}
+function saveCam(){
+  const t = E.bp.three; E.cam = { pos: t.camera.position.toArray().map(v => Math.round(v)), target: t.controls.target.toArray().map(v => Math.round(v)) };
+  toast("Vinkeln sparas när du trycker Spara");
+}
 async function save(){
+  const rooms = {}; E.bp.model.floorplan.getRooms().forEach(r => { const u = r.getUuid(); if (E.rooms[u] && E.rooms[u].name) rooms[u] = { name: E.rooms[u].name }; });
+  E.rooms = rooms;
+  const home = { v: 2, bp: E.bp.model.exportSerialized(), rooms, cam: E.cam };
   try {
-    const r = await fetch("/api/home", { method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify({ home: E.home }) });
+    const r = await fetch("/api/home", { method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify({ home }) });
     const j = await r.json();
     if (r.status === 401){ toast("Logga in igen"); return; }
     if (!j.ok){ toast(j.error || "Kunde inte spara"); return; }
-    E.dirty = false; D.rev = j.rev; D.home = JSON.parse(JSON.stringify(E.home)); D.home._rev = j.rev; plan.setHome(D.home);
-    toast("Sparat · syns på Nest Hub nu"); drawStatus();
+    E.saved = snapshot(); D.rev = j.rev; D.home = Object.assign({}, home, { _rev: j.rev });
+    toast("Sparat · syns på Nest Hub nu");
   } catch(e){ toast("Kunde inte spara"); }
 }
 document.addEventListener("keydown", e => {
   if (!document.body.classList.contains("edit")) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s"){ e.preventDefault(); save(); return; }
-  if (/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) return;
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z"){ e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y"){ e.preventDefault(); redo(); return; }
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d"){ e.preventDefault(); dup(); return; }
-  if (e.key === "Delete" || e.key === "Backspace"){ e.preventDefault(); del(); return; }
-  if (e.key === "Escape"){ E.sel = null; tool("sel"); drawAll(); return; }
-  if (e.key === "r" || e.key === "R"){ rotate(); return; }
-  const mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
-  const o = findSel();
-  if (mv && o){ e.preventDefault(); snapshot(); const st = e.shiftKey ? .5 : .05; o.x = rnd(o.x + mv[0] * st); o.y = rnd(o.y + mv[1] * st); drawAll(); }
+  if (/^(INPUT|SELECT)$/.test(document.activeElement.tagName)) return;
+  if ((e.key === "Delete" || e.key === "Backspace") && E.sel){ e.preventDefault(); delItem(); }
+  if ((e.key === "r" || e.key === "R") && E.sel) rot(90);
 });
 
-function tool(t){ E.tool = t; $("#tSel").classList.toggle("on", t === "sel"); $("#tRoom").classList.toggle("on", t === "room"); $("#cv").classList.toggle("room", t === "room"); }
-function preview(){
-  E.prev = !E.prev; $("#bPrev").classList.toggle("on", E.prev);
-  eplan.opt.edit = !E.prev; eplan.opt.flat = !E.prev; eplan.opt.view = E.prev ? null : E.view;
-  $("#edo").style.display = $("#grid").style.display = E.prev ? "none" : "";
-  drawAll();
+// ---------- lägga till ----------
+function addEntry(e, extra){
+  if (!E.bp) return;
+  if (document.body.classList.contains("m2d")) mode("3d");
+  const s = H.scaleOf(e), url = A + e[1] + ".glb";
+  E.adding = true;
+  E.bp.model.scene.addItem(e[2], url, { itemName: e[0], itemType: e[2], modelUrl: url, resizable: true, extra: extra || null }, undefined, 0, new THREE.Vector3(s, s, s));
+  toast(e[0] + " · dra den dit den ska stå");
 }
-function fitView(){
-  const cv = $("#cv"), W = cv.clientWidth, H = cv.clientHeight;
-  let x0 = 0, y0 = 0, x1 = 8, y1 = 6;
-  const rs = [...E.home.rooms.map(r => rectOf(r, "room")), ...E.home.items.map(t => rectOf(t))];
-  if (E.home.bg && E.home.bg.on && E.home.bg.w) rs.push({ x: +E.home.bg.x || 0, y: +E.home.bg.y || 0, w: +E.home.bg.w, d: +E.home.bg.w * (E.bgRatio || .7) });
-  if (rs.length){ x0 = Math.min(...rs.map(r => r.x)); y0 = Math.min(...rs.map(r => r.y)); x1 = Math.max(...rs.map(r => r.x + r.w)); y1 = Math.max(...rs.map(r => r.y + r.d)); }
-  const S = Math.max(10, Math.min(220, Math.min((W - 80) / (x1 - x0 || 1), (H - 80) / (y1 - y0 || 1))));
-  Object.assign(E.view, { S, ox: (W - (x1 - x0) * S) / 2 - x0 * S, oy: (H - (y1 - y0) * S) / 2 - y0 * S });
-  drawAll();
-}
-const toW = (px, py) => ({ x: (px - E.view.ox) / E.view.S, y: (py - E.view.oy) / E.view.S });
-const toS = (x, y) => ({ x: E.view.ox + x * E.view.S, y: E.view.oy + y * E.view.S });
-
-function drawAll(){
-  E._typing = false;
-  eplan.home = E.home; eplan.update(true);
-  drawGrid(); drawSel(); drawPal(); drawProps(); drawStatus();
-}
-function drawStatus(){
-  $("#edSt").textContent = E.dirty ? "Osparade ändringar" : "Allt sparat";
-  $("#bUndo").disabled = !E.hist.length; $("#bRedo").disabled = !E.fut.length;
-}
-function drawGrid(){
-  const cv = $("#cv"), W = cv.clientWidth, H = cv.clientHeight, S = E.view.S;
-  const a = toW(0, 0), b = toW(W, H); let s = "";
-  const step = S < 25 ? 1 : .5;
-  for (let x = Math.floor(a.x / step) * step; x <= b.x; x += step){ const p = toS(x, 0).x; s += `<path d="M${p.toFixed(1)} 0V${H}" stroke="${Math.abs(x % 1) < .01 ? "#2b2d32" : "#222428"}" stroke-width="1"/>`; }
-  for (let y = Math.floor(a.y / step) * step; y <= b.y; y += step){ const p = toS(0, y).y; s += `<path d="M0 ${p.toFixed(1)}H${W}" stroke="${Math.abs(y % 1) < .01 ? "#2b2d32" : "#222428"}" stroke-width="1"/>`; }
-  const o = toS(0, 0); s += `<text x="${o.x + 4}" y="${o.y - 4}" fill="#4a4d54" font-size="11">0,0</text>`;
-  // skalstock: 1 meter
-  s += `<g transform="translate(${W - S - 24},${H - 20})"><path d="M0 0H${S}M0 -5V5M${S} -5V5" stroke="#8a8d94" stroke-width="1.5"/><text x="${S / 2}" y="-8" fill="#8a8d94" font-size="11" text-anchor="middle">1 m</text></g>`;
-  $("#grid").innerHTML = s;
-}
-const HANDLES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
-function drawSel(){
-  const o = findSel(), cv = $("#cv"); let s = "";
-  if (E.drawRect){ const r = E.drawRect, p = toS(r.x, r.y); s += `<rect x="${p.x}" y="${p.y}" width="${r.w * E.view.S}" height="${r.d * E.view.S}" fill="rgba(240,166,58,.18)" stroke="#f0a63a" stroke-width="2" stroke-dasharray="6 4"/><text x="${p.x + r.w * E.view.S / 2}" y="${p.y + r.d * E.view.S / 2}" fill="#f0a63a" font-size="13" font-weight="700" text-anchor="middle">${rnd(r.w)} × ${rnd(r.d)} m</text>`; }
-  if (E.measure && E.measure.a){ const a = toS(E.measure.a.x, E.measure.a.y), b = E.measure.b ? toS(E.measure.b.x, E.measure.b.y) : a; s += `<path d="M${a.x} ${a.y}L${b.x} ${b.y}" stroke="#5ac8fa" stroke-width="2.5"/><circle cx="${a.x}" cy="${a.y}" r="5" fill="#5ac8fa"/>`; }
-  if (o && !E.prev){
-    const r = rectOf(o, E.sel.k), p = toS(r.x, r.y), w = r.w * E.view.S, h = r.d * E.view.S;
-    s += `<rect x="${p.x - 1}" y="${p.y - 1}" width="${w + 2}" height="${h + 2}" fill="none" stroke="#f0a63a" stroke-width="2"/>`;
-    const pts = { nw: [0, 0], n: [.5, 0], ne: [1, 0], e: [1, .5], se: [1, 1], s: [.5, 1], sw: [0, 1], w: [0, .5] };
-    if (canResize(o)) for (const k of HANDLES){ const [a, b] = pts[k]; s += `<rect x="${p.x + w * a - 5}" y="${p.y + h * b - 5}" width="10" height="10" rx="2" fill="#f0a63a" stroke="#1a1204"/>`; }
-    s += `<text x="${p.x + w / 2}" y="${p.y + h + 16}" fill="#f0a63a" font-size="12" font-weight="700" text-anchor="middle">${rnd(r.w)} × ${rnd(r.d)} m</text>`;
-  }
-  $("#edo").innerHTML = s;
-}
-const canResize = o => E.sel.k === "room" || !["lamp", "nesthub"].includes(o.type);
-function handleAt(px, py){
-  const o = findSel(); if (!o || !canResize(o)) return null;
-  const r = rectOf(o, E.sel.k), p = toS(r.x, r.y), w = r.w * E.view.S, h = r.d * E.view.S;
-  const pts = { nw: [0, 0], n: [.5, 0], ne: [1, 0], e: [1, .5], se: [1, 1], s: [.5, 1], sw: [0, 1], w: [0, .5] };
-  for (const k of HANDLES){ const [a, b] = pts[k]; if (Math.abs(px - (p.x + w * a)) < 9 && Math.abs(py - (p.y + h * b)) < 9) return k; }
-  return null;
-}
-function hitAt(px, py){
-  const p = toW(px, py), tol = 7 / E.view.S;
-  let best = null, ba = 1e9;
-  for (const t of E.home.items){
-    const f = foot(t), m = Math.max(0, .12 - Math.min(f.w, f.d) / 2) + tol;
-    if (p.x >= f.x - m && p.x <= f.x + f.w + m && p.y >= f.y - m && p.y <= f.y + f.d + m){ const a = f.w * f.d; if (a < ba){ ba = a; best = { k: "item", id: t.id }; } }
-  }
-  if (best) return best;
-  for (const r of E.home.rooms) if (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h){ const a = r.w * r.h; if (a < ba){ ba = a; best = { k: "room", id: r.id }; } }
-  return best;
-}
-// rummens kanter fastnar mot varandra (så att väggarna möts)
-function edgeSnap(r, skipId, e){
-  if (e && e.altKey) return r;
-  const tol = Math.max(.08, 10 / E.view.S), xs = [], ys = [];
-  E.home.rooms.forEach(o => { if (o.id !== skipId){ xs.push(o.x, o.x + o.w); ys.push(o.y, o.y + o.h); } });
-  const near = (v, L) => { let b = null; L.forEach(c => { if (Math.abs(c - v) < tol && (b === null || Math.abs(c - v) < Math.abs(b - v))) b = c; }); return b; };
-  return { near, xs, ys };
-}
-
-// ---------- mus och fingrar på ritytan ----------
-let drag = null;
-const cv = $("#cv");
-cv.addEventListener("pointerdown", e => {
-  if (E.prev) return;
-  const rc = cv.getBoundingClientRect(), px = e.clientX - rc.left, py = e.clientY - rc.top, w = toW(px, py);
-  cv.setPointerCapture(e.pointerId);
-  if (E.measure){ if (!E.measure.a) E.measure.a = w; else { E.measure.b = w; finishMeasure(); } drawSel(); return; }
-  if (e.button === 1 || e.button === 2 || E.space){ drag = { k: "pan", px, py, ox: E.view.ox, oy: E.view.oy }; cv.classList.add("pan"); return; }
-  if (E.tool === "room"){ drag = { k: "draw", x0: snap(w.x, e), y0: snap(w.y, e) }; E.drawRect = { x: drag.x0, y: drag.y0, w: 0, d: 0 }; return; }
-  const h = handleAt(px, py);
-  if (h){ const o = findSel(); drag = { k: "size", h, o, r0: rectOf(o, E.sel.k), w0: w, snapped: false }; return; }
-  const hit = hitAt(px, py);
-  if (hit){
-    E.sel = hit; const o = findSel();
-    drag = { k: "move", o, x0: o.x, y0: o.y, w0: w, snapped: false, alt: e.altKey };
-    drawSel(); drawProps(); drawPal(); return;
-  }
-  E.sel = null; drag = { k: "pan", px, py, ox: E.view.ox, oy: E.view.oy, sel: true }; drawSel(); drawProps(); drawPal();
-});
-cv.addEventListener("pointermove", e => {
-  if (!drag) return;
-  const rc = cv.getBoundingClientRect(), px = e.clientX - rc.left, py = e.clientY - rc.top, w = toW(px, py);
-  if (drag.k === "pan"){ E.view.ox = drag.ox + px - drag.px; E.view.oy = drag.oy + py - drag.py; cv.classList.add("pan"); eplan.update(true); drawGrid(); drawSel(); return; }
-  if (drag.k === "draw"){ const x1 = snap(w.x, e), y1 = snap(w.y, e); E.drawRect = { x: Math.min(drag.x0, x1), y: Math.min(drag.y0, y1), w: Math.abs(x1 - drag.x0), d: Math.abs(y1 - drag.y0) }; drawSel(); return; }
-  if (drag.k === "move"){
-    if (!drag.snapped){ if (Math.abs(w.x - drag.w0.x) * E.view.S < 3 && Math.abs(w.y - drag.w0.y) * E.view.S < 3) return; snapshot(); drag.snapped = true; }
-    const o = drag.o; let nx = snap(drag.x0 + w.x - drag.w0.x, e), ny = snap(drag.y0 + w.y - drag.w0.y, e);
-    if (E.sel.k === "room"){
-      const s = edgeSnap(o, o.id, e);
-      if (s.near){ const a = s.near(nx, s.xs), b = s.near(nx + o.w, s.xs), c = s.near(ny, s.ys), d = s.near(ny + o.h, s.ys);
-        if (a !== null) nx = a; else if (b !== null) nx = b - o.w; if (c !== null) ny = c; else if (d !== null) ny = d - o.h; }
-      // möbler och enheter i rummet följer med
-      const dx = nx - o.x, dy = ny - o.y;
-      if (!e.shiftKey) E.home.items.forEach(t => { const f = foot(t), cx = f.x + f.w / 2, cy = f.y + f.d / 2; if (cx >= o.x && cx <= o.x + o.w && cy >= o.y && cy <= o.y + o.h){ t.x = rnd(t.x + dx); t.y = rnd(t.y + dy); } });
-    }
-    o.x = rnd(nx); o.y = rnd(ny); eplan.update(true); drawSel(); return;
-  }
-  if (drag.k === "size"){
-    if (!drag.snapped){ snapshot(); drag.snapped = true; }
-    const r = Object.assign({}, drag.r0), h = drag.h, x = snap(w.x, e), y = snap(w.y, e), min = .1;
-    let x0 = r.x, y0 = r.y, x1 = r.x + r.w, y1 = r.y + r.d;
-    if (h.includes("w")) x0 = Math.min(x, x1 - min); if (h.includes("e")) x1 = Math.max(x, x0 + min);
-    if (h.includes("n")) y0 = Math.min(y, y1 - min); if (h.includes("s")) y1 = Math.max(y, y0 + min);
-    if (E.sel.k === "room"){ const s = edgeSnap(drag.o, drag.o.id, e); if (s.near){ const f = (v, L) => { const n = s.near(v, L); return n === null ? v : n; };
-      if (h.includes("w")) x0 = f(x0, s.xs); if (h.includes("e")) x1 = f(x1, s.xs); if (h.includes("n")) y0 = f(y0, s.ys); if (h.includes("s")) y1 = f(y1, s.ys); } }
-    setRect(drag.o, E.sel.k, { x: x0, y: y0, w: x1 - x0, d: y1 - y0 }); eplan.update(true); drawSel(); return;
-  }
-});
-cv.addEventListener("pointerup", e => {
-  cv.classList.remove("pan");
-  if (drag && drag.k === "draw"){
-    const r = E.drawRect; E.drawRect = null;
-    if (r && r.w >= .4 && r.d >= .4){ snapshot(); const room = { id: uid("r"), name: "Rum " + (E.home.rooms.length + 1), x: rnd(r.x), y: rnd(r.y), w: rnd(r.w), h: rnd(r.d), floor: "tra" };
-      E.home.rooms.push(room); E.sel = { k: "room", id: room.id }; tool("sel"); drawAll(); setTimeout(() => { const n = $("#pName"); if (n){ n.focus(); n.select(); } }, 30); }
-    else drawSel();
-  } else if (drag && (drag.k === "move" || drag.k === "size") && drag.snapped){ drawAll(); }
-  else if (drag && drag.k === "pan") drawAll();
-  drag = null;
-});
-cv.addEventListener("contextmenu", e => e.preventDefault());
-cv.addEventListener("wheel", e => {
-  e.preventDefault(); if (E.prev) return;
-  const rc = cv.getBoundingClientRect(), px = e.clientX - rc.left, py = e.clientY - rc.top, w = toW(px, py);
-  const S = Math.max(8, Math.min(400, E.view.S * Math.pow(1.0015, -e.deltaY)));
-  Object.assign(E.view, { S, ox: px - w.x * S, oy: py - w.y * S });
-  eplan.update(true); drawGrid(); drawSel();
-}, { passive: false });
-document.addEventListener("keydown", e => { if (e.code === "Space" && document.body.classList.contains("edit") && !/^(INPUT|SELECT)$/.test(document.activeElement.tagName)){ E.space = true; e.preventDefault(); } });
-document.addEventListener("keyup", e => { if (e.code === "Space") E.space = false; });
-window.addEventListener("resize", () => { if (document.body.classList.contains("edit")) drawAll(); });
-
-function setRect(o, k, r){
-  r = { x: rnd(r.x), y: rnd(r.y), w: rnd(Math.max(.05, r.w)), d: rnd(Math.max(.03, r.d)) };
-  if (k === "room"){ Object.assign(o, { x: r.x, y: r.y, w: r.w, h: r.d }); return; }
-  const rot = ((+o.rot || 0) % 360 + 360) % 360, sw = rot === 90 || rot === 270;
-  o.x = r.x; o.y = r.y; o.w = sw ? r.d : r.w; o.d = sw ? r.w : r.d;
-}
-function rotate(){
-  const o = findSel(); if (!o || E.sel.k !== "item") return;
-  snapshot(); const f = foot(o), cx = f.x + f.w / 2, cy = f.y + f.d / 2;
-  o.rot = ((+o.rot || 0) + 90) % 360; const g = foot(o); o.x = rnd(cx - g.w / 2); o.y = rnd(cy - g.d / 2); drawAll();
-}
-function del(){
-  const o = findSel(); if (!o) return; snapshot();
-  if (E.sel.k === "room") E.home.rooms = E.home.rooms.filter(r => r !== o); else E.home.items = E.home.items.filter(t => t !== o);
-  E.sel = null; drawAll();
-}
-function dup(){
-  const o = findSel(); if (!o) return; snapshot();
-  const c = JSON.parse(JSON.stringify(o)); c.id = uid(E.sel.k === "room" ? "r" : "i"); c.x = rnd(c.x + .3); c.y = rnd(c.y + .3);
-  if (E.sel.k === "room"){ c.name = (c.name || "Rum") + " 2"; E.home.rooms.push(c); } else E.home.items.push(c);
-  E.sel = { k: E.sel.k, id: c.id }; drawAll();
-}
-// ny sak: mitt i det markerade rummet, annars mitt i bilden
-function dropPoint(){
-  const o = findSel();
-  if (o && E.sel.k === "room") return { x: o.x + o.w / 2, y: o.y + o.h / 2 };
-  const cv = $("#cv"); return toW(cv.clientWidth / 2, cv.clientHeight / 2);
-}
-function addItem(type, extra){
-  const D0 = T[type]; if (!D0) return; snapshot();
-  const p = dropPoint(), it = Object.assign({ id: uid("i"), type, w: D0.w, d: D0.d, rot: 0 }, extra || {});
-  if (D0.color && !it.color) it.color = D0.color;
-  it.x = rnd(snap(p.x - it.w / 2)); it.y = rnd(snap(p.y - it.d / 2));
-  E.home.items.push(it); E.sel = { k: "item", id: it.id }; drawAll();
-  return it;
-}
+function addCat(ci, ii){ addEntry(H.CATALOG[ci][1][ii]); }
+function lampItems(){ return E.bp ? E.bp.model.scene.getItems().filter(i => i.metadata.extra && i.metadata.extra.ref) : []; }
 function addLamp(id){
-  const ex = E.home.items.find(t => (t.type === "lamp" || t.type === "strip") && String(t.ref) === String(id));
-  if (ex){ E.sel = { k: "item", id: ex.id }; drawAll(); return; }
+  const ex = lampItems().find(i => i.metadata.extra.dev === "lamp" && String(i.metadata.extra.ref) === String(id));
+  if (ex){ mode("3d"); E.bp.three.getController().setSelectedObject(ex); return; }
   const L = (D.st.lamps || []).find(l => String(l.id) === String(id)) || {};
-  const strip = L.tapo || /list|strip/i.test(L.name || "");
-  addItem(strip ? "strip" : "lamp", { ref: String(id), name: L.name || "", shape: strip ? undefined : "tak" });
+  const sort = L.tapo ? "list" : E.sort;
+  addEntry(H.LAMPS[sort], { dev: "lamp", ref: String(id), sort, name: L.name || "" });
 }
-function addSpeaker(room){ addItem("speaker", { ref: room, name: room, shape: "hogtalare" }); }
-function placeMissing(){
-  const miss = (D.st.lamps || []).filter(l => !l.outlet && !E.home.items.some(t => String(t.ref) === String(l.id)));
-  if (!miss.length){ toast("Alla lampor är utplacerade"); return; }
-  snapshot();
-  const rooms = E.home.rooms;
-  miss.forEach((L, i) => {
-    // i rummet med samma namn som lampans Trådfri-rum, annars i det markerade/första rummet
-    const rm = rooms.find(r => (r.name || "").toLowerCase() === String(L.room || "").toLowerCase()) || findSel() && E.sel.k === "room" && findSel() || rooms[0];
-    const strip = L.tapo || /list|strip/i.test(L.name || ""), T0 = T[strip ? "strip" : "lamp"];
-    const k = E.home.items.filter(t => t.type === "lamp" && rm && foot(t).x >= rm.x && foot(t).x <= rm.x + rm.w && foot(t).y >= rm.y && foot(t).y <= rm.y + rm.h).length;
-    const bx = rm ? rm.x + .5 + (k % 4) * .8 : i * .8, by = rm ? rm.y + .5 + Math.floor(k / 4) * .8 : -1;
-    E.home.items.push({ id: uid("i"), type: strip ? "strip" : "lamp", ref: String(L.id), name: L.name || "", shape: strip ? undefined : "tak", w: T0.w, d: T0.d, rot: 0, x: rnd(bx), y: rnd(by) });
-  });
-  drawAll(); toast(miss.length + " lampor utplacerade · dra dem dit de står");
-}
-// ett första utkast av hemmet ur det systemet redan vet: rummen lamporna hör till, Sonos-rummen,
-// Blaupunkt-skåpet och Nest Hub i vardagsrummet
-function seed(){
-  if ((E.home.rooms.length || E.home.items.length) && !confirm("Ersätta det som är ritat med ett nytt utkast?")) return;
-  snapshot();
-  const names = [], key = s => String(s || "").trim().toLowerCase();
-  const addN = n => { n = String(n || "").trim(); if (n && !/^(uttag|tapo|tradfri group)/i.test(n) && !names.some(x => key(x) === key(n))) names.push(n); };
-  (D.st.speakers || []).forEach(addN); (D.st.lamps || []).forEach(l => addN(l.room));
-  if (!names.length) names.push("Vardagsrum");
-  const vi = names.findIndex(n => /vardag/i.test(n)); if (vi > 0) names.unshift(names.splice(vi, 1)[0]);
-  const rooms = [], items = [];
-  let x = 0, y = 0, rowH = 0;
-  names.forEach((n, i) => { const big = i === 0, w = big ? 6 : 4, h = big ? 4.5 : 3.5;
-    if (x + w > 14){ x = 0; y += rowH; rowH = 0; }
-    rooms.push({ id: uid("r"), name: n, x, y, w, h, floor: /bad|wc|toa|dusch/i.test(n) ? "kakel" : /kök/i.test(n) ? "klinker" : "tra" }); x += w; rowH = Math.max(rowH, h); });
-  const vr = rooms[0], it = (type, o) => { const T0 = T[type]; items.push(Object.assign({ id: uid("i"), type, w: T0.w, d: T0.d, rot: 0, color: T0.color }, o)); };
-  // vardagsrummet: soffa, soffbord, Blaupunkt, Nest Hub på bordet och Sonos-högtalarna
-  it("sofa", { x: vr.x + 1.9, y: vr.y + vr.h - 1.2, rot: 180 });
-  it("soffbord", { x: vr.x + 2.4, y: vr.y + vr.h - 2.3 });
-  it("blaupunkt", { x: vr.x + 2.4, y: vr.y + .25, ref: (D.st.speakers || []).find(s => /vardag/i.test(s)) || "" });
-  it("nesthub", { x: vr.x + 2.9, y: vr.y + vr.h - 2.1, z: .43 });
-  it("matta", { x: vr.x + 1.7, y: vr.y + vr.h - 2.8, w: 2.6, d: 1.9 });
-  rooms.forEach(r => {
-    const sp = (D.st.speakers || []).find(s => key(s) === key(r.name)); if (!sp) return;
-    if (r === vr){ it("speaker", { ref: sp, name: "Arc", shape: "soundbar", x: vr.x + 3.75, y: vr.y + .3, w: 1.1, d: .12 });
-      it("speaker", { ref: sp, name: "Symfonisk", x: vr.x + .6, y: vr.y + vr.h - .8 }); it("speaker", { ref: sp, name: "Symfonisk", x: vr.x + vr.w - .8, y: vr.y + vr.h - .8 }); }
-    else it("speaker", { ref: sp, name: sp, x: r.x + r.w - .5, y: r.y + .3 });
-  });
-  E.home.rooms = rooms; E.home.items = items; E.sel = null;
-  placeMissing();
-  fitView(); toast("Utkast klart · flytta rummen och lamporna dit de hör hemma");
-}
+function addSpeaker(room){ addEntry(H.SPEAKERS[E.spk], { dev: "speaker", ref: room, sort: E.spk }); }
+function addSpecial(k){ addEntry(H.SPECIAL[k], { dev: k, ref: k === "blaupunkt" ? ((D.st.speakers || []).find(s => /vardag/i.test(s)) || "") : "" }); }
 
 // ---------- vänsterpanelen ----------
 function drawPal(){
-  const lamps = (D.st.lamps || []).filter(l => !l.outlet).slice().sort((a, b) => String(a.room + a.name).localeCompare(String(b.room + b.name), "sv"));
-  const placed = new Set(E.home.items.filter(t => t.ref).map(t => String(t.ref)));
-  const btn = (t, k, cls) => `<button class="pb${cls ? " " + cls : ""}" onclick="addItem('${k}')">${esc(t)}</button>`;
-  const cat = c => Object.entries(T).filter(([k, v]) => v.cat === c).map(([k, v]) => btn(v.label, k)).join("");
-  const bg = E.home.bg || {};
-  $("#pal").innerHTML = `
-    <h4>Rum</h4>
-    <div class="pg"><button class="pb wide${E.tool === "room" ? " on" : ""}" onclick="tool(E.tool === 'room' ? 'sel' : 'room')">＋ Rita ett rum (dra en ruta)</button>
-      <button class="pb wide" onclick="seed()">Gör ett utkast av mina rum</button></div>
-    <div class="hint">Rummens kanter fastnar mot varandra så att väggarna möts. Håll Alt för att släppa rutnätet. Flyttar du ett rum följer möblerna med (håll Shift för att lämna dem).</div>
-    <h4>Enheter</h4>
-    <div class="pg">${btn("Blaupunkt-skåpet", "blaupunkt", E.home.items.some(t => t.type === "blaupunkt") ? "done" : "")}${btn("Nest Hub", "nesthub", E.home.items.some(t => t.type === "nesthub") ? "done" : "")}</div>
-    <h4>Lampor <span style="color:var(--mut);letter-spacing:0">${lamps.filter(l => placed.has(String(l.id))).length}/${lamps.length}</span></h4>
-    <div class="pl">${lamps.length ? lamps.map(l => `<button class="pb${placed.has(String(l.id)) ? " done" : ""}" onclick="addLamp('${esc(l.id)}')" title="${esc(l.room || "")}">${placed.has(String(l.id)) ? "✓ " : "＋ "}${esc(l.name)}<br><span style="font-size:11px;color:var(--mut)">${esc(l.room || "")}${l.tapo ? " · Tapo" : ""}</span></button>`).join("") : `<div class="hint">Hämtar lamporna från hubben…</div>`}
-      ${lamps.some(l => !placed.has(String(l.id))) ? `<button class="pb" style="border-style:dashed" onclick="placeMissing()">Placera alla som saknas</button>` : ""}</div>
-    <h4>Högtalare (Sonos-rum)</h4>
-    <div class="pl">${(D.st.speakers || []).map(s => `<button class="pb${placed.has(s) ? " done" : ""}" onclick="addSpeaker(${esc(JSON.stringify(s))})">＋ ${esc(s)}</button>`).join("") || `<div class="hint">Hämtar Sonos-rummen…</div>`}</div>
-    <div class="hint">Samma Sonos-rum kan läggas till flera gånger (t.ex. Arc och två Symfonisk i vardagsrummet).</div>
-    <h4>Möbler</h4><div class="pg">${cat("mobel")}</div>
-    <h4>Dörrar, fönster, text</h4><div class="pg">${cat("bygg")}</div>
-    <div class="hint">Dörrar och fönster gör hål i väggen där de står. Lägg dem på väggen och vrid med R.</div>
-    <h4>Bakgrundsbild</h4>
-    <div class="pg"><button class="pb wide" onclick="$('#bgFile').click()">${bg.rev ? "Byt bild" : "Ladda upp en planritning"}</button></div>
-    ${bg.rev ? `<label class="hint" style="display:flex;gap:8px;align-items:center"><input type="checkbox" ${bg.on ? "checked" : ""} onchange="bgSet('on',this.checked)"> Visa bilden</label>
-      <div class="f2"><div class="fl"><label>Bredd (m)</label><input type="number" step="0.1" value="${bg.w || 10}" onchange="bgSet('w',+this.value)"></div>
-      <div class="fl"><label>Synlighet</label><input type="range" min="10" max="100" value="${bg.op || 50}" oninput="bgSet('op',+this.value,true)"></div></div>
-      <div class="f2"><div class="fl"><label>X (m)</label><input type="number" step="0.1" value="${bg.x || 0}" onchange="bgSet('x',+this.value)"></div><div class="fl"><label>Y (m)</label><input type="number" step="0.1" value="${bg.y || 0}" onchange="bgSet('y',+this.value)"></div></div>
-      <div class="pg"><button class="pb wide" onclick="startMeasure()">Mät upp: klicka två punkter och ange avståndet</button></div>` : `<div class="hint">En inskannad ritning eller ett foto av den. Ställ in skalan och rita rummen ovanpå.</div>`}
-    <h4>Kortkommandon</h4>
-    <div class="hint">Delete tar bort · R vrider · Ctrl+D kopierar · pilar flyttar (Shift = 0,5 m) · Ctrl+Z ångrar · Ctrl+S sparar · scrollhjulet zoomar · dra i tom yta eller håll mellanslag för att flytta vyn</div>`;
-}
-// ---------- högerpanelen: det markerade ----------
-const num = (lbl, k, v, step) => `<div class="fl"><label>${lbl}</label><input type="number" step="${step || .05}" value="${rnd(v)}" onchange="setP('${k}',+this.value)"></div>`;
-function drawProps(){
-  const o = findSel(), P = $("#props");
-  if (!o){ const nR = E.home.rooms.length, nI = E.home.items.length;
-    P.innerHTML = `<h4>Ingenting markerat</h4><div class="hint">Klicka på ett rum, en möbel eller en lampa för att ändra den.<br><br>${nR} rum · ${nI} saker utställda.</div>
-      ${E.home.rooms.length ? `<h4>Rum</h4><div class="pl">${E.home.rooms.map(r => `<button class="pb" onclick="E.sel={k:'room',id:'${r.id}'};drawAll()">${esc(r.name || "Rum")} <span style="color:var(--mut);font-size:11px">${rnd(r.w)} × ${rnd(r.h)} m</span></button>`).join("")}</div>` : ""}`;
-    return; }
-  if (E.sel.k === "room"){
-    P.innerHTML = `<h4>Rum</h4>
-      <div class="fl"><label>Namn</label><input id="pName" value="${esc(o.name || "")}" oninput="setP('name',this.value,true)" onchange="drawAll()"></div>
-      <div class="fl"><label>Golv</label><select onchange="setP('floor',this.value)">${Object.entries(HomePlan.FLOORS).map(([k, v]) => `<option value="${k}"${o.floor === k ? " selected" : ""}>${v[0]}</option>`).join("")}</select></div>
-      <div class="f2">${num("Bredd (m)", "w", o.w)}${num("Djup (m)", "h", o.h)}</div>
-      <div class="f2">${num("X (m)", "x", o.x)}${num("Y (m)", "y", o.y)}</div>
-      <label class="hint" style="display:flex;gap:8px;align-items:center"><input type="checkbox" ${o.hideName ? "checked" : ""} onchange="setP('hideName',this.checked)"> Dölj namnet på planen</label>
-      <div class="pg" style="margin-top:12px"><button class="pb" onclick="dup()">Kopiera</button><button class="pb danger" onclick="del()">Ta bort</button></div>
-      <div class="hint">Lampor, högtalare och möbler som står i rummet hör till det (tryck på rummet på planen för att styra allt i det).</div>`;
+  if (document.body.classList.contains("m2d")){
+    const rooms = E.bp ? E.bp.model.floorplan.getRooms() : [];
+    $("#pal").innerHTML = `<h4>Ritningen</h4>
+      <div class="hint"><b>1.</b> Välj <b>Rita väggar</b> och klicka ut hörnen. Väggar som bildar ett slutet område blir ett rum, i vilken form som helst.<br>
+      <b>2.</b> Väggar mellan rum ritar du likadant: börja och sluta på en befintlig vägg.<br>
+      <b>3.</b> <b>Flytta</b>: dra i väggar och hörn tills måtten stämmer (de står på väggarna).<br>
+      <b>4.</b> Gå till <b>Möblera (3D)</b> för dörrar, fönster, möbler, lampor och golv.</div>
+      <h4>Rummen (${rooms.length})</h4>
+      ${rooms.length ? rooms.map((r, i) => { const u = r.getUuid(), a = area(r); return `<div class="rl"><input placeholder="Rum ${i + 1}" value="${esc((E.rooms[u] || {}).name || "")}" oninput="nameRoom('${u}',this.value)"><span>${a.toFixed(1)} m²</span></div>`; }).join("")
+        : `<div class="hint">Inga rum ännu. Rita väggar runt ett område så dyker rummet upp här och kan få ett namn.</div>`}
+      <div class="hint">Namnen syns på planen och när du trycker på ett rum.</div>`;
     return;
   }
-  const D0 = T[o.type] || {}, lamps = (D.st.lamps || []).filter(l => !l.outlet), rot = ((+o.rot || 0) % 360 + 360) % 360;
-  let h = `<h4>${esc(D0.label || o.type)}</h4>`;
-  if (o.type === "lamp" || o.type === "strip"){
-    h += `<div class="fl"><label>Lampa i systemet</label><select onchange="setP('ref',this.value)"><option value="">– inte kopplad –</option>${lamps.map(l => `<option value="${esc(l.id)}"${String(o.ref) === String(l.id) ? " selected" : ""}>${esc(l.name)} (${esc(l.room || "")})</option>`).join("")}</select></div>`;
-    if (o.type === "lamp") h += `<div class="fl"><label>Sort</label><select onchange="setP('shape',this.value)">${HomePlan.SHAPES.lamp.map(([k, v]) => `<option value="${k}"${(o.shape || "tak") === k ? " selected" : ""}>${v}</option>`).join("")}</select></div>`;
-    h += `<div class="pg"><button class="pb wide" onclick="testLamp()">Blinka lampan (hitta den)</button></div>`;
-  }
-  if (o.type === "speaker" || o.type === "blaupunkt"){
-    h += `<div class="fl"><label>${o.type === "blaupunkt" ? "Musiken spelas i (Sonos-rum)" : "Sonos-rum"}</label><select onchange="setP('ref',this.value)"><option value="">–</option>${(D.st.speakers || []).map(s => `<option${o.ref === s ? " selected" : ""}>${esc(s)}</option>`).join("")}</select></div>`;
-    if (o.type === "speaker") h += `<div class="fl"><label>Sort</label><select onchange="setP('shape',this.value)">${HomePlan.SHAPES.speaker.map(([k, v]) => `<option value="${k}"${(o.shape || "hogtalare") === k ? " selected" : ""}>${v}</option>`).join("")}</select></div>`;
-  }
-  if (o.type !== "blaupunkt") h += `<div class="fl"><label>${o.type === "text" ? "Text" : "Namn (valfritt)"}</label><input value="${esc(o.name || "")}" oninput="setP('name',this.value,true)" onchange="drawAll()"></div>`;
-  if (D0.color || o.type === "lada") h += `<div class="fl"><label>Färg</label><input type="color" value="${esc(/^#[0-9a-f]{6}$/i.test(o.color || "") ? o.color : D0.color || "#888888")}" oninput="setP('color',this.value,true)" onchange="drawAll()"></div>`;
-  h += `<div class="f2">${num("Bredd (m)", "w", o.w)}${num("Djup (m)", "d", o.d)}</div><div class="f2">${num("X (m)", "x", o.x)}${num("Y (m)", "y", o.y)}</div>`;
-  if (["lada"].includes(o.type)) h += `<div class="f2">${num("Höjd (m)", "h", o.h || .6)}${num("Över golvet (m)", "z", o.z || 0)}</div>`;
-  else if (["speaker", "projektor", "nesthub", "strip"].includes(o.type)) h += num("Över golvet (m)", "z", o.z || (o.type === "nesthub" ? .45 : 0));
-  h += `<div class="fl"><label>Vridning</label><div class="rot">${[0, 90, 180, 270].map(r => `<button class="${rot === r ? "on" : ""}" onclick="setRot(${r})">${r}°</button>`).join("")}</div></div>`;
-  h += `<div class="pg" style="margin-top:12px"><button class="pb" onclick="dup()">Kopiera</button><button class="pb danger" onclick="del()">Ta bort</button></div>`;
-  if (["sofa", "fatolj", "sang", "stol", "hornsoffa"].includes(o.type)) h += `<div class="hint">Vridningen anger åt vilket håll ryggen/huvudänden står: 0° = mot väggen längst upp.</div>`;
-  P.innerHTML = h;
+  const placed = new Set(lampItems().map(i => String(i.metadata.extra.ref)));
+  const lamps = (D.st.lamps || []).filter(l => !l.outlet).slice().sort((a, b) => String(a.room + a.name).localeCompare(String(b.room + b.name), "sv"));
+  const has = k => E.bp && E.bp.model.scene.getItems().some(i => i.metadata.extra && i.metadata.extra.dev === k);
+  $("#pal").innerHTML = `<h4>Enheter</h4>
+    <details open><summary>Lampor ${lamps.filter(l => placed.has(String(l.id))).length}/${lamps.length}</summary>
+      <div style="padding:0 10px 6px"><div class="fl"><label>Sort när du lägger till</label><select onchange="E.sort=this.value">${Object.entries(H.LAMPS).filter(([k]) => k !== "list").map(([k, v]) => `<option value="${k}"${E.sort === k ? " selected" : ""}>${v[0]}</option>`).join("")}</select></div></div>
+      <div class="pg">${lamps.map(l => `<button class="pb${placed.has(String(l.id)) ? " done" : ""}" onclick="addLamp('${esc(l.id)}')" title="${esc(l.room || "")}">${placed.has(String(l.id)) ? "✓ " : "＋ "}${esc(l.name)}<br><span style="font-size:10.5px;color:var(--mut)">${esc(l.room || "")}</span></button>`).join("") || `<div class="hint">Hämtar lamporna…</div>`}</div></details>
+    <details><summary>Sonos</summary>
+      <div style="padding:0 10px 6px"><div class="fl"><label>Sort</label><select onchange="E.spk=this.value">${Object.entries(H.SPEAKERS).map(([k, v]) => `<option value="${k}"${E.spk === k ? " selected" : ""}>${v[0]}</option>`).join("")}</select></div></div>
+      <div class="pg">${(D.st.speakers || []).map(s => `<button class="pb" onclick="addSpeaker(${esc(JSON.stringify(s))})">＋ ${esc(s)}</button>`).join("")}</div>
+      <div class="hint" style="padding:0 10px 8px">Samma rum kan läggas till flera gånger (t.ex. Arc och två Symfonisk).</div></details>
+    <details open><summary>Blaupunkt och Nest Hub</summary><div class="pg">
+      <button class="pb${has("blaupunkt") ? " done" : ""}" onclick="addSpecial('blaupunkt')">＋ Blaupunkt-skåpet</button><button class="pb${has("nesthub") ? " done" : ""}" onclick="addSpecial('nesthub')">＋ Nest Hub</button></div></details>
+    <h4>Möbler och byggdelar</h4>
+    ${H.CATALOG.map(([cat, list], ci) => `<details${ci === 4 ? " open" : ""}><summary>${esc(cat)}</summary><div class="pg">${list.map((e, ii) => `<button class="pb" onclick="addCat(${ci},${ii})">${esc(e[0])}</button>`).join("")}</div></details>`).join("")}
+    <div class="hint">Dörrar och fönster fastnar i väggen och gör hål i den. Klicka på golvet för golvmaterial och namn, på en vägg för väggfärg.</div>
+    <h4>Så styr du</h4>
+    <div class="hint">Dra en möbel för att flytta den · dra i pilen vid hörnet för att vrida (eller R) · Delete tar bort · vänster musknapp vrider vyn, höger flyttar, hjulet zoomar · Ctrl+S sparar</div>`;
 }
-function setP(k, v, light){
-  const o = findSel(); if (!o) return;
-  if (!light || !E._typing){ snapshot(); E._typing = light; }
-  if (["x", "y", "w", "d", "h", "z"].includes(k)) v = rnd(Math.max(k === "x" || k === "y" || k === "z" ? -999 : .03, v || 0));
-  o[k] = v;
-  if (!light){ E._typing = false; drawAll(); } else { eplan.home = E.home; eplan.update(true); drawSel(); drawStatus(); }
+function area(r){ const p = r.corners; let a = 0; for (let i = 0; i < p.length; i++){ const q = p[(i + 1) % p.length]; a += p[i].x * q.y - q.x * p[i].y; } return Math.abs(a) / 2 / 10000; }
+function nameRoom(u, v){ E.rooms[u] = { name: v.trim() }; }
+
+// ---------- högerpanelen ----------
+function drawProps(){
+  const P = $("#props");
+  if (E.sel){
+    const it = E.sel, ex = it.metadata.extra || {}, w = Math.round(it.getWidth()), d = Math.round(it.getDepth()), h = Math.round(it.getHeight());
+    let s = `<h4>${esc(it.metadata.itemName || "Möbel")}</h4>`;
+    if (ex.dev === "lamp"){
+      s += `<div class="fl"><label>Lampa i systemet</label><select onchange="setExtra('ref',this.value)"><option value="">– inte kopplad –</option>${(D.st.lamps || []).filter(l => !l.outlet).map(l => `<option value="${esc(l.id)}"${String(ex.ref) === String(l.id) ? " selected" : ""}>${esc(l.name)} (${esc(l.room || "")})</option>`).join("")}</select></div>
+        <div class="fl"><label>Sort</label><select onchange="changeSort(this.value)">${Object.entries(H.LAMPS).map(([k, v]) => `<option value="${k}"${ex.sort === k ? " selected" : ""}>${v[0]}</option>`).join("")}</select></div>
+        <button class="pb wide" style="width:100%;margin:4px 0" onclick="blink()">Blinka lampan (hitta den)</button>`;
+    }
+    if (ex.dev === "speaker" || ex.dev === "blaupunkt")
+      s += `<div class="fl"><label>${ex.dev === "blaupunkt" ? "Musiken spelas i (Sonos-rum)" : "Sonos-rum"}</label><select onchange="setExtra('ref',this.value)"><option value="">–</option>${(D.st.speakers || []).map(x => `<option${ex.ref === x ? " selected" : ""}>${esc(x)}</option>`).join("")}</select></div>`;
+    s += `<div class="f3"><div class="fl"><label>Bredd cm</label><input type="number" value="${w}" onchange="resize()" id="rW"></div><div class="fl"><label>Djup cm</label><input type="number" value="${d}" onchange="resize()" id="rD"></div><div class="fl"><label>Höjd cm</label><input type="number" value="${h}" onchange="resize()" id="rH"></div></div>
+      <div class="pg" style="padding:0;margin-top:8px"><button class="pb" onclick="rot(-90)">↺ Vrid 90°</button><button class="pb" onclick="rot(90)">↻ Vrid 90°</button>
+      <button class="pb" onclick="dupItem()">Kopiera</button><button class="pb${it.fixed ? " on" : ""}" onclick="E.sel.setFixed(!E.sel.fixed);drawProps()">${it.fixed ? "Låst" : "Lås fast"}</button>
+      <button class="pb wide danger" onclick="delItem()">Ta bort</button></div>`;
+    P.innerHTML = s; return;
+  }
+  if (E.room){
+    const r = E.room, u = r.getUuid(), cur = (r.getTexture() || {}).url || "";
+    P.innerHTML = `<h4>Rum</h4><div class="fl"><label>Namn</label><input value="${esc((E.rooms[u] || {}).name || "")}" oninput="nameRoom('${u}',this.value)" placeholder="t.ex. Vardagsrum"></div>
+      <div class="hint">${area(r).toFixed(1)} m²</div>
+      <h4>Golv</h4><div class="sw">${H.FLOORS.map(([k, n]) => `<button class="${cur.includes(k) ? "on" : ""}" style="background-image:url(${A + k}.jpg)" onclick="floorTex('${k}')">${esc(n)}</button>`).join("")}</div>`;
+    return;
+  }
+  if (E.wall){
+    P.innerHTML = `<h4>Vägg</h4><div class="hint">Färgen gäller den här sidan av väggen.</div><div class="sw">${H.WALLS.map(([k, n]) => `<button style="background-image:url(${A + k}.jpg)" onclick="wallTex('${k}')">${esc(n)}</button>`).join("")}</div>
+      <button class="pb" style="width:100%;margin-top:10px" onclick="wallTexAll()">Samma färg på alla väggar i huset</button>`;
+    return;
+  }
+  P.innerHTML = document.body.classList.contains("m2d")
+    ? `<h4>Ritningen</h4><div class="hint">Måtten står på väggarna. När väggarna är klara: gå till Möblera (3D).</div>`
+    : `<h4>Ingenting markerat</h4><div class="hint">Klicka på en möbel, ett golv eller en vägg för att ändra den.<br><br>Lägg till lampor, Sonos, Blaupunkt och möbler till vänster. Nya saker hamnar mitt i rummet; dra dem dit de ska.<br><br>Tryck <b>Använd den här vinkeln på Nest Hub</b> när vyn ser ut som du vill ha den där.</div>`;
 }
-function setRot(r){ const o = findSel(); if (!o) return; snapshot(); const f = foot(o), cx = f.x + f.w / 2, cy = f.y + f.d / 2; o.rot = r; const g = foot(o); o.x = rnd(cx - g.w / 2); o.y = rnd(cy - g.d / 2); drawAll(); }
-function testLamp(){
-  const o = findSel(); if (!o || !o.ref) return;
-  const s = (D.st.states || {})[String(o.ref)] || {};
-  send("lamps-set:" + JSON.stringify({ [o.ref]: { on: true, dim: 100 } }));
-  setTimeout(() => send("lamps-set:" + JSON.stringify({ [o.ref]: { on: true, dim: 5 } })), 900);
-  setTimeout(() => send("lamps-set:" + JSON.stringify({ [o.ref]: { on: true, dim: 100 } })), 1800);
-  setTimeout(() => send("lamps-set:" + JSON.stringify({ [o.ref]: s.on ? Object.assign({}, s) : { on: false } })), 2900);
+function setExtra(k, v){ const ex = E.sel.metadata.extra = Object.assign({}, E.sel.metadata.extra || {}); ex[k] = v; drawPal(); }
+function resize(){ const w = +$("#rW").value, d = +$("#rD").value, h = +$("#rH").value; if (w > 1 && d > 1 && h > 1){ E.sel.resize(h, w, d); E.bp.three.needsUpdate(); } }
+function rot(deg){ const it = E.sel; if (!it) return; it.rotation.y += deg * Math.PI / 180; if (it.placeInRoom && it.metadata.itemType >= 2 && it.metadata.itemType <= 7){} E.bp.three.needsUpdate(); }
+function delItem(){ if (!E.sel) return; E.sel.removeFromScene(); E.sel = null; E.bp.three.needsUpdate(); drawProps(); drawPal(); }
+function dupItem(){
+  const it = E.sel; if (!it) return; const m = it.metadata, p = it.position.clone(); p.x += 40; p.z += 40;
+  E.adding = true; E.keepPos = true; E.bp.model.scene.addItem(m.itemType, m.modelUrl, Object.assign({}, m, { extra: m.extra ? Object.assign({}, m.extra, m.extra.dev === "lamp" ? { ref: "" } : {}) : null }), p, it.rotation.y, it.scale.clone(), false);
+}
+function changeSort(sort){
+  const it = E.sel; if (!it) return; const ex = Object.assign({}, it.metadata.extra, { sort }), e = H.LAMPS[sort], s = H.scaleOf(e), url = A + e[1] + ".glb", p = it.position.clone();
+  it.removeFromScene(); E.adding = true; E.keepPos = true;
+  E.bp.model.scene.addItem(e[2], url, { itemName: e[0], itemType: e[2], modelUrl: url, resizable: true, extra: ex }, e[2] === 1 ? p : undefined, it.rotation.y, new THREE.Vector3(s, s, s));
+}
+function floorTex(k){ E.room.setTexture(A + k + ".jpg", false, k === "golv-schack" ? 120 : 160); E.bp.three.needsUpdate(); drawProps(); }
+function wallTex(k){ E.wall.setTexture(A + k + ".jpg", true, 0); E.bp.three.needsUpdate(); }
+function wallTexAll(){ const k = prompt("Vilken färg? (" + H.WALLS.map(w => w[1]).join(", ") + ")", "Vit"); const w = H.WALLS.find(x => x[1].toLowerCase() === String(k || "").trim().toLowerCase()); if (!w) return;
+  E.bp.model.floorplan.getWalls().forEach(wl => { [wl.frontEdge, wl.backEdge].forEach(he => he && he.setTexture(A + w[0] + ".jpg", true, 0)); }); E.bp.three.needsUpdate(); }
+function blink(){
+  const ex = E.sel && E.sel.metadata.extra; if (!ex || !ex.ref) return; const id = ex.ref, s = (D.st.states || {})[String(id)] || {};
+  [[0, { on: true, dim: 100 }], [900, { on: true, dim: 5 }], [1800, { on: true, dim: 100 }], [2900, s.on ? Object.assign({}, s) : { on: false }]].forEach(([t, v]) => setTimeout(() => send("lamps-set:" + JSON.stringify({ [id]: v })), t));
   toast("Lampan blinkar");
-}
-// ---------- bakgrundsbilden ----------
-function bgSet(k, v, light){ E.home.bg = Object.assign({ on: true, x: 0, y: 0, w: 10, op: 50 }, E.home.bg || {}); if (!light) snapshot(); E.home.bg[k] = v; E.dirty = true; eplan.home = E.home; eplan.update(true); if (!light) drawAll(); else drawStatus(); }
-$("#bgFile").addEventListener("change", async e => {
-  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
-  try {
-    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(f); });
-    const k = Math.min(1, 2000 / Math.max(img.width, img.height)), c = document.createElement("canvas");
-    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-    const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
-    const blob = await new Promise(res => c.toBlob(res, "image/jpeg", .82));
-    const r = await fetch("/api/home-bg", { method:"POST", headers:{ "Content-Type":"image/jpeg" }, body: blob });
-    if (!r.ok){ toast("Kunde inte ladda upp bilden"); return; }
-    E.bgRatio = c.height / c.width;
-    snapshot(); E.home.bg = Object.assign({ x: 0, y: 0, w: 12, op: 50 }, E.home.bg || {}, { on: true, rev: Date.now() });
-    drawAll(); fitView(); toast("Bilden är uppladdad · ställ in skalan med Mät upp");
-  } catch(err){ toast("Kunde inte läsa bilden"); }
-});
-function startMeasure(){ E.measure = {}; toast("Klicka på två punkter på ritningen med känt avstånd"); }
-function finishMeasure(){
-  const m = E.measure; E.measure = null;
-  const dist = Math.hypot(m.b.x - m.a.x, m.b.y - m.a.y);
-  const real = parseFloat(String(prompt("Hur långt är det mellan punkterna i verkligheten (meter)?", "4") || "").replace(",", "."));
-  if (!(real > 0) || !(dist > 0)){ drawSel(); return; }
-  const bg = E.home.bg, k = real / dist; snapshot();
-  // skala om bilden kring första punkten
-  bg.x = rnd(m.a.x - (m.a.x - bg.x) * k); bg.y = rnd(m.a.y - (m.a.y - bg.y) * k); bg.w = rnd(bg.w * k);
-  drawAll(); toast("Skalan är inställd");
 }
 
 // ---------- start ----------
@@ -630,7 +411,7 @@ function finishMeasure(){
   liveLoop();
   setInterval(poll, 15000);
   setInterval(liveVals, 5000);
-  setInterval(() => { if (!document.hidden) send("lamps-read"); }, 30000);    // lamporna kan ha ändrats med strömbrytare eller i Trådfri-appen
+  setInterval(() => { if (!document.hidden) send("lamps-read"); }, 30000);
   setInterval(slow, 10 * 60000);
   if (new URLSearchParams(location.search).has("redigera")) editMode(true);
 })();

@@ -297,7 +297,6 @@ body.night #idle .d,body.night #idle .s{color:#55534f}
 <div id="learn"><div class="st" id="lnSt"></div><div class="q" id="lnQ"></div><div class="got" id="lnGot"></div><div class="sum" id="lnSum"></div>
   <div class="row" id="lnBtns"></div></div>
 
-<script src="/assets/homeplan.js?v=1"></script>
 <script>
 "use strict";
 // Blaupunkt på bordet: appen för Google Nest Hub (castad hit av hubben, se hub/nestcast.py och
@@ -391,16 +390,22 @@ function render(force){
 }
 // Hemmet: planritningen (ritas upp på datorn under /hem), lamporna och musiken där de står
 let HP = null;
+// 3D-delen (blueprint3d + three.js, ca 900 kB) hämtas först när Hemmet öppnas
+let hpLoading = false;
+function hpScript(src){ return new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
 function hpInit(){
-  if (HP || !window.HomePlan) return HP;
-  HP = new HomePlan($("#hpEl"), { big: true, send, toast, data: () => ({ st: D.st, rooms: D.rooms, vals: D.vals }) });
-  loadHome();
-  return HP;
+  if (HP) return HP;
+  if (!hpLoading){ hpLoading = true;
+    hpScript("/assets/hem/bp3d.js?v=1").then(() => hpScript("/assets/hem/hem3d.js?v=1")).then(() => {
+      HP = new Hem3D($("#hpEl"), { big: true, send, toast, data: () => ({ st: D.st, rooms: D.rooms, vals: D.vals }) });
+      loadHome(); render(true);
+    }).catch(() => { hpLoading = false; toast("Kunde inte hämta 3D-planen"); }); }
+  return null;
 }
 async function loadHome(){ try { const j = await getJ("/api/home"); D.homeRev = j.rev; const h = j.home || {}; h._rev = j.rev; if (HP) HP.setHome(h); } catch(e){} }
 rPlan.sig = () => String(Date.now());          // planen jämför själv om något ändrats
 function rPlan(){
-  if (!hpInit()) { $("#plTop").innerHTML = `<b>Hemmet</b><span>Kunde inte läsa in planen</span>`; return; }
+  if (!hpInit()) { $("#plTop").innerHTML = `<b>Hemmet</b><span>Hämtar 3D-planen…</span>`; return; }
   const lamps = (D.st.lamps || []).filter(l => !l.outlet), on = lamps.filter(l => HP.lampState(l.id).on).length;
   const t = `<b>Hemmet</b><span>${on ? on + " av " + lamps.length + " lampor tända" : "Alla lampor släckta"}</span><button class="press" data-tap="hpAllOff()">Släck allt</button>`;
   if ($("#plTop").innerHTML !== t) $("#plTop").innerHTML = t;

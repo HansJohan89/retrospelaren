@@ -1749,7 +1749,7 @@ class Handler(SimpleHTTPRequestHandler):
         path = urllib.parse.urlparse(self.path).path
         name = path[len("/assets/"):] if path.startswith("/assets/") else ""
         ok = path in ("/", "/callback", "/index.html", "/deck", "/deck.html", "/app", "/app-pad", "/hem", "/nest", "/nestapp", "/api/ping") or (
-            name and "/" not in name and not name.startswith(".") and os.path.isfile(os.path.join(ROOT, "assets", name)))
+            name and ("/" not in name or name.startswith("hem/")) and ".." not in name and not name.startswith(".") and os.path.isfile(os.path.join(ROOT, "assets", name)))
         self.send_response(200 if ok else 404)
         self.end_headers()
 
@@ -2305,9 +2305,9 @@ class Handler(SimpleHTTPRequestHandler):
         import re
         types = {".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp",
                  ".html": "text/html; charset=utf-8",       # html: bara testsidor som ligger i förrådet
-                 ".js": "application/javascript; charset=utf-8"}
+                 ".js": "application/javascript; charset=utf-8", ".glb": "model/gltf-binary", ".txt": "text/plain; charset=utf-8"}
         ext = os.path.splitext(name)[1].lower()
-        if not re.fullmatch(r"[A-Za-z0-9_.-]+", name) or ext not in types:
+        if not re.fullmatch(r"(hem/)?[A-Za-z0-9_-][A-Za-z0-9_.-]*", name) or ext not in types:
             return self._json({"error": "hittades inte"}, 404)
         fp = os.path.join(ROOT, "assets", name)
         if not os.path.isfile(fp):
@@ -2316,7 +2316,8 @@ class Handler(SimpleHTTPRequestHandler):
             data = f.read()
         self.send_response(200)
         self.send_header("Content-Type", types[ext])
-        self.send_header("Cache-Control", "no-cache")
+        # 3D-möblerna och golven i hem/ ändras aldrig (nya får nya namn): får sparas en vecka
+        self.send_header("Cache-Control", "public, max-age=604800" if name.startswith("hem/") and ext in (".glb", ".jpg") else "no-cache")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
