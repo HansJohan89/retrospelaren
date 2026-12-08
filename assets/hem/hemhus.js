@@ -249,7 +249,7 @@ function build(hem, cfg){
   const winsL = []; for (let k = 1; k <= FL; k++){ const y0 = (k - fl) * H + 90; for (let a = -L + 200; a < -150; a += 360) winsL.push([a - 60, a + 60, y0, y0 + 140]); }
   add(fGeo([[-L + TH, yg], [0, yg], [0, yT], [-L + TH, yT]], winsL.map(rect)), M.brick, basis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(-W + TH, 0, 0)));
   // bjälklagen (taket över dig och vindsbjälklaget) – massiva, hålet går igenom dem
-  box(M.concrete, -W + TH, 0, 252, 280, -L + TH, 0); box(M.concrete, -W + TH, 0, yT - 26, yT, -L + TH, 0);
+  box(M.concrete, -W + TH, 0, yT - 26, yT, -L + TH, 0);
   for (let k = fl + 1; k < FL; k++) box(M.concrete, -W + TH, 0, (k - fl + 1) * H - 26, (k - fl + 1) * H, -L + TH, 0);
   // innerväggar runt din lägenhet på våningarna ovanför (så att hålets väggar ser massiva ut)
   box(M.brick, ax0 - 25, ax0, 280, yT - 26, -L + TH, 0); box(M.brick, -W + TH, 0, 280, yT - 26, az0 - 25, az0);
@@ -288,7 +288,7 @@ function build(hem, cfg){
   box(M.concrete, -W - 2, TH + 2, yg, yg + 55, TH - 2, TH + 3); box(M.concrete, TH - 2, TH + 3, yg, yg + 55, -L, TH + 2);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), new THREE.MeshStandardMaterial({ map: T.grass, roughness: 1, alphaMap: T.fade, transparent: true }));
   ground.rotation.x = -Math.PI / 2; ground.position.set(-W / 2, yg + 2, -L / 2); ground.receiveShadow = true;
-  ground.geometry.attributes.uv.array.forEach((v, i, arr) => { arr[i] = v * 9000; }); T.fade.repeat.set(1 / 9000, 1 / 9000); g.add(ground);
+  ground.geometry.attributes.uv.array.forEach((v, i, arr) => { arr[i] = v * 9000; }); T.fade.repeat.set(1 / 9000, 1 / 9000); ground.visible = false; g.add(ground);
   { const p = add(new THREE.PlaneGeometry(W + 400, 160), M.concrete, null, false); p.rotation.x = -Math.PI / 2; p.position.set(-W / 2 + 100, yg + 3, TH + 80); p.geometry.attributes.uv.array.forEach((v, i, arr) => { arr[i] = i % 2 ? v * 160 : v * (W + 400); }); }
   // ===== balkonger: din, den under din, grannens bredvid (och under den) =====
   const balcony = (cx, y, mine) => {
@@ -306,7 +306,7 @@ function build(hem, cfg){
       const plant = add(new THREE.IcosahedronGeometry(22, 2), std({ color: 0x3f6b2e, roughness: .9, flatShading: true })); plant.position.set(x1 - 30, y + 45, z0 + 30);
     }
   };
-  keep = true; balcony(xd, 0, true); balcony(xd, -H, false); balcony(xN, 0, false); balcony(xN, -H, false); keep = false;
+  keep = true; balcony(xd, 0, true); keep = false;
   // stuprör mellan balkongerna, med fästen och utkastare
   { const px = (xd - 150 + xN + 150) / 2, pz = TH + 8, p = add(new THREE.CylinderGeometry(5, 5, yCut - yg - 20, 16), M.metal); p.position.set(px, (yCut + yg) / 2 + 10, pz);
     for (let y = yg + 60; y < yCut; y += 160) box(M.metal, px - 6, px + 6, y, y + 3, TH, pz + 6);
@@ -354,9 +354,9 @@ function build(hem, cfg){
   // ===== hålet =====
   const vd = new THREE.Vector3(.62, .92, 1).normalize();                    // kamerans riktning i husets ram
   const U = { uInv: { value: local.clone().invert() }, uCam: { value: new THREE.Vector3(0, 3000, 3000) }, uC: { value: new THREE.Vector2(ax0 / 2, az0 / 2) },
-    uR: { value: new THREE.Vector2(-ax0 / 2 + 190, -az0 / 2 + 190) }, uMinY: { value: 14 } };
+    uR: { value: new THREE.Vector2(-ax0 / 2 + 60, -az0 / 2 + 60) }, uMinY: { value: 42 }, uA: { value: new THREE.Vector2(ax0, az0) } };
   const GL_FN = `
-uniform mat4 uInv; uniform vec3 uCam; uniform vec2 uC; uniform vec2 uR; uniform float uMinY; varying vec3 vHW;
+uniform mat4 uInv; uniform vec3 uCam; uniform vec2 uA; uniform vec2 uC; uniform vec2 uR; uniform float uMinY; varying vec3 vHW;
 float hhh(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 float hvn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
   return mix(mix(mix(hhh(i), hhh(i + vec3(1,0,0)), f.x), mix(hhh(i + vec3(0,1,0)), hhh(i + vec3(1,1,0)), f.x), f.y),
@@ -368,7 +368,12 @@ bool hemHole(vec3 w){
   vec3 cell = vec3(floor((p0.x + off) / 25.), row, floor((p0.z + off) / 25.));
   vec3 p = vec3((cell.x + .5) * 25. - off, (row + .5) * 7.5, (cell.z + .5) * 25. - off);
   float jag = hhh(cell) - .5;
-  if (p.y < uMinY + hvn(p * .018) * 30. + jag * 8.) return false;
+  // bara en tegelkant runt lägenheten finns kvar, resten är mörkt
+  float o = max(max(uA.x - p.x, 0.), max(uA.y - p.z, 0.));
+  if (o > 95. + (hvn(p * .02) - .5) * 70. + jag * 14.) return true;
+  if (p.y < -95. + (hvn(p * .021 + 7.) - .5) * 70. + jag * 14. + o * .35) return true;
+  if (p.y > 262. - (hvn(p * .017 + 3.)) * 40. + jag * 10.) return true;
+  if (p.y < uMinY + hvn(p * .018) * 50. + jag * 16.) return false;
   if (p.y >= uCam.y - 1.) return false;
   // linjen från kameran genom punkten, ned till ditt golv: hamnar den i lägenheten är punkten i vägen → borta
   vec3 f = uCam + (p - uCam) * (uCam.y / (uCam.y - p.y));
