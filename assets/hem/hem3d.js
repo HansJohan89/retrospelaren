@@ -584,7 +584,7 @@ class Hem3D {
     this.bp.model.scene.itemLoadedCallbacks.add(it => { it.castShadow = false; applyMats(it); clearTimeout(this._lt); this._lt = setTimeout(() => this.refresh(true), 120); });
     this._wire();
     if (window.ResizeObserver) new ResizeObserver(() => { this.bp.three.updateWindowSize(); this._labels(true); }).observe(el);
-    const tick = () => { this._labels(); this._raf = requestAnimationFrame(tick); };
+    const tick = () => { if (this.hus && this.hus.track && this.hus.track(this.bp.three.camera.position)){ this.bp.three.needsUpdate(); clearTimeout(this._sht); this._sht = setTimeout(() => this.shadowsDirty(), 200); } this._labels(); this._raf = requestAnimationFrame(tick); };
     setInterval(() => { if (this.hus){ this.hus.setTime(new Date()); this.shadowsDirty(); } }, 60000);
     tick();
   }

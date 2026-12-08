@@ -207,7 +207,8 @@ function build(hem, cfg){
     glass: new THREE.MeshPhysicalMaterial({ color: 0x9fb4c8, roughness: .03, metalness: .2, envMapIntensity: 1.5, transparent: true, opacity: .32, depthWrite: false }),
     metal: std({ color: 0x2b2f33, roughness: .45, metalness: .8 }),
   };
-  const add = (geo, mat, m4, cast = true) => { const o = new THREE.Mesh(geo, mat); if (m4){ o.matrixAutoUpdate = false; o.matrix.copy(m4); } o.castShadow = cast; o.receiveShadow = true; g.add(o); return o; };
+  let keep = false; const keepM = new Map();
+  const add = (geo, mat, m4, cast = true) => { if (keep){ if (!keepM.has(mat)) keepM.set(mat, mat.clone()); mat = keepM.get(mat); } const o = new THREE.Mesh(geo, mat); o.userData.keep = keep; if (m4){ o.matrixAutoUpdate = false; o.matrix.copy(m4); } o.castShadow = cast; o.receiveShadow = true; g.add(o); return o; };
   const box = (mat, x0, x1, y0, y1, z0, z1) => { const o = add(new THREE.BoxGeometry(Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0)), mat); o.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); return o; };
   // hålet: trappstegad "blob" i tegelmodul (12,5 cm i sidled, 7,5 cm per skift)
   const hole = (a0, a1, y0, y1) => {
@@ -226,62 +227,44 @@ function build(hem, cfg){
   const fGeo = (outline, holes) => new THREE.ExtrudeGeometry(shapeOf(outline, holes), { depth: TH, bevelEnabled: false, curveSegments: 1 });
   const xN = Math.min(ax0 - 230, xd - 520);                 // grannens balkong till vänster om din lägenhet
 
-  // ===== gaveln (z = 0..TH) =====
+  // ===== hela huset står kvar; hålet sprängs in längs kamerans siktlinje (se hålet() längre ned) =====
+  const edgeB = [];
+  // gaveln (z = 0..TH)
   const winsG = [];
   for (let k = 1; k <= FL; k++){ const y0 = (k - fl) * H + 90, y1 = y0 + 140;
-    if (k < fl) F.gw.forEach(([x, w]) => winsG.push([x - w / 2, x + w / 2, y0, y1]));
+    if (k !== fl) F.gw.forEach(([x, w]) => winsG.push([x - w / 2, x + w / 2, y0, y1]));
     for (let x = ax0 - 130; x > -W + 150; x -= 300) if (Math.abs(x - xN) > 230) winsG.push([x - 60, x + 60, y0, y1]);
     if (Math.abs(k - fl) <= 1) winsG.push([xN - 50, xN + 50, (k - fl) * H + 5, (k - fl) * H + 220]); else winsG.push([xN - 60, xN + 60, y0, y1]);
     if (k === fl - 1) winsG.push([xd - 48, xd + 48, (k - fl) * H + 5, (k - fl) * H + 220]); }
   if (xcB < ax0 - 140) winsG.push([xcB - 45, xcB + 45, yT + 60, yT + 160]);
-  // snittets lodräta kant i teglet: förtagning (varannan skift en halv sten ut)
-  const tooth = (a, y0, y1, dir) => { const pts = []; let i = 0; for (let y = y0; y < y1 - .1; y += 7.5, i++){ const x = a + (i % 2 ? dir * 12.5 : 0), yb = Math.min(y1, y + 7.5); pts.push([x, y], [x, yb]); } return pts; };
-  // väggen mot dig: överdelen borta, kanten går upp och ner i tegelsteg (hörnet halvhögt, mitten lågt, hel höjd mot grannen)
-  const lerp = (a, b, t) => a + (b - a) * Math.max(0, Math.min(1, t));
-  const prof = (u, uEnd) => u < 40 ? 118 : u < 180 ? lerp(118, 42, (u - 40) / 140) : u < uEnd - 240 ? 42 : lerp(42, yCut, (u - (uEnd - 240)) / 200);
-  const clampY = pts => pts.map(([a, v]) => [a, Math.max(30, Math.min(yCut, v))]);
-  const gEnd = TH - (ax0 + 40), topG = clampY(stair(R, TH, ax0 + 40, 12.5, x => prof(TH - x, gEnd), 34, 7.5, 2));
-  const gx = ax0 + 40, gUp = tooth(gx, yCut, roofAt(gx) - 1, 1), gTop = gUp[gUp.length - 1][0];
-  add(fGeo([[-W, yg], [TH, yg], ...topG, ...gUp, [gTop, roofAt(gTop)], ...(gTop < xcB ? [] : [[xcB, yR]]), [-W, yT]], winsG.map(rect)), M.brick);
-  // ===== långsidan (x = 0..TH), s = -z =====
+  add(fGeo([[-W, yg], [TH, yg], [TH, yT], [xcB, yR], [-W, yT]], winsG.map(rect)), M.brick);
+  // långsidan (x = 0..TH), s = -z
   const winsS = [];
-  for (let k = 1; k <= FL; k++){ const y0 = (k - fl) * H + 90, y1 = y0 + 140;
-    for (let s = sV + 200; s < L - 200; s += 360) winsS.push([s - 60, s + 60, y0, y1]);
-    if (k < fl) for (let s = 200; s < sV - 80; s += 360) winsS.push([s - 60, s + 60, y0, y1]); }
-  const topS = clampY(stair(R, 0, sV - 40, 12.5, u => prof(u, sV - 40), 34, 7.5, 2));
+  for (let k = 1; k <= FL; k++){ const y0 = (k - fl) * H + 90, y1 = y0 + 140; for (let s2 = 200; s2 < L - 200; s2 += 360) winsS.push([s2 - 60, s2 + 60, y0, y1]); }
   const sideM = basis(new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 0));
-  const sUp = tooth(sV - 40, yCut, yT, -1);
-  add(fGeo([[0, yg], [L - TH, yg], [L - TH, yT], ...sUp.slice().reverse(), ...topS.slice().reverse()], winsS.map(rect)), M.brick, sideM);
+  add(fGeo([[0, yg], [L - TH, yg], [L - TH, yT], [0, yT]], winsS.map(rect)), M.brick, sideM);
   // bortre gaveln och vänstra långsidan
   const winsB = []; for (let k = 1; k <= FL; k++){ const y0 = (k - fl) * H + 90; for (let a = 200 - TH; a < W - 200; a += 330) winsB.push([a - 60, a + 60, y0, y0 + 140]); }
   add(fGeo([[-TH, yg], [W, yg], [W, yT], [(W - TH) / 2, yR], [-TH, yT]], winsB.map(rect)), M.brick, basis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 0, -L + TH)));
   const winsL = []; for (let k = 1; k <= FL; k++){ const y0 = (k - fl) * H + 90; for (let a = -L + 200; a < -150; a += 360) winsL.push([a - 60, a + 60, y0, y0 + 140]); }
   add(fGeo([[-L + TH, yg], [0, yg], [0, yT], [-L + TH, yT]], winsL.map(rect)), M.brick, basis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(-W + TH, 0, 0)));
-  // ===== snittet ovanför din lägenhet: rakt upp genom våningarna och taket =====
-  // grannväggarna mot snittet (puts), bjälklagen i genomskärning, en golvlist på våningen ovanför
-  const yA = roofAt(ax0) - 2;
-  add(new THREE.ExtrudeGeometry(shapeOf([[0, 249], [-az0, 249], [-az0, yA], [0, yA]]), { depth: 14, bevelEnabled: false }), M.plaster,
-      basis(new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0), new THREE.Vector3(ax0 - 14, 0, 0)));
-  const pB = [[ax0, 249], [0, 249], [0, yT]]; if (xcB > ax0 && xcB < 0) pB.push([xcB, yR - 2]); pB.push([ax0, yA]);
-  add(new THREE.ExtrudeGeometry(shapeOf(pB), { depth: 14, bevelEnabled: false }), M.plaster,
-      basis(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, az0 - 14)));
-  for (let k = fl + 1; k <= FL + 1; k++){ const y = (k - fl) * H;
-    box(M.concrete, ax0 - .5, ax0 + 1, y - 26, y, az0, 0); box(M.concrete, ax0, TH, y - 26, y, az0 - .5, az0 + 1);       // bjälklagets snitt
-    if (k <= FL){ box(M.frame, ax0, ax0 + 1.4, y, y + 7, az0, 0); box(M.frame, ax0, 0, y, y + 7, az0, az0 + 1.4); } }   // golvlist
-  // ===== taket: pannor på läkt och takstolar, rent snitt över din lägenhet =====
+  // bjälklagen (taket över dig och vindsbjälklaget) – massiva, hålet går igenom dem
+  box(M.concrete, -W + TH, 0, 252, 280, -L + TH, 0); box(M.concrete, -W + TH, 0, yT - 26, yT, -L + TH, 0);
+  for (let k = fl + 1; k < FL; k++) box(M.concrete, -W + TH, 0, (k - fl + 1) * H - 26, (k - fl + 1) * H, -L + TH, 0);
+  // innerväggar runt din lägenhet på våningarna ovanför (så att hålets väggar ser massiva ut)
+  box(M.brick, ax0 - 25, ax0, 280, yT - 26, -L + TH, 0); box(M.brick, -W + TH, 0, 280, yT - 26, az0 - 25, az0);
+  // taket
   const oh = 50, ye = yT - oh * pitch, xe = -W - oh, Ls = Math.hypot(xcB - xe, yR - ye), Dl = new THREE.Vector3(xcB - xe, yR - ye, 0).normalize(), nL = new THREE.Vector3(0, 0, 1).cross(Dl);
-  const qA = Math.min(Ls, (ax0 - xe) / Dl.x);
-  const left = qA < Ls - 1 ? [[-L - oh, 0], [TH + oh, 0], [TH + oh, qA], [az0, qA], [az0, Ls], [-L - oh, Ls]] : [[-L - oh, 0], [TH + oh, 0], [TH + oh, Ls], [-L - oh, Ls]];
   const xe2 = TH + oh, Dr = new THREE.Vector3(xcB - xe2, yR - ye, 0).normalize(), nR = new THREE.Vector3(0, 0, -1).cross(Dr);
-  const right = [[-az0, 0], [L + oh, 0], [L + oh, Ls], [-az0, Ls]];
+  const left = [[-L - oh, 0], [TH + oh, 0], [TH + oh, Ls], [-L - oh, Ls]], right = [[-TH - oh, 0], [L + oh, 0], [L + oh, Ls], [-TH - oh, Ls]];
   for (const [shape, X, D, N, O] of [[left, new THREE.Vector3(0, 0, 1), Dl, nL, new THREE.Vector3(xe, ye, 0)], [right, new THREE.Vector3(0, 0, -1), Dr, nR, new THREE.Vector3(xe2, ye, 0)]]){
-    add(new THREE.ExtrudeGeometry(shapeOf(shape), { depth: 7, bevelEnabled: false }), M.roof, basis(X, D, N, O));                                   // pannor
-    add(new THREE.ExtrudeGeometry(shapeOf(shape), { depth: 16, bevelEnabled: false }), M.timber, basis(X, D, N, O.clone().addScaledVector(N, -16)));   // läkt + takstolar
+    add(new THREE.ExtrudeGeometry(shapeOf(shape), { depth: 7, bevelEnabled: false }), M.roof, basis(X, D, N, O));
+    add(new THREE.ExtrudeGeometry(shapeOf(shape), { depth: 16, bevelEnabled: false }), M.timber, basis(X, D, N, O.clone().addScaledVector(N, -16)));
   }
-  const ridge = add(new THREE.CylinderGeometry(10, 10, L + oh + az0, 14, 1, false, 0, Math.PI), M.roof); ridge.rotation.set(Math.PI / 2, 0, Math.PI / 2); ridge.position.set(xcB, yR + 3, (-L - oh + az0) / 2);
+  const ridge = add(new THREE.CylinderGeometry(10, 10, L + 2 * oh, 14, 1, false, 0, Math.PI), M.roof); ridge.rotation.set(Math.PI / 2, 0, Math.PI / 2); ridge.position.set(xcB, yR + 3, -L / 2);
   const gut = (x, z0, z1) => { const o = add(new THREE.CylinderGeometry(6, 6, z1 - z0, 12, 1, true, 0, Math.PI), M.metal); o.rotation.x = Math.PI / 2; o.position.set(x, ye - 6, (z0 + z1) / 2); };
-  gut(xe + 4, -L - oh, TH + oh); gut(xe2 - 4, -L - oh, az0);
-  box(M.wood, xe - 2, xe + 2, ye - 22, ye, -L - oh, TH + oh); box(M.wood, xe2 - 2, xe2 + 2, ye - 22, ye, -L - oh, az0);   // takfotsbrädor
+  gut(xe + 4, -L - oh, TH + oh); gut(xe2 - 4, -L - oh, TH + oh);
+  box(M.wood, xe - 2, xe + 2, ye - 22, ye, -L - oh, TH + oh); box(M.wood, xe2 - 2, xe2 + 2, ye - 22, ye, -L - oh, TH + oh);
   box(M.concrete, ax0, 0, -25, -0.6, az0, 0);               // bjälklaget under lägenheten (syns i hallen)
 
   // ===== fönster =====
@@ -323,7 +306,7 @@ function build(hem, cfg){
       const plant = add(new THREE.IcosahedronGeometry(22, 2), std({ color: 0x3f6b2e, roughness: .9, flatShading: true })); plant.position.set(x1 - 30, y + 45, z0 + 30);
     }
   };
-  balcony(xd, 0, true); balcony(xd, -H, false); balcony(xN, 0, false); balcony(xN, -H, false);
+  keep = true; balcony(xd, 0, true); balcony(xd, -H, false); balcony(xN, 0, false); balcony(xN, -H, false); keep = false;
   // stuprör mellan balkongerna, med fästen och utkastare
   { const px = (xd - 150 + xN + 150) / 2, pz = TH + 8, p = add(new THREE.CylinderGeometry(5, 5, yCut - yg - 20, 16), M.metal); p.position.set(px, (yCut + yg) / 2 + 10, pz);
     for (let y = yg + 60; y < yCut; y += 160) box(M.metal, px - 6, px + 6, y, y + 3, TH, pz + 6);
@@ -337,6 +320,9 @@ function build(hem, cfg){
   for (let x = -W + 200; x < -60; x += 170 + R() * 120) if (Math.abs(x - xd) > 200 && Math.abs(x - xN) > 200) bush(x, TH + 45, 34 + R() * 18);
   for (let z = -140; z > -L + 100; z -= 180 + R() * 140) bush(TH + 45, z, 30 + R() * 16);
 
+  if (edgeB.length){ const im = new THREE.InstancedMesh(new THREE.BoxGeometry(24, 6.5, 11.5), std({ map: T.one, roughness: .85 }), edgeB.length), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color();
+    edgeB.forEach(([x, y, z, ry], i) => { q.setFromEuler(new THREE.Euler((R() - .5) * .12, ry + (R() - .5) * .2, (R() - .5) * .12)); m4.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(1, 1, 1)); im.setMatrixAt(i, m4); c.setHSL(.02 + R() * .03, .5, .6 + R() * .2); im.setColorAt(i, c); });
+    im.castShadow = im.receiveShadow = true; g.add(im); }
   // ===== ljus: solen efter klockan, himmel, månljus =====
   const sun = new THREE.DirectionalLight(0xffffff, 1), sunT = new THREE.Object3D(); sunT.position.set(ax0 / 2, 0, az0 / 2); g.add(sunT); sun.target = sunT; g.add(sun);
   sun.castShadow = true; const sz = cfg.quality > 0 ? 2048 : 1024; sun.shadow.mapSize.set(sz, sz);
@@ -365,9 +351,52 @@ function build(hem, cfg){
     winMats.forEach(m => { const lit = m.userData.p < .12 + .5 * (1 - day); m.map = lit ? T.winLit : T.winDark; m.color.set(lit ? 0xffffff : 0x8090a0); m.needsUpdate = true; });
     return { el: deg, day };
   };
+  // ===== hålet =====
+  const vd = new THREE.Vector3(.62, .92, 1).normalize();                    // kamerans riktning i husets ram
+  const U = { uInv: { value: local.clone().invert() }, uCam: { value: new THREE.Vector3(0, 3000, 3000) }, uC: { value: new THREE.Vector2(ax0 / 2, az0 / 2) },
+    uR: { value: new THREE.Vector2(-ax0 / 2 + 45, -az0 / 2 + 45) }, uMinY: { value: 42 } };
+  const GL_FN = `
+uniform mat4 uInv; uniform vec3 uCam; uniform vec2 uC; uniform vec2 uR; uniform float uMinY; varying vec3 vHW;
+float hhh(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float hvn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+  return mix(mix(mix(hhh(i), hhh(i + vec3(1,0,0)), f.x), mix(hhh(i + vec3(0,1,0)), hhh(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(hhh(i + vec3(0,0,1)), hhh(i + vec3(1,0,1)), f.x), mix(hhh(i + vec3(0,1,1)), hhh(i + vec3(1,1,1)), f.x), f.y), f.z); }
+bool hemHole(vec3 w){
+  vec3 p0 = (uInv * vec4(w, 1.)).xyz;
+  // hela tegelstenar: 25 × 7,5 cm, varannan skift förskjuten en halv sten
+  float row = floor(p0.y / 7.5), off = mod(row, 2.) * 12.5;
+  vec3 cell = vec3(floor((p0.x + off) / 25.), row, floor((p0.z + off) / 25.));
+  vec3 p = vec3((cell.x + .5) * 25. - off, (row + .5) * 7.5, (cell.z + .5) * 25. - off);
+  float jag = hhh(cell) - .5;
+  if (p.y < uMinY + hvn(p * .018) * 50. + jag * 16.) return false;
+  if (p.y >= uCam.y - 1.) return false;
+  // linjen från kameran genom punkten, ned till ditt golv: hamnar den i lägenheten är punkten i vägen → borta
+  vec3 f = uCam + (p - uCam) * (uCam.y / (uCam.y - p.y));
+  vec2 q = (f.xz - uC) / uR;
+  float s = pow(abs(q.x), 4.) + pow(abs(q.y), 4.);
+  return s < 1. + (hvn(p * .008) - .5) * .5 + jag * .06;
+}`;
+  const VS = `#include <begin_vertex>
+  vec4 hw = vec4(transformed, 1.);
+  #ifdef USE_INSTANCING
+  hw = instanceMatrix * hw;
+  #endif
+  vHW = (modelMatrix * hw).xyz;`;
+  const patch = (m, cap) => { m.onBeforeCompile = sh => { Object.assign(sh.uniforms, U, { uCap: { value: new THREE.Color(cap) } });
+      sh.vertexShader = "varying vec3 vHW;\n" + sh.vertexShader.replace("#include <begin_vertex>", VS);
+      sh.fragmentShader = GL_FN + "\nuniform vec3 uCap;\n" + sh.fragmentShader.replace("void main() {", "void main() {\n  if (hemHole(vHW)) discard;");
+      if (cap != null && sh.fragmentShader.includes("#include <map_fragment>")) sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>", "#include <map_fragment>\n  if (!gl_FrontFacing) diffuseColor.rgb = uCap;");
+    }; m.customProgramCacheKey = () => "hemhole" + cap; m.side = THREE.DoubleSide; m.needsUpdate = true; return m; };
+  const depthM = patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking })), distM = patch(new THREE.MeshDistanceMaterial());
+  const caps = new Map([[M.brick, 0x5a2a20], [M.concrete, 0x6b6762], [M.roof, 0x3c2a20], [M.timber, 0x5c4630], [M.plaster, 0xd8d2c8]]);
+  const done = new Set();
+  g.traverse(o => { if (!o.isMesh || o.userData.keep || o === ground) return; o.customDepthMaterial = depthM; o.customDistanceMaterial = distM;
+    const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach(m => { if (done.has(m)) return; done.add(m); patch(m, caps.has(m) ? caps.get(m) : 0x2a2622); }); });
   sc.add(g);
   const toW = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(local);
+  const inv = local.clone().invert();
   return { g, sun, toW, ax0, az0, TH, local, setTime,
+    track(cam){ const c = cam.clone().applyMatrix4(inv); if (c.distanceToSquared(U.uCam.value) < 1) return false; U.uCam.value.copy(c); return true; },
     view(dist){ const t = toW(ax0 * .46, -10, az0 * .46), dir = new THREE.Vector3(.62, .92, 1).normalize().transformDirection(local); return { target: t, pos: t.clone().addScaledVector(dir, dist), az: Math.atan2(dir.x, dir.z) }; },
     isFront(w){ const mx = (w.getStartX() + w.getEndX()) / 2, mz = (w.getStartY() + w.getEndY()) / 2, p = new THREE.Vector3(mx, 0, mz).applyMatrix4(local.clone().invert()); return Math.abs(p.z) < 25 || Math.abs(p.x) < 25; },
     dispose(){ sc.remove(g); g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
