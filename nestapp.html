@@ -309,9 +309,12 @@ const store = { get(k, d){ try { const v = localStorage.getItem("nh." + k); retu
 function toast(t){ const el = $("#toast"); el.textContent = t; el.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("on"), 1800); }
 function send(c){ fetch("/api/send?c=" + encodeURIComponent(c), { keepalive: true }).catch(() => toast("Ingen kontakt")); clearTimeout(send.t); send.t = setTimeout(() => poll(), 700); }
 const getJ = u => fetch(u, { cache:"no-store" }).then(r => r.json());
-fetch("/api/nestbeat?ping=1", { cache:"no-store" }).catch(() => {});      // appen visas (se hub/nestcast.py)
+// ?embed=1: appen visas inuti /hem på datorn (TV-menyn när man trycker på Blaupunkt eller projektorduken).
+// Då låtsas den inte vara Nest Hub: inga livstecken, inga kommandon från handkontrollen, ingen skärmsläckare.
+const QS = new URLSearchParams(location.search), EMBED = QS.has("embed");
+if (!EMBED) fetch("/api/nestbeat?ping=1", { cache:"no-store" }).catch(() => {});      // appen visas (se hub/nestcast.py)
 // vad Nest Hubs grafik klarar (för 3D-planen): skrivs i loggen en gång per start
-try { const c = document.createElement("canvas"), g2 = c.getContext("webgl2"), g1 = g2 || c.getContext("webgl"), dbg = g1 && g1.getExtension("WEBGL_debug_renderer_info");
+if (!EMBED) try { const c = document.createElement("canvas"), g2 = c.getContext("webgl2"), g1 = g2 || c.getContext("webgl"), dbg = g1 && g1.getExtension("WEBGL_debug_renderer_info");
   fetch("/api/hublog", { method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify({ src: "nest", lines: ["grafik: webgl2=" + !!g2 + " webgl=" + !!g1 + " gpu=" + (dbg ? g1.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : g1 ? g1.getParameter(g1.RENDERER) : "-") + " skärm=" + screen.width + "x" + screen.height + "@" + devicePixelRatio + " ua=" + navigator.userAgent.slice(0, 160)] }) }).catch(() => {});
 } catch(e){}
 
@@ -1041,7 +1044,7 @@ async function cmdLoop(){
 
 // ---------- vila: en lugn klocka när ingen rört skärmen på två minuter ----------
 let idleT = 0;
-function wake(){ $("#idle").classList.remove("on"); clearTimeout(idleT); idleT = setTimeout(() => { if (PL.on) return wake(); $("#idle").classList.add("on"); paintIdle(); }, 120000); }
+function wake(){ $("#idle").classList.remove("on"); clearTimeout(idleT); if (EMBED) return; idleT = setTimeout(() => { if (PL.on) return wake(); $("#idle").classList.add("on"); paintIdle(); }, 120000); }
 function paintIdle(){
   const d = new Date(), n = NOW(), na = nextAlarm();
   $("#iC").textContent = pad2(d.getHours()) + ":" + pad2(d.getMinutes());
@@ -1083,17 +1086,19 @@ async function slow(){
   render();
 }
 // bara en levande kopia av appen: en nyare kopia stänger av de äldre
-try {
+if (!EMBED) try {
   const ME = Date.now() + Math.random(), bc = new BroadcastChannel("bp-nestapp");
   bc.onmessage = (e) => { if (e.data && e.data.hello && e.data.hello > ME) location.replace("about:blank"); };
   bc.postMessage({ hello: ME });
 } catch(e){}
 (async () => {
-  go("hem"); wake();
+  if (EMBED){ const w = QS.get("where"); if (w) tvWhere(w); go(QS.get("view") || "tv"); } else go("hem");
+  wake();
   await Promise.all([slow(), poll()]);
-  send("sonos-focus:" + room());
   liveLoop();                                   // läget uppdateras direkt när något ändras
   setInterval(poll, 15000);                     // reserv om väntan på ändringar inte fungerar
+  if (EMBED) return;
+  send("sonos-focus:" + room());
   cmdLoop();
   // livstecken: hubben ser att appen faktiskt visas (annars ber den Nest Hub om den igen)
   const beat = () => fetch("/api/nestbeat?ping=1", { cache:"no-store" }).catch(() => {});
