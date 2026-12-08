@@ -185,20 +185,23 @@ const FACING = { N: 0, NO: 45, O: 90, SO: 135, S: 180, SV: 225, V: 270, NV: 315 
 
 // ---------- bygget ----------
 function build(hem, cfg){
-  cfg = Object.assign({ floor: 3, H: 280, quality: 1, facing: "O", lat: 60.61, lon: 15.63 }, cfg || {});
+  cfg = Object.assign({ floor: 3, floors: 4, H: 280, quality: 1, facing: "O", lat: 60.61, lon: 15.63 }, cfg || {});
   const F = frame(hem); if (!F) return null;
   const T = textures(), R = rng(1234), sc = hem.bp.model.scene.getScene(), renderer = hem.bp.three.renderer;
   const { ax0, az0, xd } = F, H = cfg.H, fl = cfg.floor;
   const TH = 38, yCut = 264;                                // fasadens tjocklek · huset är kapat i höjd med ditt tak
   const W = Math.max(1400, (-ax0) * 1.9), L = Math.max(2000, (-az0) * 2.2), sV = -az0;
-  const yg = (1 - fl) * H - 70;
+  const yg = (1 - fl) * H - 70, FL = Math.max(fl, cfg.floors), yT = (FL - fl + 1) * H, pitch = Math.tan(30 * Math.PI / 180);
+  const xcB = (-W + TH) / 2, yR = yT + (W + TH) / 2 * pitch, roofAt = x => Math.min(yT + (x + W) * pitch, yT + (TH - x) * pitch);
   const g = new THREE.Group(); g.name = "hemhus";
   const local = basis(new THREE.Vector3(F.rx, 0, F.rz), new THREE.Vector3(0, 1, 0), new THREE.Vector3(F.nx, 0, F.nz), new THREE.Vector3(F.rMax * F.rx + F.nMax * F.nx, 0, F.rMax * F.rz + F.nMax * F.nz));
   g.matrixAutoUpdate = false; g.matrix.copy(local); g.matrixWorldNeedsUpdate = true;
   const M = {
     brick: std({ map: T.brick, normalMap: T.brickN, normalScale: new THREE.Vector2(1.2, 1.2), roughness: .88 }),
     concrete: std({ map: T.concrete, normalMap: T.concreteN, roughness: .93 }),
-    lid: std({ color: 0x050607, roughness: 1 }),
+    plaster: std({ map: T.plaster, normalMap: T.plasterN, roughness: .95 }),
+    roof: std({ map: T.roof, normalMap: T.roofN, normalScale: new THREE.Vector2(1.4, 1.4), roughness: .72 }),
+    timber: std({ map: T.timber, roughness: .8 }),
     wood: std({ map: T.wood, roughness: .7 }),
     frame: std({ color: 0xf2f0ea, roughness: .5 }), sill: std({ map: T.concrete, roughness: .8, color: 0xdedad2 }),
     glass: new THREE.MeshPhysicalMaterial({ color: 0x9fb4c8, roughness: .03, metalness: .2, envMapIntensity: 1.5, transparent: true, opacity: .32, depthWrite: false }),
@@ -225,33 +228,60 @@ function build(hem, cfg){
 
   // ===== gaveln (z = 0..TH) =====
   const winsG = [];
-  for (let k = 1; k <= fl; k++){ const y0 = (k - fl) * H + 90, y1 = y0 + 140;
+  for (let k = 1; k <= FL; k++){ const y0 = (k - fl) * H + 90, y1 = y0 + 140;
     if (k < fl) F.gw.forEach(([x, w]) => winsG.push([x - w / 2, x + w / 2, y0, y1]));
     for (let x = ax0 - 130; x > -W + 150; x -= 300) if (Math.abs(x - xN) > 230) winsG.push([x - 60, x + 60, y0, y1]);
-    if (k >= fl - 1) winsG.push([xN - 50, xN + 50, (k - fl) * H + 5, (k - fl) * H + 220]); else winsG.push([xN - 60, xN + 60, y0, y1]);
+    if (Math.abs(k - fl) <= 1) winsG.push([xN - 50, xN + 50, (k - fl) * H + 5, (k - fl) * H + 220]); else winsG.push([xN - 60, xN + 60, y0, y1]);
     if (k === fl - 1) winsG.push([xd - 48, xd + 48, (k - fl) * H + 5, (k - fl) * H + 220]); }
+  if (xcB < ax0 - 140) winsG.push([xcB - 45, xcB + 45, yT + 60, yT + 160]);
+  // snittets lodräta kant i teglet: förtagning (varannan skift en halv sten ut)
+  const tooth = (a, y0, y1, dir) => { const pts = []; let i = 0; for (let y = y0; y < y1 - .1; y += 7.5, i++){ const x = a + (i % 2 ? dir * 12.5 : 0), yb = Math.min(y1, y + 7.5); pts.push([x, y], [x, yb]); } return pts; };
   // väggen mot dig: överdelen borta, kanten går upp och ner i tegelsteg (hörnet halvhögt, mitten lågt, hel höjd mot grannen)
   const lerp = (a, b, t) => a + (b - a) * Math.max(0, Math.min(1, t));
   const prof = (u, uEnd) => u < 40 ? 118 : u < 180 ? lerp(118, 42, (u - 40) / 140) : u < uEnd - 240 ? 42 : lerp(42, yCut, (u - (uEnd - 240)) / 200);
   const clampY = pts => pts.map(([a, v]) => [a, Math.max(30, Math.min(yCut, v))]);
   const gEnd = TH - (ax0 + 40), topG = clampY(stair(R, TH, ax0 + 40, 12.5, x => prof(TH - x, gEnd), 34, 7.5, 2));
-  add(fGeo([[-W, yg], [TH, yg], ...topG, [ax0 + 40, yCut], [-W, yCut]], winsG.map(rect)), M.brick);
+  const gx = ax0 + 40, gUp = tooth(gx, yCut, roofAt(gx) - 1, 1), gTop = gUp[gUp.length - 1][0];
+  add(fGeo([[-W, yg], [TH, yg], ...topG, ...gUp, [gTop, roofAt(gTop)], ...(gTop < xcB ? [] : [[xcB, yR]]), [-W, yT]], winsG.map(rect)), M.brick);
   // ===== långsidan (x = 0..TH), s = -z =====
   const winsS = [];
-  for (let k = 1; k <= fl; k++){ const y0 = (k - fl) * H + 90, y1 = y0 + 140;
+  for (let k = 1; k <= FL; k++){ const y0 = (k - fl) * H + 90, y1 = y0 + 140;
     for (let s = sV + 200; s < L - 200; s += 360) winsS.push([s - 60, s + 60, y0, y1]);
     if (k < fl) for (let s = 200; s < sV - 80; s += 360) winsS.push([s - 60, s + 60, y0, y1]); }
   const topS = clampY(stair(R, 0, sV - 40, 12.5, u => prof(u, sV - 40), 34, 7.5, 2));
   const sideM = basis(new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 0));
-  add(fGeo([[0, yg], [L - TH, yg], [L - TH, yCut], [sV - 40, yCut], ...topS.slice().reverse()], winsS.map(rect)), M.brick, sideM);
+  const sUp = tooth(sV - 40, yCut, yT, -1);
+  add(fGeo([[0, yg], [L - TH, yg], [L - TH, yT], ...sUp.slice().reverse(), ...topS.slice().reverse()], winsS.map(rect)), M.brick, sideM);
   // bortre gaveln och vänstra långsidan
-  const winsB = []; for (let k = 1; k <= fl; k++){ const y0 = (k - fl) * H + 90; for (let a = 200 - TH; a < W - 200; a += 330) winsB.push([a - 60, a + 60, y0, y0 + 140]); }
-  add(fGeo([[-TH, yg], [W, yg], [W, yCut], [-TH, yCut]], winsB.map(rect)), M.brick, basis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 0, -L + TH)));
-  const winsL = []; for (let k = 1; k <= fl; k++){ const y0 = (k - fl) * H + 90; for (let a = -L + 200; a < -150; a += 360) winsL.push([a - 60, a + 60, y0, y0 + 140]); }
-  add(fGeo([[-L + TH, yg], [0, yg], [0, yCut], [-L + TH, yCut]], winsL.map(rect)), M.brick, basis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(-W + TH, 0, 0)));
-  // ===== snittet: bjälklaget över grannarna (allt utom din lägenhet är täckt) =====
-  add(new THREE.ExtrudeGeometry(shapeOf([[-W + TH, 0], [ax0, 0], [ax0, -az0], [0, -az0], [0, L - TH], [-W + TH, L - TH]]), { depth: 26, bevelEnabled: false }), M.lid,
-      basis(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, yCut - 26, 0)));
+  const winsB = []; for (let k = 1; k <= FL; k++){ const y0 = (k - fl) * H + 90; for (let a = 200 - TH; a < W - 200; a += 330) winsB.push([a - 60, a + 60, y0, y0 + 140]); }
+  add(fGeo([[-TH, yg], [W, yg], [W, yT], [(W - TH) / 2, yR], [-TH, yT]], winsB.map(rect)), M.brick, basis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 0, -L + TH)));
+  const winsL = []; for (let k = 1; k <= FL; k++){ const y0 = (k - fl) * H + 90; for (let a = -L + 200; a < -150; a += 360) winsL.push([a - 60, a + 60, y0, y0 + 140]); }
+  add(fGeo([[-L + TH, yg], [0, yg], [0, yT], [-L + TH, yT]], winsL.map(rect)), M.brick, basis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(-W + TH, 0, 0)));
+  // ===== snittet ovanför din lägenhet: rakt upp genom våningarna och taket =====
+  // grannväggarna mot snittet (puts), bjälklagen i genomskärning, en golvlist på våningen ovanför
+  const yA = roofAt(ax0) - 2;
+  add(new THREE.ExtrudeGeometry(shapeOf([[0, 249], [-az0, 249], [-az0, yA], [0, yA]]), { depth: 14, bevelEnabled: false }), M.plaster,
+      basis(new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0), new THREE.Vector3(ax0 - 14, 0, 0)));
+  const pB = [[ax0, 249], [0, 249], [0, yT]]; if (xcB > ax0 && xcB < 0) pB.push([xcB, yR - 2]); pB.push([ax0, yA]);
+  add(new THREE.ExtrudeGeometry(shapeOf(pB), { depth: 14, bevelEnabled: false }), M.plaster,
+      basis(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, az0 - 14)));
+  for (let k = fl + 1; k <= FL + 1; k++){ const y = (k - fl) * H;
+    box(M.concrete, ax0 - .5, ax0 + 1, y - 26, y, az0, 0); box(M.concrete, ax0, TH, y - 26, y, az0 - .5, az0 + 1);       // bjälklagets snitt
+    if (k <= FL){ box(M.frame, ax0, ax0 + 1.4, y, y + 7, az0, 0); box(M.frame, ax0, 0, y, y + 7, az0, az0 + 1.4); } }   // golvlist
+  // ===== taket: pannor på läkt och takstolar, rent snitt över din lägenhet =====
+  const oh = 50, ye = yT - oh * pitch, xe = -W - oh, Ls = Math.hypot(xcB - xe, yR - ye), Dl = new THREE.Vector3(xcB - xe, yR - ye, 0).normalize(), nL = new THREE.Vector3(0, 0, 1).cross(Dl);
+  const qA = Math.min(Ls, (ax0 - xe) / Dl.x);
+  const left = qA < Ls - 1 ? [[-L - oh, 0], [TH + oh, 0], [TH + oh, qA], [az0, qA], [az0, Ls], [-L - oh, Ls]] : [[-L - oh, 0], [TH + oh, 0], [TH + oh, Ls], [-L - oh, Ls]];
+  const xe2 = TH + oh, Dr = new THREE.Vector3(xcB - xe2, yR - ye, 0).normalize(), nR = new THREE.Vector3(0, 0, -1).cross(Dr);
+  const right = [[-az0, 0], [L + oh, 0], [L + oh, Ls], [-az0, Ls]];
+  for (const [shape, X, D, N, O] of [[left, new THREE.Vector3(0, 0, 1), Dl, nL, new THREE.Vector3(xe, ye, 0)], [right, new THREE.Vector3(0, 0, -1), Dr, nR, new THREE.Vector3(xe2, ye, 0)]]){
+    add(new THREE.ExtrudeGeometry(shapeOf(shape), { depth: 7, bevelEnabled: false }), M.roof, basis(X, D, N, O));                                   // pannor
+    add(new THREE.ExtrudeGeometry(shapeOf(shape), { depth: 16, bevelEnabled: false }), M.timber, basis(X, D, N, O.clone().addScaledVector(N, -16)));   // läkt + takstolar
+  }
+  const ridge = add(new THREE.CylinderGeometry(10, 10, L + oh + az0, 14, 1, false, 0, Math.PI), M.roof); ridge.rotation.set(Math.PI / 2, 0, Math.PI / 2); ridge.position.set(xcB, yR + 3, (-L - oh + az0) / 2);
+  const gut = (x, z0, z1) => { const o = add(new THREE.CylinderGeometry(6, 6, z1 - z0, 12, 1, true, 0, Math.PI), M.metal); o.rotation.x = Math.PI / 2; o.position.set(x, ye - 6, (z0 + z1) / 2); };
+  gut(xe + 4, -L - oh, TH + oh); gut(xe2 - 4, -L - oh, az0);
+  box(M.wood, xe - 2, xe + 2, ye - 22, ye, -L - oh, TH + oh); box(M.wood, xe2 - 2, xe2 + 2, ye - 22, ye, -L - oh, az0);   // takfotsbrädor
   box(M.concrete, ax0, 0, -25, -0.6, az0, 0);               // bjälklaget under lägenheten (syns i hallen)
 
   // ===== fönster =====
@@ -338,7 +368,7 @@ function build(hem, cfg){
   sc.add(g);
   const toW = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(local);
   return { g, sun, toW, ax0, az0, TH, local, setTime,
-    view(dist){ const t = toW(ax0 * .42, 20, az0 * .42), dir = new THREE.Vector3(.6, .78, 1).normalize().transformDirection(local); return { target: t, pos: t.clone().addScaledVector(dir, dist), az: Math.atan2(dir.x, dir.z) }; },
+    view(dist){ const t = toW(ax0 * .46, -10, az0 * .46), dir = new THREE.Vector3(.62, .92, 1).normalize().transformDirection(local); return { target: t, pos: t.clone().addScaledVector(dir, dist), az: Math.atan2(dir.x, dir.z) }; },
     isFront(w){ const mx = (w.getStartX() + w.getEndX()) / 2, mz = (w.getStartY() + w.getEndY()) / 2, p = new THREE.Vector3(mx, 0, mz).applyMatrix4(local.clone().invert()); return Math.abs(p.z) < 25 || Math.abs(p.x) < 25; },
     dispose(){ sc.remove(g); g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
   };

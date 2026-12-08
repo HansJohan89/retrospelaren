@@ -621,7 +621,7 @@ class Hem3D {
     try { this.bp.model.loadSerialized(fixUrls(h.bp)); } catch(e){ this.msg.style.display = ""; this.msg.textContent = "Kunde inte läsa planen."; return; }
     if (this.hus){ this.hus.dispose(); this.hus = null; }
     if (want) try {
-      this.hus = window.HemHus.build(this, { floor: hc.floor, facing: hc.facing || "O", quality: this.opt.big ? 0 : 1 });
+      this.hus = window.HemHus.build(this, { floor: hc.floor, floors: hc.floors || 4, facing: hc.facing || "O", quality: this.opt.big ? 0 : 1 });
       if (this.hus){ this.hus.setTime(new Date()); this._wallHeights(); this._proxiesOff(); }
     } catch(e){ console.warn("huset", e); this.hus = null; }
     if (this.grid) this.grid.visible = !this.hus;
@@ -650,7 +650,7 @@ class Hem3D {
     this._hideOnWalls();
   }
   _hideOnWalls(){ this.bp.model.floorplan.getWalls().forEach(w => (w.items || []).forEach(it => { it.hemHidden = it.position.y + (it.halfSize ? it.halfSize.y : 0) > w.height + 2; it.visible = !it.hemHidden; })); this.bp.three.needsUpdate(); }
-  _husView(){ const size = this.bp.model.floorplan.getSize(); return this.hus.view(Math.max(size.x, size.z, 500) * 1.95); }
+  _husView(){ const size = this.bp.model.floorplan.getSize(); return this.hus.view(Math.max(size.x, size.z, 500) * 2.15); }
   // huset tonas fram när man zoomar ut och bort när man är nära lägenheten
   // huset är massivt, men blir genomskinligt när det skymmer lägenheten från kamerans håll
   _houseFade(){
