@@ -384,7 +384,7 @@ class Hem3D {
         if (L) L.lights.forEach(l => { if (!l) return; sc.remove(l); if (l.target) sc.remove(l.target); });
         // spottar: riktat ljus (kägla), facken: kort räckvidd, övriga: ljus åt alla håll
         const lights = pts.map((_, i) => { if (!act[i]) return null;
-          const l = aim ? new THREE.SpotLight(0xffffff, 0, 900, .5, .55, 1.2) : cells ? new THREE.PointLight(0xffffff, 0, 220, 1.6) : new THREE.PointLight(0xffffff, 0, 700, 1.25);
+          const l = aim ? new THREE.SpotLight(0xffffff, 0, 900, .5, .55, 1.2) : cells ? new THREE.PointLight(0xffffff, 0, 45, 1.5) : new THREE.PointLight(0xffffff, 0, 700, 1.25);
           l.userData.cell = cells; sc.add(l); if (aim) sc.add(l.target); return l; });
         const mats = (Array.isArray(it.material) ? it.material : [it.material]).map(m => m.clone());
         it.material = Array.isArray(it.material) ? mats : mats[0];
@@ -396,7 +396,7 @@ class Hem3D {
         if (!l) return;
         l.position.copy(q.p);
         if (aim){ l.target.position.copy(q.p).addScaledVector(q.d, 200); l.target.updateMatrixWorld(); }
-        if (s.on){ anyOn = true; l.color.set(s.col); l.intensity = (aim ? 2.2 : cells ? .12 : ex.sort === "ljuslist" || ex.sort === "list" ? .5 : pts.length > 1 ? .55 : 1) * dim * 3200; }
+        if (s.on){ anyOn = true; l.color.set(s.col); l.intensity = (aim ? 2.2 : cells ? .04 : ex.sort === "ljuslist" || ex.sort === "list" ? .5 : pts.length > 1 ? .55 : 1) * dim * 3200; }
         else l.intensity = 0;
         // spotten lyser i lampans färg
         if (aim && heads[i]){ const m = heads[i].userData.lens; if (s.on){ m.emissive.set(s.col); m.emissiveIntensity = .5 + .5 * dim; } else m.emissive.set(0x000000); }
@@ -470,7 +470,7 @@ class Hem3D {
     if (!it){ const hit = ray.intersectObjects(its, false)[0]; it = hit && hit.object; idx = 0; }
     const ex = it && it.metadata.extra;
     if (ex && ex.dev === "lamp"){
-      const refs = refsOf(ex).filter(id => this.lamp(id));
+      const refs = [...new Set(refsOf(ex).filter(id => this.lamp(id)))];     // samma drivare i flera fack räknas en gång
       if (!refs.length){ this.toast("Armaturen är inte kopplad till någon lampa"); return; }
       const menu = () => { if (refs.length > 1) this.fixtureSheet(it, idx); else this.lampSheet(refs[0], it); };
       // ett tryck: av/på för hela armaturen · dubbeltryck (eller håll inne): menyn med ljusstyrka och färg
@@ -562,13 +562,14 @@ class Hem3D {
   }
   // en armatur med flera lampor (t.ex. spotlist): alla tillsammans eller var för sig
   fixtureSheet(it, focus){
-    const ex = it.metadata.extra, refs = refsOf(ex), ids = refs.filter(id => this.lamp(id));
+    const ex = it.metadata.extra, refs = refsOf(ex), ids = [...new Set(refs.filter(id => this.lamp(id)))];
     const n = lampPts(lampSpec(ex.sort)).length, title = ex.name || it.metadata.itemName || "Armatur";
     this._back = null;
     let h = this._hdr(title, `${ids.length} lampor · styr alla tillsammans eller var och en för sig`);
     h += `<div class="hp-sub" style="margin:4px 0 0;font-weight:800;color:#f0a63a">ALLA</div>` + this._controls(ids);
     h += `<div class="hp-sub" style="margin:18px 0 0;font-weight:800;color:#f0a63a">VAR FÖR SIG</div>`;
-    for (let i = 0; i < Math.max(n, refs.length); i++){ const id = refs[i]; if (id && this.lamp(id)) h += this._lampRow(id, (n > 1 ? pointLabel(lampSpec(ex.sort), i, n) + " · " : "") + this.lamp(id).name); }
+    const shown = new Set();
+    for (let i = 0; i < Math.max(n, refs.length); i++){ const id = refs[i]; if (shown.has(id)) continue; shown.add(id); if (id && this.lamp(id)) h += this._lampRow(id, (n > 1 ? pointLabel(lampSpec(ex.sort), i, n) + " · " : "") + this.lamp(id).name); }
     this._open(h, () => this.fixtureSheet(it, focus));
   }
   roomSheet(r){

@@ -110,7 +110,7 @@ body.m3d .cvhint{display:none}
 </div>
 <div id="toast"></div>
 <script src="/assets/hem/bp3d.js?v=4"></script>
-<script src="/assets/hem/hem3d.js?v=7"></script>
+<script src="/assets/hem/hem3d.js?v=8"></script>
 <script>
 "use strict";
 const $ = s => document.querySelector(s);
@@ -306,8 +306,10 @@ function addLamp(id){
   const ex = lampItems().find(i => H.refsOf(i.metadata.extra).includes(String(id)));
   if (ex){ mode("3d"); E.bp.three.getController().setSelectedObject(ex); return; }
   const L = (D.st.lamps || []).find(l => String(l.id) === String(id)) || {};
-  const sort = L.tapo ? "ljuslist" : E.sort;
-  addEntry(H.LAMPS[sort], { dev: "lamp", refs: [String(id)], sort, name: "" });
+  const sort = L.tapo ? "ljuslist" : E.sort, spec = H.LAMPS[sort];
+  // kubhylla med spottar: lampan (drivaren) lyser i alla fack tills du bockar ur de fack som saknar spot
+  const refs = H.isCells(spec) ? H.lampPts(spec).map(() => String(id)) : [String(id)];
+  addEntry(spec, { dev: "lamp", refs, sort, name: "" });
 }
 function addFixture(){ addEntry(H.LAMPS[E.sort], { dev: "lamp", refs: [], sort: E.sort, name: "" }); }
 function lampSelect(){
@@ -369,7 +371,16 @@ function drawProps(){
       const aim = H.canAim(spec);
       if (aim) s += `<div class="hint">Varje spot kan kopplas till en egen lampa och riktas för sig. <b>Vridning</b> = åt vilket håll (runt), <b>lutning</b> = hur långt från rakt ned.</div>
         <div class="pg" style="padding:0"><button class="pb" onclick="aimAll('ned')">Alla rakt ned</button><button class="pb" onclick="aimAll('sprid')">Sprid ut</button><button class="pb wide" onclick="aimAll('samma')">Alla som spot 1</button></div>`;
-      if (H.isCells(spec)) s += `<div class="hint">Varje fack har en spot i taket. Koppla de fack där du har en lampa, övriga förblir släckta.</div>`;
+      const grid = H.isCells(spec) && (H.models()[spec[1]] || {}).grid;
+      if (grid){
+        const uniq = [...new Set(refs.filter(Boolean))], drv = uniq.length === 1 ? uniq[0] : "";
+        s += `<div class="fl"><label>Drivare (lampan som tänder spottarna)</label><select onchange="setDriver(this.value)">${uniq.length > 1 ? `<option value="" selected>– olika i olika fack –</option>` : ""}${opts(drv)}</select></div>
+          <label style="font-size:12px;color:var(--mut);font-weight:650">Fack med spot (klicka för att slå på/av)</label>
+          <div style="display:grid;grid-template-columns:repeat(${grid[0]},1fr);gap:4px;margin:6px 0 10px;padding:6px;background:#2a2b2f;border-radius:10px">
+          ${Array.from({ length: n }, (_, i) => `<button class="pb${refs[i] ? " on" : ""}" style="min-height:${grid[0] > 3 ? 34 : 44}px;text-align:center;padding:2px" onclick="toggleCell(${i})">${refs[i] ? "💡" : ""}</button>`).join("")}</div>
+          <div class="hint">${refs.filter(Boolean).length} av ${n} fack har spot.</div>
+          <details style="margin:6px 0"><summary>Olika lampor i olika fack</summary><div style="padding:0 10px 8px">`;
+      }
       for (let i = 0; i < n; i++){
         s += `<div class="fl"${aim ? ' style="border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin:10px 0"' : ""}><label>${n > 1 ? H.pointLabel(spec, i, n) : "Lampa i systemet"}</label><select onchange="setRef(${i},this.value)">${opts(refs[i])}</select>`;
         if (aim){ const [yaw, tilt] = H.aimOf(ex, i, n);
@@ -377,6 +388,7 @@ function drawProps(){
             <label>Lutning <b id="at${i}">${Math.round(tilt)}°</b></label><input type="range" min="0" max="90" value="${Math.round(tilt)}" oninput="setAim(${i},1,+this.value)">`; }
         s += `</div>`;
       }
+      if (grid) s += `</div></details>`;
       s += `<div class="pg" style="padding:0;margin:6px 0"><button class="pb" onclick="blink()">Blinka (hitta den)</button><button class="pb" onclick="ctlLamp()">Styr ljus och färg</button></div>`;
     }
     if (ex.dev === "speaker" || ex.dev === "blaupunkt")
@@ -424,6 +436,18 @@ function wallCtl(){
 function setWallH(v){ E.wallH = v; const l = $("#whv"); if (l) l.textContent = v + " cm"; clearTimeout(setWallH.t); setWallH.t = setTimeout(() => H.applyWallH(E.bp, v), 60); }
 function setExtra(k, v, quiet){ const ex = E.sel.metadata.extra = Object.assign({}, E.sel.metadata.extra || {}); ex[k] = v; if (!quiet) drawPal(); }
 function setRef(i, v){ const ex = E.sel.metadata.extra = Object.assign({}, E.sel.metadata.extra || {}); const r = H.refsOf(ex); r[i] = v; ex.refs = r; delete ex.ref; drawPal(); }
+// kubhylla: en drivare för alla fack med spot, och vilka fack som har spot
+function setDriver(id){
+  const it = E.sel, ex = it.metadata.extra = Object.assign({}, it.metadata.extra || {}), n = H.lampPts(H.lampSpec(ex.sort)).length, r = H.refsOf(ex);
+  const on = Array.from({ length: n }, (_, i) => !!r[i]), any = on.some(Boolean);
+  ex.refs = on.map(o => (o || !any) && id ? String(id) : ""); delete ex.ref; drawProps(); drawPal();
+}
+function toggleCell(i){
+  const it = E.sel, ex = it.metadata.extra = Object.assign({}, it.metadata.extra || {}), n = H.lampPts(H.lampSpec(ex.sort)).length;
+  const r = Array.from({ length: n }, (_, j) => H.refsOf(ex)[j] || ""), drv = r.find(Boolean) || "";
+  if (!drv && !r[i]){ toast("Välj drivaren först"); return; }
+  r[i] = r[i] ? "" : drv; ex.refs = r; drawProps(); drawPal();
+}
 function setAim(i, k, v){
   const it = E.sel, ex = it.metadata.extra = Object.assign({}, it.metadata.extra || {}), n = H.lampPts(H.lampSpec(ex.sort)).length;
   const aim = Array.from({ length: n }, (_, j) => H.aimOf(ex, j, n)); aim[i][k] = v; ex.aim = aim;
