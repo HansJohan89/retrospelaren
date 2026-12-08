@@ -111,7 +111,7 @@ export abstract class WallItem extends Item {
     } else {
       this.backVisible = visible
     }
-    this.visible = this.frontVisible || this.backVisible
+    this.visible = (this.frontVisible || this.backVisible) && !(this as any).hemHidden
   }
 
   /** */

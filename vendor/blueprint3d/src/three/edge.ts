@@ -203,10 +203,22 @@ export class Edge {
     // put into basePlanes since this is always visible
     this.basePlanes.push(this.buildFiller(this.edge, 0, THREE.BackSide, this.baseColor))
 
-    // top
-    this.planes.push(
-      this.buildFiller(this.edge, this.wall.height, THREE.DoubleSide, this.fillerColor)
-    )
+    // top (Hemmet: avbrutet där en dörr/ett fönster går upp genom en låg vägg, med karm i hacket)
+    const ns = this.notchT()
+    if (!ns.length) {
+      this.planes.push(this.buildFiller(this.edge, this.wall.height, THREE.DoubleSide, this.fillerColor))
+    } else {
+      let t = 0
+      for (const n of ns) {
+        if (n.t0 > t) this.planes.push(this.buildFillerT(t, n.t0, this.wall.height, this.fillerColor))
+        this.planes.push(this.buildFillerT(n.t0, n.t1, n.y, this.fillerColor))
+        for (const tt of [n.t0, n.t1]) {
+          this.planes.push(this.buildSideFillter(this.lerp(this.edge.interiorStart(), this.edge.interiorEnd(), tt), this.lerp(this.edge.exteriorStart(), this.edge.exteriorEnd(), tt), this.wall.height, this.fillerColor, n.y))
+        }
+        t = Math.max(t, n.t1)
+      }
+      if (t < 1) this.planes.push(this.buildFillerT(t, 1, this.wall.height, this.fillerColor))
+    }
 
     // sides
     this.planes.push(
@@ -249,32 +261,34 @@ export class Edge {
       p.applyMatrix4(transform)
     })
 
-    const shape = new THREE.Shape([
-      new THREE.Vector2(points[0].x, points[0].y),
-      new THREE.Vector2(points[1].x, points[1].y),
-      new THREE.Vector2(points[2].x, points[2].y),
-      new THREE.Vector2(points[3].x, points[3].y)
-    ])
-
-    // add holes for each wall item
+    // Hemmet: öppningar som når upp till väggens överkant (låga väggar) blir hack i kanten i stället för hål
+    const x0 = points[0].x, x1 = points[1].x, bottom = points[0].y, top = points[2].y, dir = x1 >= x0 ? 1 : -1
+    const notches: { a: number; b: number; y: number }[] = []
+    const holes: THREE.Vector2[][] = []
     this.wall.items.forEach((item: any) => {
       const pos = item.position.clone()
       pos.applyMatrix4(transform)
       const halfSize = item.halfSize
-      const min = halfSize.clone().multiplyScalar(-1)
-      const max = halfSize.clone()
-      min.add(pos)
-      max.add(pos)
-
-      const holePoints = [
-        new THREE.Vector2(min.x, min.y),
-        new THREE.Vector2(max.x, min.y),
-        new THREE.Vector2(max.x, max.y),
-        new THREE.Vector2(min.x, max.y)
-      ]
-
-      shape.holes.push(new THREE.Path(holePoints))
+      const min = halfSize.clone().multiplyScalar(-1).add(pos)
+      const max = halfSize.clone().add(pos)
+      const lo = Math.max(min.y, bottom), hi = max.y
+      if (lo >= top - 2) return // helt ovanför väggen
+      if (hi >= top - 3) {
+        const a = Math.max(Math.min(min.x, max.x), Math.min(x0, x1) + 1), b = Math.min(Math.max(min.x, max.x), Math.max(x0, x1) - 1)
+        if (b > a) notches.push({ a, b, y: Math.max(lo, bottom + 1) })
+        return
+      }
+      holes.push([new THREE.Vector2(min.x, min.y), new THREE.Vector2(max.x, min.y), new THREE.Vector2(max.x, max.y), new THREE.Vector2(min.x, max.y)])
     })
+    const outline = [new THREE.Vector2(x0, bottom), new THREE.Vector2(x1, bottom), new THREE.Vector2(x1, top)]
+    notches.sort((p, q) => (q.a - p.a) * dir)
+    for (const n of notches) {
+      const first = dir > 0 ? n.b : n.a, second = dir > 0 ? n.a : n.b
+      outline.push(new THREE.Vector2(first, top), new THREE.Vector2(first, n.y), new THREE.Vector2(second, n.y), new THREE.Vector2(second, top))
+    }
+    outline.push(new THREE.Vector2(x0, top))
+    const shape = new THREE.Shape(outline)
+    holes.forEach((h) => shape.holes.push(new THREE.Path(h)))
 
     const geometry = new THREE.ShapeGeometry(shape)
 
@@ -325,15 +339,45 @@ export class Edge {
     return mesh
   }
 
+  private lerp(a: { x: number; y: number }, b: { x: number; y: number }, t: number) {
+    return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }
+  }
+
+  /** Hemmet: delar av väggen (0..1 längs kanten) där en dörr/ett fönster når över väggens överkant */
+  private notchT(): { t0: number; t1: number; y: number }[] {
+    const s = this.edge.interiorStart(), e = this.edge.interiorEnd()
+    const dx = e.x - s.x, dz = e.y - s.y, len = Math.hypot(dx, dz) || 1
+    const out: { t0: number; t1: number; y: number }[] = []
+    const H = this.wall.height
+    this.wall.items.forEach((item: any) => {
+      const top = item.position.y + item.halfSize.y, bot = item.position.y - item.halfSize.y
+      if (top < H - 3 || bot >= H - 2) return
+      const t = ((item.position.x - s.x) * dx + (item.position.z - s.y) * dz) / (len * len), h = item.halfSize.x / len
+      const t0 = Math.max(0.002, t - h), t1 = Math.min(0.998, t + h)
+      if (t1 > t0) out.push({ t0, t1, y: Math.max(bot, 1) })
+    })
+    return out.sort((a, b) => a.t0 - b.t0)
+  }
+
+  private buildFillerT(t0: number, t1: number, height: number, color: number): THREE.Mesh {
+    const es = this.edge.exteriorStart(), ee = this.edge.exteriorEnd(), is = this.edge.interiorStart(), ie = this.edge.interiorEnd()
+    const shape = new THREE.Shape([this.toVec2(this.lerp(es, ee, t0)), this.toVec2(this.lerp(es, ee, t1)), this.toVec2(this.lerp(is, ie, t1)), this.toVec2(this.lerp(is, ie, t0))])
+    const filler = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, toneMapped: false }))
+    filler.rotation.set(Math.PI / 2, 0, 0)
+    filler.position.y = height
+    return filler
+  }
+
   private buildSideFillter(
     p1: { x: number; y: number },
     p2: { x: number; y: number },
     height: number,
-    color: number
+    color: number,
+    y0: number = 0
   ): THREE.Mesh {
     const points = [
-      this.toVec3(p1),
-      this.toVec3(p2),
+      this.toVec3(p1, y0),
+      this.toVec3(p2, y0),
       this.toVec3(p2, height),
       this.toVec3(p1, height)
     ]

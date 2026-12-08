@@ -178,6 +178,15 @@ function syncHeads(it){
 // spottens läge och riktning i rummet
 function headRay(g){ const p = new THREE.Vector3(0, -17, 0), d = new THREE.Vector3(0, -1, 0); g.updateMatrixWorld(true); p.applyMatrix4(g.matrixWorld); d.transformDirection(g.matrixWorld); return { p, d }; }
 function fixUrls(bp){ return typeof bp === "string" ? bp.replace(/\/assets\/hem\/spot-(\d)\.glb/g, "/assets/hem/spotskena-$1.glb") : bp; }
+// vägghöjd (cm): lägre väggar skymmer mindre. Dörrar och fönster som inte ryms döljs (hålet i väggen blir kvar)
+function wallH(h){ const v = +(h && h.wallH); return v >= 30 && v <= 300 ? v : 250; }
+function applyWallH(bp, H){
+  B.Configuration.setValue(B.configWallHeight, H);
+  let ch = false; bp.model.floorplan.getWalls().forEach(w => { if (w.height !== H){ w.height = H; ch = true; } });
+  if (ch) bp.model.floorplan.update();
+  hideTall(bp, H);
+}
+function hideTall(bp, H){ bp.model.scene.getItems().forEach(it => { const t = it.metadata.itemType; if (t === 3 || t === 7){ it.hemHidden = it.position.y + it.halfSize.y > H + 2; if (it.hemHidden) it.visible = false; } }); bp.three.needsUpdate(); }
 function refsOf(ex){ return ex ? (Array.isArray(ex.refs) ? ex.refs.map(String) : ex.ref ? [String(ex.ref)] : []) : []; }
 
 function whiteCol(t){ t = (t == null ? 40 : t) / 100; const a = [255, 186, 104], b = [222, 234, 255];
@@ -303,12 +312,13 @@ class Hem3D {
     await modelsReady;
     this.home = h || {};
     const sig = JSON.stringify([h && h.bp, h && h._rev]);
-    if (sig === this._homeSig){ this.refresh(true); return; }
+    if (sig === this._homeSig){ applyWallH(this.bp, wallH(h)); this.refresh(true); return; }
     this._homeSig = sig;
     for (const L of this.lights.values()) L.lights.forEach(l => { l.parent && l.parent.remove(l); l.target && l.target.parent && l.target.parent.remove(l.target); });
     this.lights.clear();
     if (!h || h.v !== 2 || !h.bp){ this.bp.model.loadSerialized(JSON.stringify(EMPTY)); this.msg.style.display = ""; this.msg.innerHTML = "Huset är inte ritat ännu.<br>Rita upp det på datorn: öppna /hem och tryck Redigera."; return; }
     this.msg.style.display = "none";
+    B.Configuration.setValue(B.configWallHeight, wallH(h));
     try { this.bp.model.loadSerialized(fixUrls(h.bp)); } catch(e){ this.msg.style.display = ""; this.msg.textContent = "Kunde inte läsa planen."; return; }
     setTimeout(() => this.applyCam(), 80);
   }
@@ -334,6 +344,7 @@ class Hem3D {
     if (!force && sig === this.sigv) return;
     const changed = sig !== this.sigv; this.sigv = sig;
     const sc = this.bp.model.scene.getScene();
+    hideTall(this.bp, wallH(this.home));
     let anyOn = false;
     for (const it of its){
       const ex = it.metadata.extra; if (!ex || ex.dev !== "lamp") continue;
@@ -555,7 +566,7 @@ class Hem3D {
     this._open(h, () => this.bpSheet(it));
   }
 }
-Object.assign(Hem3D, { groupOf, canAim, aimOf, syncHeads, fixUrls, CATALOG, LAMPS, LAMP_ALIAS, SPEAKERS, SPECIAL, FLOORS, WALLS, WALL_COLORS, MAT_NAMES, DEFAULT_MATS, scaleOf, lampSpec, lampPts, refsOf,
+Object.assign(Hem3D, { wallH, applyWallH, hideTall, groupOf, canAim, aimOf, syncHeads, fixUrls, CATALOG, LAMPS, LAMP_ALIAS, SPEAKERS, SPECIAL, FLOORS, WALLS, WALL_COLORS, MAT_NAMES, DEFAULT_MATS, scaleOf, lampSpec, lampPts, refsOf,
   setupConfig, EMPTY, webgl2, pip, A, colorTex, applyMats, matNames, modelsReady, models: () => MODELS });
 window.Hem3D = Hem3D;
 })();
