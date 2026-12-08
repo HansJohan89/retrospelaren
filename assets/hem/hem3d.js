@@ -187,6 +187,24 @@ function applyWallH(bp, H){
   hideTall(bp, H);
 }
 function hideTall(bp, H){ bp.model.scene.getItems().forEach(it => { const t = it.metadata.itemType; if (t === 3 || t === 7){ it.hemHidden = it.position.y + it.halfSize.y > H + 2; if (it.hemHidden) it.visible = false; } }); bp.three.needsUpdate(); }
+// ljuset ska inte gå genom väggarna: osynliga väggar i full höjd (250 cm) kastar skugga för lamporna,
+// också när väggarna visas låga. Skuggorna räknas bara om när ljuset eller huset ändras.
+const MAX_SHADOW = 8, REAL_H = 250;
+const PROXY_MAT = THREE ? new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }) : null;
+function buildProxies(bp, old){
+  const sc = bp.model.scene.getScene();
+  if (old) sc.remove(old);
+  const g = new THREE.Group();
+  bp.model.floorplan.getWalls().forEach(w => {
+    const x0 = w.getStartX(), z0 = w.getStartY(), x1 = w.getEndX(), z1 = w.getEndY(), len = Math.hypot(x1 - x0, z1 - z0);
+    if (len < 1) return;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(len + (w.thickness || 12), REAL_H + 40, Math.max(8, w.thickness || 12)), PROXY_MAT);
+    m.position.set((x0 + x1) / 2, REAL_H / 2 - 20, (z0 + z1) / 2); m.rotation.y = -Math.atan2(z1 - z0, x1 - x0);
+    m.castShadow = true; m.receiveShadow = false; m.renderOrder = -1; g.add(m);
+  });
+  sc.add(g);
+  return g;
+}
 function refsOf(ex){ return ex ? (Array.isArray(ex.refs) ? ex.refs.map(String) : ex.ref ? [String(ex.ref)] : []) : []; }
 
 function whiteCol(t){ t = (t == null ? 40 : t) / 100; const a = [255, 186, 104], b = [222, 234, 255];
@@ -286,12 +304,15 @@ class Hem3D {
     const sc = this.bp.model.scene.getScene();
     sc.traverse(o => { if (o.isHemisphereLight) this.hemi = o; if (o.isDirectionalLight) this.sun = o; });
     if (this.opt.big) this.bp.three.controls.enabled = false;           // Nest Hub: fast vinkel, bara tryck
-    this.bp.model.scene.itemLoadedCallbacks.add(it => { applyMats(it); clearTimeout(this._lt); this._lt = setTimeout(() => this.refresh(true), 120); });
+    this.bp.three.renderer.shadowMap.autoUpdate = false;
+    this.bp.model.floorplan.fireOnUpdatedRooms(() => { this.proxies = buildProxies(this.bp, this.proxies); this.shadowsDirty(); });
+    this.bp.model.scene.itemLoadedCallbacks.add(it => { it.castShadow = false; applyMats(it); clearTimeout(this._lt); this._lt = setTimeout(() => this.refresh(true), 120); });
     this._wire();
     if (window.ResizeObserver) new ResizeObserver(() => { this.bp.three.updateWindowSize(); this._labels(true); }).observe(el);
     const tick = () => { this._labels(); this._raf = requestAnimationFrame(tick); };
     tick();
   }
+  shadowsDirty(){ if (this.ok){ this.bp.three.renderer.shadowMap.needsUpdate = true; this.bp.three.needsUpdate(); } }
   data(){ const d = (this.opt.data && this.opt.data()) || {}; return { st: d.st || {}, rooms: d.rooms || {}, vals: d.vals || {} }; }
   lamp(id){ return (this.data().st.lamps || []).find(l => String(l.id) === String(id)); }
   lampState(id){
@@ -377,6 +398,13 @@ class Hem3D {
       });
     }
     for (const [it, L] of this.lights) if (!its.includes(it)){ L.lights.forEach(l => { sc.remove(l); if (l.target) sc.remove(l.target); }); this.lights.delete(it); }
+    // de första lamporna kastar skugga (fast antal, så att inget behöver byggas om när en lampa tänds)
+    let ns = 0;
+    for (const L of this.lights.values()) L.lights.forEach(l => {
+      const want = ns++ < MAX_SHADOW;
+      if (l.castShadow !== want){ l.castShadow = want; l.shadow.mapSize.set(512, 512); l.shadow.bias = -0.0008; l.shadow.normalBias = 0; l.shadow.camera.near = 4; l.shadow.camera.far = 900; }
+    });
+    this.shadowsDirty();
     if (this.hemi) this.hemi.intensity = anyOn ? 1.0 : 1.6;
     if (this.sun) this.sun.intensity = .45;
     this.bp.three.needsUpdate();
