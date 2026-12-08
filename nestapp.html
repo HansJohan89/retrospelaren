@@ -52,7 +52,7 @@ body.mini .view.withbar{bottom:96px}
 .pltop{position:absolute;left:0;right:0;top:0;height:64px;display:flex;align-items:center;gap:12px;padding:0 18px;z-index:2}
 .pltop b{font-size:24px}.pltop span{font-size:18px;color:var(--mut);font-weight:650;flex:1}
 .pltop button{height:52px;border-radius:16px;background:var(--card);font-size:18px;font-weight:750;padding:0 18px}
-#hpEl{position:absolute;left:8px;right:8px;top:60px;bottom:6px;border-radius:22px;background:radial-gradient(ellipse at 50% 40%,#25272c,#141518 72%)}
+#hpEl{position:absolute;left:8px;right:8px;top:60px;bottom:6px;border-radius:22px;background:#0b1322;overflow:hidden}
 /* ---- Hem ---- */
 .home{display:grid;grid-template-columns:330px 1fr;gap:18px;height:100%}
 .clock{font-size:84px;font-weight:800;line-height:.95;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
@@ -399,7 +399,7 @@ function hpScript(src){ return new Promise((res, rej) => { const s = document.cr
 function hpInit(){
   if (HP) return HP;
   if (!hpLoading){ hpLoading = true;
-    hpScript("/assets/hem/bp3d.js?v=6").then(() => hpScript("/assets/hem/hem3d.js?v=12")).then(() => {
+    hpScript("/assets/hem/bp3d.js?v=7").then(() => hpScript("/assets/hem/hem3d.js?v=13")).then(() => {
       HP = new Hem3D($("#hpEl"), { big: true, send, toast, onScreen: hpScreen, data: () => ({ st: D.st, rooms: D.rooms, vals: D.vals }) });
       loadHome(); render(true);
     }).catch(() => { hpLoading = false; toast("Kunde inte hämta 3D-planen"); }); }

@@ -46,7 +46,7 @@ export class Floor {
       map: floorTexture,
       side: THREE.DoubleSide,
       // ambient: 0xffffff, TODO_Ekki
-      color: 0xffffff, // Changed from 0xcccccc to 0xffffff for brighter floor
+      color: ((this.scene as any).userData && (this.scene as any).userData.hemTheme && (this.scene as any).userData.hemTheme.floor) ?? 0xffffff,
       specular: 0x111111,  // Very subtle specular to avoid moiré
       shininess: 3  // Very matte finish to reduce artifacts
     })

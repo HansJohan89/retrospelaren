@@ -17,9 +17,11 @@ export class Edge {
   private readonly textureLoader = new THREE.TextureLoader()
   private readonly lightMap: THREE.Texture
   // Brightened colors for Three.js r181
-  private readonly fillerColor = 0xffffff
-  private readonly sideColor = 0xeeeeee
-  private readonly baseColor = 0xffffff
+  // Hemmet: färgerna kan sättas per vy via scene.userData.hemTheme (mörk stil i visningen)
+  private get th(): any { return ((this.scene as any) && (this.scene as any).userData && (this.scene as any).userData.hemTheme) || {} }
+  private get fillerColor(): number { return this.th.filler ?? 0xffffff }
+  private get sideColor(): number { return this.th.side ?? 0xeeeeee }
+  private get baseColor(): number { return this.th.base ?? 0xffffff }
 
   public visible = false
 
@@ -34,7 +36,9 @@ export class Edge {
     this.renderer = renderer
     this.wall = edge.wall
     this.front = edge.front
-    this.lightMap = this.textureLoader.load('https://cdn-images.lumenfeng.com/models-cover/walllightmap.png')
+    // Hemmet: ingen extern bild (vit ljuskarta)
+    this.lightMap = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1)
+    this.lightMap.needsUpdate = true
     this.lightMap.colorSpace = THREE.SRGBColorSpace
 
     // Bind functions once and store references
@@ -164,11 +168,11 @@ export class Edge {
   private updatePlanes(): void {
     // Switched to MeshLambertMaterial for proper lighting interaction
     const wallMaterial = new THREE.MeshLambertMaterial({
-      color: 0xffffff,
+      color: this.th.wall ?? 0xffffff,
       side: THREE.FrontSide,
       map: this.texture,
-      emissive: 0xffffff,       // Keeps walls bright
-      emissiveIntensity: 0.3    // While showing depth from lighting
+      emissive: this.th.wallEmissive ?? 0xffffff,       // Keeps walls bright
+      emissiveIntensity: this.th.wallEI ?? 0.3    // While showing depth from lighting
     })
 
     const fillerMaterial = new THREE.MeshBasicMaterial({

@@ -24,19 +24,45 @@ a.hb{text-decoration:none;color:var(--tx)}
 body.edit .edonly{display:inline-flex!important}
 body.edit .viewonly{display:none!important}
 body.edit.m2d .only3d,body.edit.m3d .only2d{display:none!important}
-#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:12px;padding:0 20px 12px}
-.cd{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px 16px;min-height:88px;display:flex;flex-direction:column;justify-content:space-between}
-.cd small{font-size:12.5px;color:var(--mut);font-weight:650}
-.cd b{font-size:23px;font-weight:800;line-height:1.1}
-.cd span{font-size:13px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cd.hot{background:#2a1f10;border-color:#5a3f17}
-.cd.bad{background:#2c1513;border-color:#5c2622}
-.cd.click{cursor:pointer}
-.cd .mx{display:flex;gap:8px;margin-top:6px}
-.cd .mx button{flex:1;height:30px;border-radius:9px;border:0;background:var(--card2);font-size:13px;font-weight:700}
-#viewWrap{flex:1;min-height:0;position:relative;margin:0 20px 18px;border-radius:22px;border:1px solid var(--line);overflow:hidden;background:#d9d8d2}
+/* ---- visningen: mörk "röntgen"-stil ---- */
+body:not(.edit){background:#070d18 radial-gradient(ellipse at 50% 30%,#0f1d33 0%,#070d18 70%)}
+body:not(.edit)::before{content:"";position:fixed;inset:0;pointer-events:none;background-image:linear-gradient(rgba(90,130,190,.06) 1px,transparent 1px),linear-gradient(90deg,rgba(90,130,190,.06) 1px,transparent 1px);background-size:44px 44px}
+body:not(.edit) header{position:relative;padding:16px 24px 6px}
+.kick{display:block;font-size:11px;letter-spacing:.32em;color:#6f9ad6;font-weight:700;margin-bottom:2px}
+body:not(.edit) header h1{font-size:34px;font-weight:800;letter-spacing:-.01em}
+body:not(.edit) .hb{background:rgba(16,26,44,.7);border-color:rgba(120,160,220,.2);color:#cfdcf0}
+#dash{flex:1;min-height:0;display:grid;grid-template-columns:300px 1fr 340px;gap:16px;padding:6px 24px 20px;position:relative}
+.col{display:flex;flex-direction:column;gap:14px;min-height:0;overflow-y:auto;scrollbar-width:none}
+.gl{background:linear-gradient(180deg,rgba(22,34,56,.72),rgba(12,20,34,.72));border:1px solid rgba(120,160,220,.18);border-radius:22px;padding:16px 18px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 10px 30px rgba(0,0,0,.25),inset 0 1px 0 rgba(255,255,255,.04)}
+.gl h5{margin:0 0 10px;font-size:10.5px;letter-spacing:.3em;color:#7fa3d6;font-weight:700;display:flex;justify-content:space-between;align-items:center}
+.gl h5 em{font-style:normal;letter-spacing:.12em;color:#4cd080}
+.gl.hot{border-color:rgba(240,166,58,.45);box-shadow:0 0 30px rgba(240,166,58,.12)}
+.gl.bad{border-color:rgba(255,90,79,.45)}
+.big{font-size:44px;font-weight:300;letter-spacing:-.02em;line-height:1}
+.big sup{font-size:15px;color:#8fa6c8;margin-left:4px;vertical-align:top}
+.sub{color:#8fa6c8;font-size:13.5px;margin-top:4px}
+.row{display:flex;align-items:center;gap:12px}
+.np img,.np i{width:64px;height:64px;border-radius:12px;object-fit:cover;background:#1b2840;flex:none}
+.np b{display:block;font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.np span{color:#8fa6c8;font-size:13px}
+.ctl{display:flex;gap:8px;margin-top:12px}
+.ctl button{flex:1;height:36px;border-radius:11px;border:1px solid rgba(120,160,220,.2);background:rgba(30,46,74,.6);color:#dbe6f7;font-weight:700;font-size:13.5px}
+.ctl button.pri{background:#f0a63a;color:#1a1204;border-color:#f0a63a}
+.wxg{width:100%;height:70px;display:block;margin:6px 0 2px}
+.wxd{display:grid;grid-template-columns:44px 26px 34px 1fr 34px;gap:6px;align-items:center;font-size:13px;color:#c9d6ea;margin:6px 0}
+.wxd .bar{height:5px;border-radius:3px;background:rgba(120,160,220,.15);position:relative}
+.wxd .bar i{position:absolute;top:0;bottom:0;border-radius:3px;background:linear-gradient(90deg,#7fb6ff,#f0a63a)}
+.sys{display:grid;grid-template-columns:12px 1fr auto;gap:4px 10px;align-items:center;margin:9px 0}
+.sys .d{width:9px;height:9px;border-radius:50%;background:#4cd080;box-shadow:0 0 8px #4cd080}
+.sys .d.off{background:#ff5a4f;box-shadow:0 0 8px #ff5a4f}.sys .d.na{background:#4a5568;box-shadow:none}
+.sys b{font-size:14px;font-weight:650}.sys span{font-size:12px;color:#8fa6c8;text-align:right}
+.sys .meter{grid-column:2/4;height:4px;border-radius:2px;background:rgba(120,160,220,.12);overflow:hidden}
+.sys .meter i{display:block;height:100%;background:linear-gradient(90deg,#4cd080,#f0a63a,#ff5a4f);background-size:300px 100%}
+#viewWrap{position:relative;min-height:0;border-radius:26px;overflow:hidden;border:1px solid rgba(120,160,220,.16);background:#0b1322;box-shadow:0 20px 60px rgba(0,0,0,.4)}
 #view3d{position:absolute;inset:0}
-body.edit #cards,body.edit #viewWrap{display:none}
+@media (max-width:1150px){#dash{grid-template-columns:1fr;overflow-y:auto}#viewWrap{height:62vh}.col{overflow:visible}}
+body.edit #dash{display:none}
+
 /* redigeraren */
 #ed{display:none;flex:1;min-height:0;border-top:1px solid var(--line)}
 body.edit #ed{display:flex}
@@ -90,7 +116,7 @@ body.m3d .cvhint{display:none}
 <body class="m3d">
 <div id="app">
   <header>
-    <h1>Hemmet</h1><span class="clk viewonly" id="clk"></span>
+    <div><span class="kick viewonly">LIVE · HELA HUSET</span><h1>Hemmet</h1></div>
     <button class="hb edonly" id="b2d" onclick="mode('2d')">Ritning (2D)</button>
     <button class="hb edonly" id="b3d" onclick="mode('3d')">Möblera (3D)</button>
     <span class="edonly only2d" style="gap:6px">
@@ -107,8 +133,11 @@ body.m3d .cvhint{display:none}
     <button class="hb viewonly" onclick="editMode(true)">Redigera</button>
     <a class="hb viewonly" href="/app">Appen ›</a>
   </header>
-  <div id="cards"></div>
-  <div id="viewWrap"><div id="view3d"></div></div>
+  <div id="dash">
+    <div class="col" id="colL"></div>
+    <div id="viewWrap"><div id="view3d"></div></div>
+    <div class="col" id="colR"></div>
+  </div>
   <div id="ed">
     <div id="pal"></div>
     <div id="cv"><div id="fpWrap"><canvas id="fp"></canvas></div><div id="ed3d"></div><div class="cvhint" id="cvHint"></div></div>
@@ -117,8 +146,8 @@ body.m3d .cvhint{display:none}
 </div>
 <div id="toast"></div>
 <div id="scrModal" onclick="if(event.target===this)this.classList.remove('on')"><div class="sm-in"><div class="sm-h"><b>TV, filmer och sport</b><span id="scrNote"></span><button class="hb" onclick="$('#scrModal').classList.remove('on')">Stäng</button></div><div class="sm-body"><iframe id="scrFrame" title="TV"></iframe></div></div></div>
-<script src="/assets/hem/bp3d.js?v=6"></script>
-<script src="/assets/hem/hem3d.js?v=12"></script>
+<script src="/assets/hem/bp3d.js?v=7"></script>
+<script src="/assets/hem/hem3d.js?v=13"></script>
 <script>
 "use strict";
 const $ = s => document.querySelector(s);
@@ -167,8 +196,10 @@ async function slow(){
   try { D.deck = ((await getJ("/api/deck")) || {}).deck || {}; } catch(e){}
   try { D.S = ((await getJ("/api/state")) || {}).settings || {}; } catch(e){}
   const e = Object.assign({ lat:60.6065, lon:15.6355 }, D.S.edge || {});
-  try { const j = await getJ(`https://api.open-meteo.com/v1/forecast?latitude=${e.lat}&longitude=${e.lon}&current=temperature_2m,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,weather_code&timezone=auto&forecast_days=2`);
-    D.wx = { t: j.current.temperature_2m, c: j.current.weather_code, w: j.current.wind_speed_10m, hi: j.daily.temperature_2m_max, lo: j.daily.temperature_2m_min, dc: j.daily.weather_code }; } catch(err){}
+  try { const j = await getJ(`https://api.open-meteo.com/v1/forecast?latitude=${e.lat}&longitude=${e.lon}&current=temperature_2m,weather_code,wind_speed_10m,relative_humidity_2m&hourly=temperature_2m&daily=temperature_2m_max,temperature_2m_min,weather_code&timezone=auto&forecast_days=6`);
+    const nowH = new Date(); nowH.setMinutes(0, 0, 0); const i0 = Math.max(0, j.hourly.time.findIndex(t => new Date(t) >= nowH));
+    D.wx = { t: j.current.temperature_2m, c: j.current.weather_code, w: j.current.wind_speed_10m, rh: j.current.relative_humidity_2m, hi: j.daily.temperature_2m_max, lo: j.daily.temperature_2m_min, dc: j.daily.weather_code, days: j.daily.time,
+      hrs: j.hourly.time.slice(i0, i0 + 19), ht: j.hourly.temperature_2m.slice(i0, i0 + 19) }; } catch(err){}
   paint();
 }
 const WXT = c => c===0?"Klart":c===1?"Mest klart":c===2?"Halvklart":c===3?"Mulet":(c===45||c===48)?"Dimma":(c>=51&&c<=67)?"Regn":(c>=71&&c<=77)?"Snö":(c>=80&&c<=82)?"Regnskurar":(c>=85&&c<=86)?"Snöbyar":c>=95?"Åska":"";
@@ -193,27 +224,64 @@ function nextUp(){
   }
   return null;
 }
-let lastCards = "";
+let lastL = "", lastR = "";
+const WXI = c => c <= 1 ? "☀" : c <= 3 ? "⛅" : c <= 48 ? "🌫" : c <= 67 ? "🌧" : c <= 77 ? "❄" : c <= 82 ? "🌦" : c <= 86 ? "🌨" : "⛈";
+const DAYS = ["sön", "mån", "tis", "ons", "tors", "fre", "lör"];
+function wxGraph(w){
+  if (!w || !w.ht || w.ht.length < 2) return "";
+  const W = 300, Hh = 70, lo = Math.min(...w.ht) - 1, hi = Math.max(...w.ht) + 1, X = i => i / (w.ht.length - 1) * W, Y = v => Hh - 14 - (v - lo) / (hi - lo || 1) * (Hh - 26);
+  const pts = w.ht.map((v, i) => X(i).toFixed(1) + "," + Y(v).toFixed(1)).join(" ");
+  const labs = [0, 6, 12, 18].filter(i => i < w.ht.length).map(i => `<text x="${X(i).toFixed(0)}" y="${Hh - 1}" fill="#6f87a8" font-size="10" text-anchor="${i ? "middle" : "start"}">${i ? w.hrs[i].slice(11, 16) : "nu"}</text>`).join("");
+  const mx = w.ht.indexOf(Math.max(...w.ht));
+  return `<svg class="wxg" viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none"><defs><linearGradient id="wg" x1="0" x2="1"><stop offset="0" stop-color="#7fb6ff"/><stop offset="1" stop-color="#b388ff"/></linearGradient></defs>
+    <polyline points="${pts}" fill="none" stroke="url(#wg)" stroke-width="2.2" stroke-linejoin="round"/><circle cx="${X(0)}" cy="${Y(w.ht[0])}" r="3.5" fill="#fff"/>
+    <text x="${X(mx).toFixed(0)}" y="${(Y(w.ht[mx]) - 6).toFixed(0)}" fill="#b9c8de" font-size="10" text-anchor="middle">${Math.round(w.ht[mx])}°</text>${labs}</svg>`;
+}
+function sysCard(){
+  const H0 = D.st.health || {}, fresh = D.st.healthAt && Date.now() / 1000 - D.st.healthAt < 120, hub = D.st.at && Date.now() / 1000 - D.st.at < 150;
+  const h = H0.hub || {}, dx = H0.dx80 || {}, scr = H0.screen || {}, na = D.st.nestAge;
+  const dot = v => `<i class="d${v === true ? "" : v === false ? " off" : " na"}"></i>`;
+  const meter = (v, max) => `<div class="meter"><i style="width:${Math.max(3, Math.min(100, v / max * 100)).toFixed(0)}%;background-position:${(-Math.min(100, v / max * 100) * 2).toFixed(0)}px 0"></i></div>`;
+  const rows = [
+    [hub, "Pi:n (hubben)", hub && fresh && h.temp != null ? Math.round(h.temp) + "° · " + (h.memFree != null ? h.memFree + " MB ledigt" : "") : hub ? "ansluten" : "svarar inte", hub && fresh && h.temp != null ? meter(h.temp - 30, 55) : ""],
+    [fresh ? (dx.ok === false ? false : dx.enabled ? true : null) : null, "Blaupunkt-skärmen", !fresh ? "–" : dx.ok === false ? "svarar inte" : dx.want === false ? "vilar" : "tänd" + (scr.fps ? " · " + scr.fps + " bilder/s" : ""), ""],
+    [na == null ? null : na < 90, "Nest Hub", na == null ? "inte hörts av" : na < 90 ? "visar appen" : "tyst", ""],
+    [fresh ? !!(H0.sonos || {}).ok : null, "Sonos", fresh && (H0.sonos || {}).ok ? (H0.sonos.rooms || "") + " rum" : "–", ""],
+    [fresh ? !!(H0.tradfri || {}).ok : null, "Trådfri", fresh && (H0.tradfri || {}).ok ? (H0.tradfri.lamps || "") + " lampor" : "–", ""]
+  ];
+  const online = rows.filter(r => r[0] === true).length, all = rows.filter(r => r[0] !== null).length;
+  return `<div class="gl${rows.some(r => r[0] === false) ? " bad" : ""}"><h5>SYSTEM <em>● ${online}/${all} ONLINE</em></h5>${rows.map(r => `<div class="sys">${dot(r[0])}<b>${esc(r[1])}</b><span>${esc(r[2])}</span>${r[3]}</div>`).join("")}</div>`;
+}
 function paintCards(){
   if (document.body.classList.contains("edit")) return;
-  const w = D.wx, playing = Object.entries(D.rooms || {}).filter(([k, v]) => v && v.playing), v = D.vals;
+  const w = D.wx, v = D.vals, now = new Date();
+  const playing = Object.entries(D.rooms || {}).filter(([k, x]) => x && x.playing), np = playing[0];
   const lamps = (D.st.lamps || []).filter(l => !l.outlet), states = D.st.states || {}, on = lamps.filter(l => (states[String(l.id)] || {}).on);
   const nx = nextUp(), pr = problems();
-  const html = [
-    `<div class="cd"><small>Ute</small><b>${w ? Math.round(w.t) + "°" : "–"}</b><span>${w ? WXT(w.c) + " · vind " + Math.round(w.w / 3.6) + " m/s" : "hämtar väder…"}</span></div>`,
-    `<div class="cd"><small>Imorgon</small><b>${w ? Math.round(w.hi[1]) + "° / " + Math.round(w.lo[1]) + "°" : "–"}</b><span>${w ? WXT(w.dc[1]) : ""}</span></div>`,
-    `<div class="cd${playing.length ? " hot" : ""}"><small>Musik</small><b style="font-size:18px">${playing.length ? esc(playing[0][1].title || "Spelar") : "Tyst"}</b><span>${playing.length ? esc([playing[0][1].artist, playing.map(p => p[0]).join(", ")].filter(Boolean).join(" · ")) : "Inget spelas"}</span></div>`,
-    `<div class="cd click${v.screen === "on" ? " hot" : ""}" onclick="send('screen-toggle');toast('Blaupunkt-skärmen')"><small>Blaupunkt</small><b style="font-size:20px">Skärmen ${v.screen === "on" ? "på" : v.screen === "off" ? "av" : "–"}</b><span>Jalusin ${v.jalusi === "open" ? "öppen" : v.jalusi === "closed" ? "stängd" : "okänd"} · tryck för på/av</span></div>`,
-    `<div class="cd${on.length ? " hot" : ""}"><small>Ljus</small><b>${on.length} av ${lamps.length}</b><div class="mx"><button onclick="allLamps(false)">Släck allt</button><button onclick="send('lamps-read');toast('Läser av lamporna')">Läs av</button></div></div>`,
-    `<div class="cd"><small>Härnäst</small><b style="font-size:20px">${nx ? hhmm(nx.at) : "–"}</b><span>${nx ? esc(nx.t) : "Inget på tid idag"}</span></div>`,
-    pr.length ? `<div class="cd bad"><small>Att kolla</small><b style="font-size:16px;color:#ffb3ad">${esc(pr[0])}</b><span>${pr.length > 1 ? "+" + (pr.length - 1) + " till" : "Se Status i appen"}</span></div>` : ""
+  const L = [
+    `<div class="gl"><h5>NU</h5><div class="big">${pad2(now.getHours())}:${pad2(now.getMinutes())}<sup>${pad2(now.getSeconds())}</sup></div><div class="sub">${now.toLocaleDateString("sv-SE", { weekday: "long", day: "numeric", month: "long" })}</div></div>`,
+    `<div class="gl${np ? " hot" : ""}"><h5>MUSIK ${np ? "<em>● SPELAR</em>" : ""}</h5><div class="row np">${np && np[1].art ? `<img src="${esc(np[1].art)}" alt="">` : "<i></i>"}<div style="min-width:0"><b>${np ? esc(np[1].title || "Spelar") : "Tyst"}</b><span>${np ? esc([np[1].artist, playing.map(p => p[0]).join(", ")].filter(Boolean).join(" · ")) : "Inget spelas"}</span></div></div>
+      ${np ? `<div class="ctl"><button onclick="sonos('${esc(np[0])}','prev')">⏮</button><button class="pri" onclick="sonos('${esc(np[0])}','toggle')">Pausa</button><button onclick="sonos('${esc(np[0])}','next')">⏭</button></div>` : ""}</div>`,
+    `<div class="gl${v.screen === "on" ? " hot" : ""}"><h5>BLAUPUNKT</h5><div class="big" style="font-size:28px;font-weight:500">Skärmen ${v.screen === "on" ? "på" : v.screen === "off" ? "av" : "–"}</div><div class="sub">Jalusin ${v.jalusi === "open" ? "öppen" : v.jalusi === "closed" ? "stängd" : "okänd"}</div>
+      <div class="ctl"><button onclick="send('screen-toggle');toast('Blaupunkt-skärmen')">På/av</button><button class="pri" onclick="openScreen('bp')">TV, film, sport</button></div></div>`,
+    `<div class="gl${on.length ? " hot" : ""}"><h5>LJUS</h5><div class="big">${on.length}<sup>av ${lamps.length} tända</sup></div><div class="ctl"><button onclick="allLamps(false)">Släck allt</button><button onclick="send('lamps-read');toast('Läser av lamporna')">Läs av</button></div></div>`
   ].join("");
-  if (html !== lastCards){ lastCards = html; $("#cards").innerHTML = html; }
+  const R = [
+    `<div class="gl"><h5>VÄDER ${w ? `<em style="color:#8fa6c8">${w.rh != null ? Math.round(w.rh) + " % FUKT" : ""}</em>` : ""}</h5>${w ? `<div class="row" style="justify-content:space-between"><div><div class="big">${Math.round(w.t)}<sup>°C</sup></div><div class="sub">${WXT(w.c)} · vind ${Math.round(w.w / 3.6)} m/s</div></div><div style="font-size:44px">${WXI(w.c)}</div></div>${wxGraph(w)}
+      ${w.days.slice(0, 5).map((d, i) => { const lo = Math.min(...w.lo.slice(0, 5)), hi = Math.max(...w.hi.slice(0, 5)), a = (w.lo[i] - lo) / (hi - lo || 1) * 100, b = (w.hi[i] - lo) / (hi - lo || 1) * 100;
+        return `<div class="wxd"><span>${i ? DAYS[new Date(d).getDay()] : "idag"}</span><span>${WXI(w.dc[i])}</span><span style="color:#8fa6c8">${Math.round(w.lo[i])}°</span><div class="bar"><i style="left:${a.toFixed(0)}%;right:${(100 - b).toFixed(0)}%"></i></div><span style="text-align:right">${Math.round(w.hi[i])}°</span></div>`; }).join("")}` : `<div class="sub">Hämtar väder…</div>`}</div>`,
+    `<div class="gl"><h5>HÄRNÄST</h5>${nx ? `<div class="big" style="font-size:32px">${hhmm(nx.at)}</div><div class="sub">${esc(nx.t)}</div>` : `<div class="sub">Inget på tid idag</div>`}</div>`,
+    sysCard(),
+    pr.length ? `<div class="gl bad"><h5>ATT KOLLA</h5>${pr.map(x => `<div class="sub" style="color:#ffb3ad">${esc(x)}</div>`).join("")}</div>` : ""
+  ].join("");
+  if (L !== lastL){ lastL = L; $("#colL").innerHTML = L; }
+  if (R !== lastR){ lastR = R; $("#colR").innerHTML = R; }
 }
+function sonos(room, action){ send("sonos:" + JSON.stringify({ room, action, value: null })); }
 function allLamps(on){ const m = {}; (D.st.lamps || []).filter(l => !l.outlet).forEach(l => m[String(l.id)] = { on }); view.setLamps(m); toast(on ? "Tänder allt" : "Släcker allt"); }
 function paint(){ paintCards(); view.update(); }
 function resetCam(){ view.applyCam(); }
-setInterval(() => { const d = new Date(); $("#clk").textContent = pad2(d.getHours()) + ":" + pad2(d.getMinutes()); }, 1000);
+setInterval(paintCards, 1000);
 
 // =====================================================================================
 // Redigeraren (blueprint3d): rita väggarna i 2D, möblera och koppla enheterna i 3D

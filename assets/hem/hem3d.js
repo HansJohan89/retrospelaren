@@ -318,10 +318,23 @@ const CSS = `
 .h3-gl{position:absolute;inset:0}
 .h3-gl canvas{display:block}
 .h3-lab{position:absolute;inset:0;pointer-events:none;overflow:hidden}
-.h3-l{position:absolute;transform:translate(-50%,-50%);background:rgba(17,18,21,.78);color:#f2efe8;border-radius:14px;padding:5px 12px;text-align:center;white-space:nowrap;font-weight:750;font-size:14px;line-height:1.2;box-shadow:0 2px 10px rgba(0,0,0,.3)}
-.h3-l small{display:block;font-size:11.5px;font-weight:650;color:#a3a6ad}
-.h3-l small.on{color:#f6c46a}
-.h3-big .h3-l{font-size:17px;padding:6px 14px}.h3-big .h3-l small{font-size:13.5px}
+.h3-l{position:absolute;transform:translate(-50%,-50%);color:#dbe8ff;text-align:center;white-space:nowrap;font-weight:650;font-size:12.5px;letter-spacing:.28em;text-transform:uppercase;line-height:1.3;text-shadow:0 0 8px rgba(120,170,255,.55),0 1px 2px rgba(0,0,0,.9)}
+.h3-l small{display:block;font-size:10.5px;font-weight:600;letter-spacing:.12em;color:#8ea3c2;text-transform:none}
+.h3-l small.on{color:#ffcf7a}
+.h3-big .h3-l{font-size:15px}.h3-big .h3-l small{font-size:13px}
+.h3-light .h3-l{color:#1a1d22;text-shadow:0 0 6px #fff,0 0 2px #fff}
+.h3-mk{position:absolute;transform:translate(-50%,-50%);width:38px;height:38px;border-radius:50%;background:rgba(14,22,36,.82);border:1.5px solid rgba(140,170,210,.45);display:flex;align-items:center;justify-content:center;pointer-events:auto;cursor:pointer;box-shadow:0 0 0 4px rgba(10,16,28,.35),0 4px 14px rgba(0,0,0,.5);transition:background .25s,box-shadow .25s,border-color .25s}
+.h3-mk svg{width:19px;height:19px;stroke:#9fb3cf;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.h3-mk.on{border-color:var(--c);background:radial-gradient(circle,var(--c) 0%,rgba(14,22,36,.9) 80%);box-shadow:0 0 0 4px rgba(10,16,28,.3),0 0 22px var(--c)}
+.h3-mk.on svg{stroke:#1a1306}
+.h3-mk.play{border-color:#b388ff;box-shadow:0 0 0 4px rgba(10,16,28,.3),0 0 18px #8c5cff}.h3-mk.play svg{stroke:#d9c6ff}
+.h3-big .h3-mk{width:52px;height:52px}.h3-big .h3-mk svg{width:26px;height:26px}
+.h3-lines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.h3-tabs{position:absolute;left:50%;top:14px;transform:translateX(-50%);display:flex;gap:4px;padding:5px;border-radius:999px;background:rgba(12,20,34,.72);border:1px solid rgba(140,170,210,.22);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);max-width:calc(100% - 24px);overflow-x:auto;scrollbar-width:none;z-index:2}
+.h3-tabs button{border:0;background:none;color:#b9c8de;font:inherit;font-size:13.5px;font-weight:600;padding:7px 14px;border-radius:999px;white-space:nowrap;cursor:pointer}
+.h3-tabs button.on{background:rgba(240,166,58,.95);color:#1a1204}
+.h3-big .h3-tabs{top:8px}.h3-big .h3-tabs button{font-size:18px;padding:10px 18px}
+.h3-hint{position:absolute;left:0;right:0;bottom:12px;text-align:center;color:#5f7290;font-size:11px;letter-spacing:.3em;text-transform:uppercase;pointer-events:none}
 .h3-n{position:absolute;transform:translate(-50%,-100%);width:24px;height:24px;border-radius:50%;background:#f0a63a;color:#1a1204;font-weight:900;font-size:14px;display:flex;align-items:center;justify-content:center}
 .h3-msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;color:#a3a6ad;padding:30px;line-height:1.45;font-size:16px}
 .h3-big .h3-msg{font-size:20px}
@@ -363,6 +376,13 @@ const CSS = `
 .hp-temp{background:linear-gradient(90deg,#ffba68,#fff1dc,#dfeaff)!important}
 .hp-sws button{box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
 `;
+const ICONS = {
+  bulb: "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z",
+  plug: "M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4",
+  note: "M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z",
+  tv: "M3 6h18v11H3zM8 21h8M12 17v4",
+  proj: "M2 8h20v9H2zM15.5 12.5m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M5 11h4"
+};
 const SWATCH = ["#ff3b30", "#ff6a00", "#ff9500", "#ffcc00", "#d4e157", "#34c759", "#1abc9c", "#30b0c7", "#5ac8fa", "#007aff", "#3f51b5", "#5856d6", "#af52de", "#e040fb", "#ff2d55", "#ff8fb1", "#ffd1a6", "#ffffff"];
 const WHITES = [[0, "Mysigt varmt"], [30, "Varmt"], [60, "Neutralt"], [100, "Kallt"]];
 function css(){ if (!document.getElementById("h3-css")){ const s = document.createElement("style"); s.id = "h3-css"; s.textContent = CSS; document.head.appendChild(s); } }
@@ -388,12 +408,23 @@ class Hem3D {
     if (this.opt.sheetOnly) { this.ok = false; return; }
     if (!B || !webgl2()){ this.ok = false; el.innerHTML = `<div class="h3-msg">Den här skärmen klarar inte 3D-grafiken (WebGL 2).</div>`; return; }
     this.ok = true;
-    el.innerHTML = `<div class="h3-gl"></div><div class="h3-lab"></div><div class="h3-msg" style="display:none"></div>`;
-    this.gl = el.querySelector(".h3-gl"); this.lab = el.querySelector(".h3-lab"); this.msg = el.querySelector(".h3-msg");
+    this.dark = this.opt.theme !== "light";
+    el.classList.toggle("h3-light", !this.dark);
+    el.innerHTML = `<div class="h3-gl"></div><svg class="h3-lines"></svg><div class="h3-lab"></div><div class="h3-tabs" style="display:none"></div>${this.opt.big ? "" : `<div class="h3-hint">Dra för att vrida · scrolla för att zooma · tryck på en ikon</div>`}<div class="h3-msg" style="display:none"></div>`;
+    this.gl = el.querySelector(".h3-gl"); this.lab = el.querySelector(".h3-lab"); this.msg = el.querySelector(".h3-msg"); this.lines = el.querySelector(".h3-lines"); this.tabs = el.querySelector(".h3-tabs");
+    this.lab.addEventListener("pointerup", e => { const m = e.target.closest(".h3-mk"); if (m){ e.stopPropagation(); this._markTap(m.dataset.i); } });
+    this.tabs.addEventListener("click", e => { const b = e.target.closest("button"); if (b) this.flyTo(b.dataset.r || ""); });
     setupConfig();
     this.bp = new B.Blueprint3d({ threeElement: this.gl, widget: true, enableWheelZoom: !this.opt.big, main: { resize: false, spin: false } });
     const sc = this.bp.model.scene.getScene();
     sc.traverse(o => { if (o.isHemisphereLight) this.hemi = o; if (o.isDirectionalLight) this.sun = o; });
+    if (this.dark){
+      // mörk "röntgen"-stil: mörkblå botten med rutnät, mörka väggar med ljusa överkanter, dämpat dagsljus
+      sc.userData.hemTheme = { wall: 0x8892a2, wallEmissive: 0x0e1522, wallEI: .55, filler: 0xa9c2e0, side: 0x2c3646, base: 0x0b111c, floor: 0xb4b0a8 };
+      sc.traverse(o => { if (o.isMesh && o.material && o.material.uniforms && o.material.uniforms.topColor) o.visible = false; });
+      sc.background = new THREE.Color(0x0b1322);
+      const grid = new THREE.GridHelper(6000, 120, 0x22344e, 0x15233a); grid.position.y = -2; grid.material.transparent = true; grid.material.opacity = .9; sc.add(grid);
+    }
     if (this.opt.big) this.bp.three.controls.enabled = false;           // Nest Hub: fast vinkel, bara tryck
     this.bp.three.renderer.shadowMap.autoUpdate = false;
     this.bp.model.floorplan.fireOnUpdatedRooms(() => { this.proxies = buildProxies(this.bp, this.proxies); this.shadowsDirty(); });
@@ -436,6 +467,7 @@ class Hem3D {
   }
   applyCam(){
     if (!this.ok) return;
+    this._room = ""; this._th = null;
     const c = this.home && this.home.cam, t = this.bp.three;
     if (c && c.pos && c.target){ t.camera.position.set(c.pos[0], c.pos[1], c.pos[2]); t.controls.target.set(c.target[0], c.target[1], c.target[2]); t.controls.update(); }
     else {
@@ -509,8 +541,8 @@ class Hem3D {
       if (l.castShadow !== want){ l.castShadow = want; l.shadow.mapSize.set(512, 512); l.shadow.bias = -0.0008; l.shadow.normalBias = 0; l.shadow.camera.near = 4; l.shadow.camera.far = 900; }
     });
     this.shadowsDirty();
-    if (this.hemi) this.hemi.intensity = anyOn ? 1.0 : 1.6;
-    if (this.sun) this.sun.intensity = .45;
+    if (this.hemi) this.hemi.intensity = this.dark ? (anyOn ? .55 : .9) : (anyOn ? 1.0 : 1.6);
+    if (this.sun) this.sun.intensity = this.dark ? .22 : .45;
     this.bp.three.needsUpdate();
     this._labels(true);
     if (changed) this.refreshSheet();
@@ -532,13 +564,31 @@ class Hem3D {
       if (music) sub = "♪ " + (music.title || "spelar") + (sub ? " · " + sub : "");
       out.push(`<div class="h3-l" style="left:${p.x.toFixed(0)}px;top:${p.y.toFixed(0)}px">${esc(name)}${sub ? `<small class="${on || music ? "on" : ""}">${esc(sub.length > 36 ? sub.slice(0, 35) + "…" : sub)}</small>` : ""}</div>`);
     }
-    for (const it of this.items()){
-      const ex = it.metadata.extra; if (!ex || !ex.ref || (ex.dev !== "speaker" && ex.dev !== "blaupunkt")) continue;
-      if (!this.speakerNow(ex.ref).playing) continue;
-      const p = t.projectVector(new THREE.Vector3(it.position.x, it.position.y + it.getHeight() / 2 + 15, it.position.z), true);
-      out.push(`<div class="h3-n" style="left:${p.x.toFixed(0)}px;top:${p.y.toFixed(0)}px">♪</div>`);
-    }
+    // ikoner som svävar över enheterna, med en tunn linje ned till enheten
+    const lines = [], W = this.gl.clientWidth, Hh = this.gl.clientHeight, lift = this.opt.big ? 55 : 45;
+    this._marks = [];
+    this.items().forEach(it => {
+      const ex = it.metadata.extra || {}, proj = /\/m-(duk|projektor)\.glb/.test(it.metadata.modelUrl || "");
+      if (!proj && !["lamp", "speaker", "blaupunkt"].includes(ex.dev)) return;
+      const top = it.position.y + (it.halfSize ? it.halfSize.y : 20);
+      const a = t.projectVector(new THREE.Vector3(it.position.x, top, it.position.z), true), m = t.projectVector(new THREE.Vector3(it.position.x, top + lift, it.position.z), true);
+      if (m.x < -40 || m.y < -40 || m.x > W + 40 || m.y > Hh + 40) return;
+      let cls = "", col = "", icon = "bulb";
+      if (ex.dev === "lamp"){
+        const refs = [...new Set(refsOf(ex).filter(id => this.lamp(id)))], st = refs.map(id => this.lampState(id)), onS = st.find(x => x.on);
+        const outlet = refs.length && refs.every(id => (this.lamp(id) || {}).outlet);
+        icon = outlet ? "plug" : "bulb";
+        if (onS){ cls = "on"; col = outlet ? tintOf(ex) : onS.col; }
+      } else if (ex.dev === "speaker"){ icon = "note"; if (ex.ref && this.speakerNow(ex.ref).playing) cls = "play"; }
+      else if (ex.dev === "blaupunkt"){ icon = "tv"; const v = this.data().vals; if (v.screen === "on") { cls = "on"; col = "#7fb6ff"; } else if (ex.ref && this.speakerNow(ex.ref).playing) cls = "play"; }
+      else { icon = "proj"; }
+      const i = this._marks.push(it) - 1;
+      lines.push(`<line x1="${m.x.toFixed(1)}" y1="${m.y.toFixed(1)}" x2="${a.x.toFixed(1)}" y2="${a.y.toFixed(1)}" stroke="${col || (this.dark ? "#7f97b8" : "#5a6472")}" stroke-width="1.3" stroke-opacity=".8"/><circle cx="${a.x.toFixed(1)}" cy="${a.y.toFixed(1)}" r="2.6" fill="${col || (this.dark ? "#9fb3cf" : "#5a6472")}"/>`);
+      out.push(`<div class="h3-mk ${cls}" data-i="${i}" style="left:${m.x.toFixed(0)}px;top:${m.y.toFixed(0)}px${col ? ";--c:" + col : ""}"><svg viewBox="0 0 24 24"><path d="${ICONS[icon]}"/></svg></div>`);
+    });
+    const lh = lines.join(""); if (lh !== this._llh){ this._llh = lh; this.lines.innerHTML = lh; }
     const html = out.join(""); if (html !== this._lh){ this._lh = html; this.lab.innerHTML = html; }
+    this._tabs();
   }
   // ---- tryck ----
   _wire(){
@@ -560,6 +610,12 @@ class Hem3D {
       const pts = ex.dev === "lamp" ? (i._heads ? i._heads.map(g => headRay(g).p) : this.lampPoints(i)) : [i.position.clone()];
       pts.forEach((p, k) => { const s = t.projectVector(p, true), dd = Math.hypot(s.x - mx, s.y - my); if (dd < bd){ bd = dd; it = i; idx = k; } }); }
     if (!it){ const hit = ray.intersectObjects(its, false)[0]; it = hit && hit.object; idx = 0; }
+    let fx, fz; const pt = new THREE.Vector3();
+    if (!it && ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), pt)){ fx = pt.x; fz = pt.z; }
+    this._act3(it, idx, long, fx, fz);
+  }
+  _markTap(i){ const it = (this._marks || [])[+i]; if (it) this._act3(it, 0, false); }
+  _act3(it, idx, long, fx, fz){
     const ex = it && it.metadata.extra;
     if (ex && ex.dev === "lamp"){
       const refs = [...new Set(refsOf(ex).filter(id => this.lamp(id)))];     // samma drivare i flera fack räknas en gång
@@ -572,11 +628,39 @@ class Hem3D {
     // Blaupunkt och projektorduken/projektorn: ett tryck = välj vad som ska spelas (TV, film, sport), dubbeltryck = skärmens meny
     if (ex && ex.dev === "blaupunkt") return this._taps(it, long, () => this.opt.onScreen ? this.opt.onScreen("bp") : this.bpSheet(it), () => this.bpSheet(it));
     if (it && /\/m-(duk|projektor)\.glb/.test(it.metadata.modelUrl || "")) return this._taps(it, long, () => this.opt.onScreen ? this.opt.onScreen("proj") : this.toast("Projektorn är inte inkopplad ännu"), () => this.opt.onScreen ? this.opt.onScreen("proj") : null);
-    const pt = new THREE.Vector3(); let x, z;
+    let x = fx, z = fz;
     if (it){ x = it.position.x; z = it.position.z; }
-    else if (ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), pt)){ x = pt.x; z = pt.z; }
     const r = x != null && this.roomOfPoint(x, z);
     if (r) this.roomSheet(r);
+  }
+  // rumsknapparna överst: "Hela huset" och varje namngivet rum
+  _tabs(){
+    if (this.opt.tabs === false) return;
+    const rs = this.rooms().map(r => [r.getUuid(), this.roomName(r)]).filter(x => x[1]);
+    const html = rs.length ? `<button data-r="" class="${!this._room ? "on" : ""}">Hela huset</button>` + rs.map(([u, n]) => `<button data-r="${esc(u)}" class="${this._room === u ? "on" : ""}">${esc(n)}</button>`).join("") : "";
+    if (html !== this._th){ this._th = html; this.tabs.innerHTML = html; this.tabs.style.display = html ? "" : "none"; }
+  }
+  // kameran glider in till ett rum (eller tillbaka till hela huset)
+  flyTo(uuid){
+    const t = this.bp.three, cam = t.camera, ctl = t.controls;
+    this._room = uuid || ""; this._th = null; this._tabs();
+    let tgt, pos;
+    if (!uuid){
+      const c = this.home && this.home.cam;
+      if (c && c.pos){ tgt = new THREE.Vector3(...c.target); pos = new THREE.Vector3(...c.pos); }
+      else { const ctr = this.bp.model.floorplan.getCenter(), size = this.bp.model.floorplan.getSize(), d = Math.max(size.x, size.z, 300); tgt = new THREE.Vector3(ctr.x, 0, ctr.z); pos = new THREE.Vector3(ctr.x, d * 1.05, ctr.z + d * .62); }
+    } else {
+      const r = this.rooms().find(x => x.getUuid() === uuid); if (!r) return;
+      let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; r.corners.forEach(c => { x0 = Math.min(x0, c.x); x1 = Math.max(x1, c.x); z0 = Math.min(z0, c.y); z1 = Math.max(z1, c.y); });
+      tgt = new THREE.Vector3((x0 + x1) / 2, 40, (z0 + z1) / 2);
+      const d = Math.max(x1 - x0, z1 - z0, 250) * 1.35 + 120, dir = cam.position.clone().sub(ctl.target); dir.y = 0;
+      if (dir.lengthSq() < 1) dir.set(0, 0, 1); dir.normalize();
+      pos = tgt.clone().addScaledVector(dir, d * .62); pos.y = d * .95;
+    }
+    const p0 = cam.position.clone(), t0 = ctl.target.clone(), start = performance.now(), dur = 750;
+    const step = now => { const k = Math.min(1, (now - start) / dur), e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      cam.position.lerpVectors(p0, pos, e); ctl.target.lerpVectors(t0, tgt, e); ctl.update(); t.needsUpdate(); if (k < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
   }
   // ett tryck gör "one", dubbeltryck eller håll inne gör "menu"
   _taps(it, long, one, menu){
