@@ -556,7 +556,7 @@ class Hem3D {
     const ray = new THREE.Raycaster(); ray.setFromCamera(ndc, t.camera);
     // närmaste enhet på skärmen (lampornas ljuspunkter, högtalare, Blaupunkt)
     const its = this.items(); let it = null, idx = 0, bd = this.opt.big ? 42 : 28;
-    for (const i of its){ const ex = i.metadata.extra; if (!ex || !ex.dev || ex.dev === "nesthub") continue;
+    for (const i of its){ const ex = i.metadata.extra || {}, proj = /\/m-(duk|projektor)\.glb/.test(i.metadata.modelUrl || ""); if (!proj && (!ex.dev || ex.dev === "nesthub")) continue;
       const pts = ex.dev === "lamp" ? (i._heads ? i._heads.map(g => headRay(g).p) : this.lampPoints(i)) : [i.position.clone()];
       pts.forEach((p, k) => { const s = t.projectVector(p, true), dd = Math.hypot(s.x - mx, s.y - my); if (dd < bd){ bd = dd; it = i; idx = k; } }); }
     if (!it){ const hit = ray.intersectObjects(its, false)[0]; it = hit && hit.object; idx = 0; }
@@ -566,21 +566,26 @@ class Hem3D {
       if (!refs.length){ this.toast("Armaturen är inte kopplad till någon lampa"); return; }
       const menu = () => { if (refs.length > 1) this.fixtureSheet(it, idx); else this.lampSheet(refs[0], it); };
       // ett tryck: av/på för hela armaturen · dubbeltryck (eller håll inne): menyn med ljusstyrka och färg
-      const pend = this._pend;
-      if (long){ if (pend){ clearTimeout(pend.t); this._pend = null; } return menu(); }
-      if (pend && pend.it === it && Date.now() - pend.at < 400){ clearTimeout(pend.t); this._pend = null; return menu(); }
-      if (pend){ clearTimeout(pend.t); pend.go(); }
-      const go = () => { this._pend = null; this.setMany(refs, { on: !refs.some(id => this.lampState(id).on) }); };
-      this._pend = { it, at: Date.now(), go, t: setTimeout(go, 330) };
-      return;
+      return this._taps(it, long, () => this.setMany(refs, { on: !refs.some(id => this.lampState(id).on) }), menu);
     }
     if (ex && ex.dev === "speaker" && ex.ref) return this.musicSheet(ex.ref);
-    if (ex && ex.dev === "blaupunkt") return this.bpSheet(it);
+    // Blaupunkt och projektorduken/projektorn: ett tryck = välj vad som ska spelas (TV, film, sport), dubbeltryck = skärmens meny
+    if (ex && ex.dev === "blaupunkt") return this._taps(it, long, () => this.opt.onScreen ? this.opt.onScreen("bp") : this.bpSheet(it), () => this.bpSheet(it));
+    if (it && /\/m-(duk|projektor)\.glb/.test(it.metadata.modelUrl || "")) return this._taps(it, long, () => this.opt.onScreen ? this.opt.onScreen("proj") : this.toast("Projektorn är inte inkopplad ännu"), () => this.opt.onScreen ? this.opt.onScreen("proj") : null);
     const pt = new THREE.Vector3(); let x, z;
     if (it){ x = it.position.x; z = it.position.z; }
     else if (ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), pt)){ x = pt.x; z = pt.z; }
     const r = x != null && this.roomOfPoint(x, z);
     if (r) this.roomSheet(r);
+  }
+  // ett tryck gör "one", dubbeltryck eller håll inne gör "menu"
+  _taps(it, long, one, menu){
+    const pend = this._pend;
+    if (long){ if (pend){ clearTimeout(pend.t); this._pend = null; } return menu(); }
+    if (pend && pend.it === it && Date.now() - pend.at < 400){ clearTimeout(pend.t); this._pend = null; return menu(); }
+    if (pend){ clearTimeout(pend.t); pend.go(); }
+    const go = () => { this._pend = null; one(); };
+    this._pend = { it, at: Date.now(), go, t: setTimeout(go, 330) };
   }
   toast(t){ if (this.opt.toast) this.opt.toast(t); }
   send(c){ if (this.opt.send) this.opt.send(c); }

@@ -427,7 +427,7 @@ async function postJ(u, d){ const r = await fetch(u, { method:"POST", headers:{ 
 
 // ---------- läget ----------
 const D = { st:{}, deck:{}, S:{}, rooms:{}, sp:{ connected:false }, wx:null, dep:[], shotAt:0 };
-let TAB = NEST ? "skarm" : store.get("tab", "skarm");
+let TAB = NEST ? "skarm" : (new URLSearchParams(location.search).get("tab") || store.get("tab", "skarm"));      // ?tab=skarm: öppnas från Hemmet
 let ROOM = store.get("room", "");
 const NOW = () => D.rooms[curRoom()] || {};
 const curRoom = () => ROOM || (D.st.speakers || [])[0] || "Vardagsrum";

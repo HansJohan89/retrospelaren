@@ -396,8 +396,8 @@ function hpScript(src){ return new Promise((res, rej) => { const s = document.cr
 function hpInit(){
   if (HP) return HP;
   if (!hpLoading){ hpLoading = true;
-    hpScript("/assets/hem/bp3d.js?v=6").then(() => hpScript("/assets/hem/hem3d.js?v=11")).then(() => {
-      HP = new Hem3D($("#hpEl"), { big: true, send, toast, data: () => ({ st: D.st, rooms: D.rooms, vals: D.vals }) });
+    hpScript("/assets/hem/bp3d.js?v=6").then(() => hpScript("/assets/hem/hem3d.js?v=12")).then(() => {
+      HP = new Hem3D($("#hpEl"), { big: true, send, toast, onScreen: hpScreen, data: () => ({ st: D.st, rooms: D.rooms, vals: D.vals }) });
       loadHome(); render(true);
     }).catch(() => { hpLoading = false; toast("Kunde inte hämta 3D-planen"); }); }
   return null;
@@ -595,12 +595,12 @@ async function remToggle(ch, name, title, at, web){
     TV.rem = j.items || []; toast(r ? "Påminnelsen borttagen" : "Byter till " + name + " när " + title + " börjar"); } catch(e){ toast("Kunde inte spara påminnelsen"); }
   render(true);
 }
-function svtLive(ch, name, now){
+function svtLive(ch, name, now){ if (projGuard()) return;
   if (TV.where === "nest") return plOpen({ src:"svt", id: ch, title: name + (now ? " – " + now : ""), live: true });
   bpEnsure(); send("svtlive:" + JSON.stringify({ id: ch, name, now: now || "" })); toast(name + " på Blaupunkt-skärmen");
 }
 // en sportsändning: SVT-kanal eller webbsändning (t.ex. cupmatch från Matchkollen)
-function sportPlay(i){
+function sportPlay(i){ if (projGuard()) return;
   const x = TV.sportView[i]; if (!x) return;
   const ch = x.svt && x.svt !== "play" ? x.svt : "";
   if (ch) return svtLive(ch, x.channels[0] || "SVT", x.title);
@@ -680,7 +680,7 @@ function rTvPage(pg){
         <div><b style="font-size:52px">${esc(c.name)}</b>${c.title ? `<small style="font-size:26px;margin-top:10px;display:block;-webkit-line-clamp:3">Just nu: ${esc(c.title)}${c.sub ? " · " + esc(c.sub) : ""}</small>${c.start || c.end ? `<div class="tm" style="font-size:18px">${esc(c.start)}${c.end ? "–" + esc(c.end) : ""}</div>` : ""}` : `<small style="font-size:20px;margin-top:10px;display:block">Det som sänds just nu</small>`}</div>${c.progress != null ? `<span class="prog" style="height:8px"><i style="width:${Math.max(2, Math.min(100, +c.progress || 0))}%"></i></span>` : ""}</div>
       ${c.desc ? `<p style="font-size:19px;line-height:1.4;margin:14px 0 0">${esc(c.desc)}</p>` : ""}
       <div style="margin-top:16px">${whereSeg()}</div>
-      <div class="row"><button class="btn pri press" data-tap="tvPlayChan(${pg.i})">${ic("play")} Spela${TV.where === "nest" ? " här" : " på Blaupunkt-skärmen"}</button>${TV.where === "bp" ? `<button class="btn press" style="flex:.6" data-tap="tvStop()">Stäng på skärmen</button>` : ""}</div>
+      <div class="row"><button class="btn pri press" data-tap="tvPlayChan(${pg.i})">${ic("play")} Spela${TV.where === "nest" ? " här" : TV.where === "proj" ? " på projektorn" : " på Blaupunkt-skärmen"}</button>${TV.where === "bp" ? `<button class="btn press" style="flex:.6" data-tap="tvStop()">Stäng på skärmen</button>` : ""}</div>
       ${(c.next || []).length ? `<div class="mut" style="font-size:18px;font-weight:800;margin-top:20px;letter-spacing:.06em">SEDAN</div><div class="epg">${c.next.map(x => `<div class="li"><span class="t">${esc(x.time)}</span><div class="d"><b>${esc(x.title)}</b>${x.sub ? `<span>${esc(x.sub)}</span>` : ""}${x.desc ? `<span style="font-weight:500;margin-top:4px">${esc(x.desc.length > 160 ? x.desc.slice(0, 157) + "…" : x.desc)}</span>` : ""}</div></div>`).join("")}</div>` : ""}`;
     return;
   }
@@ -690,7 +690,7 @@ function rTvPage(pg){
       <div class="mut" style="font-size:20px;font-weight:800">${esc(c.name)} · ${esc(p.time)}${p.end ? "–" + esc(p.end) : ""}${p.now ? " · sänds nu" : ""}</div>
       <h2 style="margin:4px 0 0;font-size:32px;line-height:1.1">${esc(p.title)}</h2>${p.sub ? `<div class="mut" style="font-size:19px;margin-top:6px">${esc(p.sub)}</div>` : ""}
       <p>${esc(p.desc || "")}</p>
-      ${p.now ? whereSeg() + `<div class="row"><button class="btn pri press" data-tap="svtLive('${c.id}','${esc(c.name)}','${esc(p.title).replace(/'/g, "")}')">${ic("play")} Spela${TV.where === "nest" ? " här" : " på Blaupunkt-skärmen"}</button></div>`
+      ${p.now ? whereSeg() + `<div class="row"><button class="btn pri press" data-tap="svtLive('${c.id}','${esc(c.name)}','${esc(p.title).replace(/'/g, "")}')">${ic("play")} Spela${TV.where === "nest" ? " här" : TV.where === "proj" ? " på projektorn" : " på Blaupunkt-skärmen"}</button></div>`
         : `<div class="row"><button class="btn${remOn(c.id, at) ? "" : " pri"} press" data-tap="remToggle('${c.id}','${esc(c.name)}','${esc(p.title).replace(/'/g, "")}',${at})">${remOn(c.id, at) ? "Ta bort påminnelsen" : "Påminn mig – byt kanal när det börjar"}</button></div>`}
     </div></div>`;
     return;
@@ -700,7 +700,7 @@ function rTvPage(pg){
   const meta = [m.type === "episode" && m.parent != null ? "Säsong " + m.parent + ", avsnitt " + m.index : "", m.year, m.minutes ? mins(m.minutes) : "",
     m.type === "show" && m.seasons ? m.seasons + (m.seasons === 1 ? " säsong" : " säsonger") : "", m.rated, m.imdb ? "IMDb " + m.imdb : "", m.seen ? "Sedd" : ""].filter(Boolean).join(" · ");
   const pic = m.type === "episode" && m.thumb ? `<div class="pimg" style="aspect-ratio:16/9;width:300px"><img src="${esc(m.thumb)}" alt=""></div>` : `<div class="pimg">${m.poster ? `<img src="${esc(m.poster)}" alt="">` : ""}</div>`;
-  const play = m.type === "show" ? "" : whereSeg() + `<div class="row" style="margin-top:6px">${m.offset > 60 ? `<button class="btn pri press" data-tap="tvPlay('${m.key}',${m.offset})">${ic("play")} Fortsätt (${mins(Math.round(m.offset / 60))} in)</button><button class="btn press" data-tap="tvPlay('${m.key}',0)">Från början</button>` : `<button class="btn pri press" data-tap="tvPlay('${m.key}',0)">${ic("play")} Spela${TV.where === "nest" ? " här" : " på Blaupunkt-skärmen"}</button>`}</div>`;
+  const play = m.type === "show" ? "" : whereSeg() + `<div class="row" style="margin-top:6px">${m.offset > 60 ? `<button class="btn pri press" data-tap="tvPlay('${m.key}',${m.offset})">${ic("play")} Fortsätt (${mins(Math.round(m.offset / 60))} in)</button><button class="btn press" data-tap="tvPlay('${m.key}',0)">Från början</button>` : `<button class="btn pri press" data-tap="tvPlay('${m.key}',0)">${ic("play")} Spela${TV.where === "nest" ? " här" : TV.where === "proj" ? " på projektorn" : " på Blaupunkt-skärmen"}</button>`}</div>`;
   let html = backBar(m.type === "episode" ? m.show : pg.k === "show" ? "Serie" : "Film") + `<div class="det">${pic}<div style="flex:1;min-width:0">
       ${m.type === "episode" ? `<div class="mut" style="font-size:20px;font-weight:700">${esc(m.show)}</div>` : ""}
       <h2 style="margin:0;font-size:32px;line-height:1.1">${esc(m.title)}</h2>
@@ -729,13 +729,17 @@ function tvEp(k){ const pg = TV.stack[TV.stack.length - 1]; (TV.kids[pg.season] 
 function bpEnsure(){ if (!bpOpen){ bpOpen = true; bpPaint(); send("screen-on"); } }
 // Var det ska spelas: Blaupunkt-skärmen (hubben) eller här på Nest Hub
 TV.where = store.get("tvwhere", "bp");
-function tvWhere(w){ TV.where = w; store.set("tvwhere", w); render(true); }
+function tvWhere(w){ if (w !== "proj"){ TV.where = w; store.set("tvwhere", w); } else TV.where = "proj"; render(true); }
+// projektorn är inte inkopplad ännu: valet finns, men det går inte att spela där
+const projGuard = () => { if (TV.where !== "proj") return false; toast("Projektorn är inte inkopplad ännu · välj Blaupunkt eller Nest Hub"); return true; };
 const whereSeg = () => `<div class="seg" style="margin:4px 0 12px"><span class="mut" style="align-self:center;font-size:18px;margin-right:6px">Spela på</span>
-  <button class="press${TV.where === "bp" ? " on" : ""}" data-tap="tvWhere('bp')">${ic("tv")} Blaupunkt</button><button class="press${TV.where === "nest" ? " on" : ""}" data-tap="tvWhere('nest')">${ic("home")} Nest Hub</button></div>`;
-function tvPlayChan(i){ const c = TV.ch[i]; if (!c) return;
+  <button class="press${TV.where === "bp" ? " on" : ""}" data-tap="tvWhere('bp')">${ic("tv")} Blaupunkt</button><button class="press${TV.where === "nest" ? " on" : ""}" data-tap="tvWhere('nest')">${ic("home")} Nest Hub</button><button class="press${TV.where === "proj" ? " on" : ""}" data-tap="tvWhere('proj')" style="${TV.where === "proj" ? "" : "opacity:.55"}">${ic("tv")} Projektor</button></div>`;
+// trycker man på Blaupunkt eller projektorduken i Hemmet öppnas TV med den som spelare
+function hpScreen(w){ tvWhere(w); go("tv"); if (w === "proj") toast("Projektorn är inte inkopplad ännu · du kan titta vad som finns"); }
+function tvPlayChan(i){ const c = TV.ch[i]; if (!c) return; if (projGuard()) return;
   if (TV.where === "nest") return plOpen({ src:"svt", id: c.id, title: c.name + (c.now ? " – " + c.now : ""), live: true });
   bpEnsure(); send("svtlive:" + JSON.stringify({ id: c.id, name: c.name, now: c.now })); toast(c.name + " på Blaupunkt-skärmen"); }
-function tvPlay(key, offset){ const m = TV.meta[key] || {};
+function tvPlay(key, offset){ const m = TV.meta[key] || {}; if (projGuard()) return;
   if (TV.where === "nest") return plOpen({ src:"plex", key, offset: offset || 0, title: (m.type === "episode" && m.show ? m.show + ": " : "") + (m.title || "") });
   bpEnsure(); send("plexplay:" + JSON.stringify({ key, offset: offset || 0 })); toast((m.title || "Startar") + " på Blaupunkt-skärmen"); }
 // ---------- spelaren på Nest Hub ----------

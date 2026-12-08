@@ -72,6 +72,12 @@ body.m3d .cvhint{display:none}
 .sw button{height:48px;border-radius:9px;border:2px solid transparent;background-size:cover;background-position:center;font-size:10.5px;font-weight:800;color:#111;text-shadow:0 0 4px #fff;display:flex;align-items:flex-end;justify-content:center;padding-bottom:3px}
 .sw button.on{border-color:var(--acc)}
 .danger{background:#3a1715!important;color:#ffb3ad!important;border-color:#5c2622!important}
+#scrModal{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center}
+#scrModal.on{display:flex}
+.sm-in{width:min(560px,94vw);height:min(900px,92vh);background:#111214;border:1px solid var(--line);border-radius:20px;overflow:hidden;display:flex;flex-direction:column}
+.sm-h{display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.sm-h span{flex:1;font-size:12.5px;color:var(--mut)}
+.sm-in iframe{flex:1;border:0;width:100%;background:#111214}
 #toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:#2b2e33;padding:10px 20px;border-radius:12px;font-weight:700;z-index:99;display:none;max-width:80%;text-align:center}
 #toast.on{display:block}
 .st{font-size:13px;color:var(--mut)}
@@ -109,8 +115,9 @@ body.m3d .cvhint{display:none}
   </div>
 </div>
 <div id="toast"></div>
+<div id="scrModal" onclick="if(event.target===this)this.classList.remove('on')"><div class="sm-in"><div class="sm-h"><b>Spela på skärmen</b><span id="scrNote"></span><button class="hb" onclick="$('#scrModal').classList.remove('on')">Stäng</button></div><iframe id="scrFrame" title="Skärmen"></iframe></div></div>
 <script src="/assets/hem/bp3d.js?v=6"></script>
-<script src="/assets/hem/hem3d.js?v=11"></script>
+<script src="/assets/hem/hem3d.js?v=12"></script>
 <script>
 "use strict";
 const $ = s => document.querySelector(s);
@@ -123,7 +130,14 @@ const H = Hem3D, THREE = BP3D.THREE, A = H.A;
 
 const D = { st:{}, rooms:{}, vals:{}, deck:{}, S:{}, wx:null, home:{}, rev:-1 };
 const data = () => ({ st: D.st, rooms: D.rooms, vals: D.vals });
-const view = new Hem3D($("#view3d"), { send, data, toast });
+const view = new Hem3D($("#view3d"), { send, data, toast, onScreen: openScreen });
+// tryck på Blaupunkt eller projektorduken: välj vad som ska spelas (appens Skärm-flik: TV-kanaler, SVT Play, sport)
+function openScreen(w){
+  const m = $("#scrModal");
+  $("#scrNote").textContent = w === "proj" ? "Projektorn är inte inkopplad ännu. Det du väljer här spelas på Blaupunkt-skärmen tills vidare." : "Det du väljer spelas på Blaupunkt-skärmen.";
+  if (!m.dataset.loaded){ $("#scrFrame").src = "/app?tab=skarm"; m.dataset.loaded = "1"; }
+  m.classList.add("on");
+}
 
 // ---------- hämtning ----------
 async function poll(){
