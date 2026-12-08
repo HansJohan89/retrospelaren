@@ -152,6 +152,37 @@ function lampPts(spec){
 function isCells(spec){ return /^kallax/.test(spec[1]); }
 // namn på ljuspunkt i en armatur: "Spot 2", eller "Rad 1, fack 2" i en kubhylla
 function pointLabel(spec, i, n){ const g = (MODELS[spec[1]] || {}).grid; if (g) return "Rad " + (Math.floor(i / g[0]) + 1) + ", fack " + (i % g[0] + 1); return n > 1 ? "Spot " + (i + 1) : "Lampa"; }
+// ljuset i ett fack: en ljuskägla från spotten, en ljusfläck på botten och ett sken på baksidan
+// (ritas som eget sken i stället för ljus som läcker ut genom hyllplanen)
+let GLOW = null;
+function glowTex(){
+  if (GLOW) return GLOW;
+  const mk = (draw) => { const c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d"); draw(g); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const radial = g => { const r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, "rgba(255,255,255,1)"); r.addColorStop(.45, "rgba(255,255,255,.55)"); r.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = r; g.fillRect(0, 0, 128, 128); };
+  const beam = g => { const r = g.createLinearGradient(0, 0, 0, 128); r.addColorStop(0, "rgba(255,255,255,.9)"); r.addColorStop(1, "rgba(255,255,255,.04)"); g.fillStyle = r; g.fillRect(0, 0, 128, 128); };
+  GLOW = { radial: mk(radial), beam: mk(beam) };
+  return GLOW;
+}
+function cellGlow(it, pts, states){
+  const C = 33.5, D = 39;
+  if (!it._cells || it._cells.length !== pts.length){
+    (it._cells || []).forEach(g => it.remove(g));
+    const T = glowTex(), add = (map, o) => new THREE.MeshBasicMaterial(Object.assign({ map, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }, o || {}));
+    it._cells = pts.map(p => {
+      const g = new THREE.Group(); g.position.set(p[0], p[1], p[2]);
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 13, C - 4, 20, 1, true), add(T.beam)); beam.position.y = -(C - 4) / 2; g.add(beam);
+      const pool = new THREE.Mesh(new THREE.PlaneGeometry(C - 1, D - 3), add(T.radial)); pool.rotation.x = -Math.PI / 2; pool.position.set(0, -(C - 3.5), -p[2]); g.add(pool);
+      const back = new THREE.Mesh(new THREE.PlaneGeometry(C - 1, C - 1), add(T.radial)); back.position.set(0, -(C - 3) / 2, -p[2] - (D / 2 - 1.2)); g.add(back);
+      g.userData.mats = [beam.material, pool.material, back.material]; it.add(g); return g;
+    });
+  }
+  const inv = new THREE.Vector3(1 / (it.scale.x || 1), 1 / (it.scale.y || 1), 1 / (it.scale.z || 1));
+  it._cells.forEach((g, i) => {
+    const s = states[i]; g.scale.copy(inv); g.visible = !!(s && s.on);
+    if (g.visible){ const dim = Math.max(5, s.dim || 100) / 100, [b, f, k] = g.userData.mats;
+      [b, f, k].forEach(m => m.color.set(s.col)); b.opacity = .35 * dim; f.opacity = .9 * dim; k.opacity = .55 * dim; }
+  });
+}
 function groupOf(spec){ return spec[spec.length - 1]; }
 // spotlistor: varje spot ritas för sig och kan riktas (extra.aim = [[vridning°, lutning°], ...])
 function canAim(spec){ return /^spotskena-/.test(spec[1]); }
@@ -401,6 +432,7 @@ class Hem3D {
         // spotten lyser i lampans färg
         if (aim && heads[i]){ const m = heads[i].userData.lens; if (s.on){ m.emissive.set(s.col); m.emissiveIntensity = .5 + .5 * dim; } else m.emissive.set(0x000000); }
       });
+      if (cells) cellGlow(it, lampPts(lampSpec(ex.sort)), states);
       // lampskärmen/spotten lyser i lampans färg
       L.mats.forEach(m => {
         if (!m.emissive) return;
