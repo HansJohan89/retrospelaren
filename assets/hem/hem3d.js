@@ -426,131 +426,123 @@ function buildHouse(hem){
   const inRoom = (x, z) => rooms.find(r => pip(x, z, r.corners.map(c => ({ x: c.x, y: c.y }))));
   // balkongdörren: en dörr i en yttervägg, helst i vardagsrummet
   let bp; try { bp = JSON.parse(fixUrls(hem.home.bp)); } catch(e){ return; }
-  const onWall = d => { const res = [];
+  let best = null;
+  for (const d of (bp.items || []).filter(i => i.item_type === 7 && /door/i.test(i.model_url || ""))){
     for (const w of walls){
       const sx = w.getStartX(), sz = w.getStartY(), ex = w.getEndX(), ez = w.getEndY(), dx = ex - sx, dz = ez - sz, len = Math.hypot(dx, dz); if (len < 1) continue;
       const t = ((d.xpos - sx) * dx + (d.zpos - sz) * dz) / (len * len), dist = Math.abs((d.xpos - sx) * dz - (d.zpos - sz) * dx) / len;
       if (t < 0 || t > 1 || dist > 25) continue;
       const nx = dz / len, nz = -dx / len, mx = sx + dx * t, mz = sz + dz * t;
       const a = inRoom(mx + nx * 30, mz + nz * 30), b = inRoom(mx - nx * 30, mz - nz * 30);
-      if (!!a === !!b) continue;
-      res.push({ room: a || b, n: a ? [-nx, -nz] : [nx, nz] });
-    } return res; };
-  let best = null;
-  for (const d of (bp.items || []).filter(i => i.item_type === 7 && /door/i.test(i.model_url || "")))
-    for (const w of onWall(d)){ const score = /vardag/i.test(hem.roomName(w.room)) ? 2 : 1; if (!best || score > best.score) best = { score, n: w.n, x: d.xpos, z: d.zpos }; }
+      if (!!a === !!b) continue;                                    // inte en yttervägg
+      const room = a || b, out = a ? [-nx, -nz] : [nx, nz], score = /vardag/i.test(hem.roomName(room)) ? 2 : 1;
+      if (!best || score > best.score) best = { score, n: out, x: d.xpos, z: d.zpos };
+    }
+  }
   if (!best) return;
-  const [nx, nz] = best.n, rx = nz, rz = -nx;                       // r = åt höger när man står framför gaveln
+  const [nx, nz] = best.n, rx = nz, rz = -nx;                       // r = åt höger när man står utanför gaveln och tittar på den
   let rMin = 1e9, rMax = -1e9, nMin = 1e9, nMax = -1e9;
   corners.forEach(c => { const pr = c.x * rx + c.y * rz, pn = c.x * nx + c.y * nz; rMin = Math.min(rMin, pr); rMax = Math.max(rMax, pr); nMin = Math.min(nMin, pn); nMax = Math.max(nMax, pn); });
   rMax += 5; nMax += 5; rMin -= 5; nMin -= 5;
-  const H = cfg.H, fl = Math.max(1, Math.min(cfg.floor, cfg.floors)), FL = Math.max(fl, cfg.floors), HB = 145, BD = 135;
-  const xd = best.x * rx + best.z * rz - rMax;                      // balkongdörren, räknat från husets högra hörn
-  const xR = xd, xM = xd - 2 * HB - 45;                             // din balkong och grannens i mitten
-  const W = cfg.W || Math.max(1300, -xM + 3 * HB + 70, rMax - rMin + 250), L = cfg.L || Math.max(2400, (nMax - nMin) * 2.6);
-  const xLc = -W + HB + 12, woodR = xR + HB + 35;                   // balkongen vid vänstra hörnet · träpanelen slutar till höger om din balkong
-  const ax0 = rMin - rMax, az0 = nMin - nMax;                       // lägenhetens hörn (det uppskurna)
-  const yg = (1 - fl) * H, yT = (FL - fl + 1) * H, pitch = Math.tan(27 * Math.PI / 180), yR = yT + W / 2 * pitch, xc = -W / 2, roofY = x => yR - Math.abs(x - xc) * pitch;
-  // gavelns fönster: samma ställen som fönstren i din vägg mot gaveln, på alla våningar
-  const gw = [];
-  for (const d of (bp.items || []).filter(i => i.item_type === 3 && /fonster/i.test(i.model_url || "")))
-    if (onWall(d).some(w => Math.abs(w.n[0] - nx) < .1 && Math.abs(w.n[1] - nz) < .1)) gw.push([d.xpos * rx + d.zpos * rz - rMax, /brett/.test(d.model_url) ? 190 : 115]);
-  if (!gw.length) for (let x = -160; x > woodR + 80; x -= 260) gw.push([x, 115]);
-  const T = houseTex(), G = {};
-  const Q = k => G[k] || (G[k] = { p: [], uv: [], c: [], l: [] });
+  const H = cfg.H, fl = Math.max(1, Math.min(cfg.floor, cfg.floors)), FL = Math.max(fl, cfg.floors), HB = 140, BD = 140;
+  const xd = best.x * rx + best.z * rz - rMax;                      // dörren, räknat från husets högra hörn (negativt)
+  const W = cfg.W || Math.max(1400, 2 * (-xd + HB + 35), rMax - rMin + 200), L = cfg.L || Math.max(2400, (nMax - nMin) * 2.6);
+  const ax0 = rMin - rMax, az0 = nMin - nMax;                       // lägenhetens utsträckning i husets ram
+  const yg = (1 - fl) * H, yT = (FL - fl + 1) * H, pitch = Math.tan(27 * Math.PI / 180), yR = yT + W / 2 * pitch, xc = -W / 2;
+  const xR = xd, xL = 2 * xc - xR, pL = Math.min(xL, xR) - HB - 30, pR = Math.max(xL, xR) + HB + 30;
+  const T = houseTex(), bk = { lo: {}, hi: {} };
+  const Qs = (b, k) => bk[b][k] || (bk[b][k] = { p: [], uv: [] }), Ls = (b, k) => bk[b][k] || (bk[b][k] = { l: [] });
+  const bucket = y => y >= H - 1 ? "hi" : "lo";
   const D3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-  const quad = (k, a, b, c, d, su, sv, sh) => { const q = Q(k), lu = D3(a, b) / (su || 100), lv = D3(a, d) / (sv || 100); sh = sh == null ? 1 : sh;
-    q.p.push(...a, ...b, ...c, ...a, ...c, ...d); q.uv.push(0, 0, lu, 0, lu, lv, 0, 0, lu, lv, 0, lv); for (let i = 0; i < 6; i++) q.c.push(sh, sh, sh); };
-  // platt polygon: pts i planet (u,v), to3 gör om till 3D, uv i cm / ruta
-  const poly = (k, pts, to3, su, sv, sh) => { const q = Q(k), tris = THREE.ShapeUtils.triangulateShape(pts.map(p => new THREE.Vector2(p[0], p[1])), []);
-    tris.forEach(t => t.forEach(i => { const [u, v] = pts[i]; q.p.push(...to3(u, v)); q.uv.push(u / su, v / sv); q.c.push(sh, sh, sh); })); };
-  const line = (k, a, b) => Q(k).l.push(...a, ...b);
-  const y0 = yg - 40;
-  // ---- fasaderna (allt som hamnar i lägenhetens hörn skärs bort) ----
-  quad("brick", [woodR, y0, 0], [0, y0, 0], [0, yT, 0], [woodR, yT, 0], 100, 50, 1);
-  quad("wood", [-W, y0, 0], [woodR, y0, 0], [woodR, yT, 0], [-W, yT, 0], 60, 100, .95);
-  poly("wood", [[-W, yT], [0, yT], [xc, yR]], (u, v) => [u, v, 0], 60, 100, .95);
-  quad("brick", [0, y0, 0], [0, y0, -L], [0, yT, -L], [0, yT, 0], 100, 50, .78);
-  quad("brick", [0, y0, -L], [-W, y0, -L], [-W, yT, -L], [0, yT, -L], 100, 50, .6);
-  poly("brick", [[-W, yT], [0, yT], [xc, yR]], (u, v) => [u, v, -L], 100, 50, .6);
-  quad("brick", [-W, y0, -L], [-W, y0, 0], [-W, yT, 0], [-W, yT, -L], 100, 50, .68);
-  quad("plinth", [-W, y0, 0.6], [0, y0, 0.6], [0, yg + 15, 0.6], [-W, yg + 15, 0.6], 100, 100, .9);
-  quad("plinth", [0.6, y0, 0], [0.6, y0, -L], [0.6, yg + 15, -L], [0.6, yg + 15, 0], 100, 100, .75);
+  const quad = (q, a, b, c, d, su, sv) => { const lu = D3(a, b) / (su || 100), lv = D3(a, d) / (sv || 100); q.p.push(...a, ...b, ...c, ...a, ...c, ...d); q.uv.push(0, 0, lu, 0, lu, lv, 0, 0, lu, lv, 0, lv); };
+  const tri = (q, a, b, c, su, sv) => { q.p.push(...a, ...b, ...c); q.uv.push(a[0] / su, a[1] / sv, b[0] / su, b[1] / sv, c[0] / su, c[1] / sv); };
+  const line = (L, a, b) => L.l.push(...a, ...b);
+  const box = (b, k, x0, x1, y0, y1, z0, z1) => { const L = Ls(b, k), P = [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], [x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]];
+    [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]].forEach(([i, j]) => line(L, P[i], P[j])); };
+  // fasaden, delad i under/över lägenhetens tak (det ovanför tonas bort när man zoomar in)
+  const faces = [
+    [[-W, 0], [0, 0]], [[0, 0], [0, -L]], [[0, -L], [-W, -L]], [[-W, -L], [-W, 0]]
+  ];
+  const cut = [[yg - 40, Math.min(H, yT)], [H, yT]].filter(([a, b]) => b > a);
+  for (const [y0, y1] of cut) for (const [[x0, z0], [x1, z1]] of faces) quad(Qs(bucket(y0), "brick"), [x0, y0, z0], [x1, y0, z1], [x1, y1, z1], [x0, y1, z0], 100, 50);
+  // träpanelen bakom gavelbalkongerna och trägavlarna under taket
+  for (const [y0, y1] of cut) quad(Qs(bucket(y0), "wood"), [pL, y0, 1.5], [pR, y0, 1.5], [pR, y1, 1.5], [pL, y1, 1.5], 60, 100);
+  tri(Qs("hi", "wood"), [-W, yT, 1.5], [0, yT, 1.5], [xc, yR, 1.5], 60, 100);
+  tri(Qs("hi", "wood"), [0, yT, -L - 1.5], [-W, yT, -L - 1.5], [xc, yR, -L - 1.5], 60, 100);
   // taket
   const oh = 55, ye = yT - oh * pitch, zo = oh;
-  quad("roof", [-W - oh, ye, zo], [-W - oh, ye, -L - zo], [xc, yR, -L - zo], [xc, yR, zo], 60, 40, .72);
-  quad("roof", [oh, ye, -L - zo], [oh, ye, zo], [xc, yR, zo], [xc, yR, -L - zo], 60, 40, .95);
-  quad("fascia", [-W - oh, ye - 18, zo], [xc, yR - 18, zo], [xc, yR, zo], [-W - oh, ye, zo], 100, 100, .9);
-  quad("fascia", [xc, yR - 18, zo], [oh, ye - 18, zo], [oh, ye, zo], [xc, yR, zo], 100, 100, .9);
-  // snittet runt lägenheten: grannarnas väggar, bjälklagen och golvet under
-  const ySec = roofY(ax0);
-  quad("inner", [ax0 - 1, 0, az0], [ax0 - 1, 0, 0], [ax0 - 1, ySec, 0], [ax0 - 1, ySec, az0], 100, 100, .85);
-  const sp = [[ax0, 0], [0, 0], [0, yT]]; if (ax0 < xc) sp.push([xc, yR]); sp.push([ax0, ySec]);
-  poly("inner", sp, (u, v) => [u, v, az0 - 1], 100, 100, .68);
-  quad("inner", [ax0, -1, az0], [0, -1, az0], [0, -1, 0], [ax0, -1, 0], 100, 100, .45);
-  for (let k = fl + 1; k <= FL; k++){ const y = (k - fl) * H;
-    quad("band", [ax0 - 1.5, y - 22, az0], [ax0 - 1.5, y - 22, 0], [ax0 - 1.5, y, 0], [ax0 - 1.5, y, az0], 100, 100, 1);
-    quad("band", [ax0, y - 22, az0 - 1.5], [0, y - 22, az0 - 1.5], [0, y, az0 - 1.5], [ax0, y, az0 - 1.5], 100, 100, .8); }
-  // ---- fönster (några tända) ----
+  quad(Qs("hi", "roof"), [-W - oh, ye, zo], [xc, yR, zo], [xc, yR, -L - zo], [-W - oh, ye, -L - zo], 60, 40);
+  quad(Qs("hi", "roof"), [oh, ye, zo], [xc, yR, zo], [xc, yR, -L - zo], [oh, ye, -L - zo], 60, 40);
+  const E = Ls("hi", "edge");
+  [[[-W - oh, ye, zo], [xc, yR, zo]], [[oh, ye, zo], [xc, yR, zo]], [[-W - oh, ye, -L - zo], [xc, yR, -L - zo]], [[oh, ye, -L - zo], [xc, yR, -L - zo]],
+   [[xc, yR, zo], [xc, yR, -L - zo]], [[-W - oh, ye, zo], [-W - oh, ye, -L - zo]], [[oh, ye, zo], [oh, ye, -L - zo]]].forEach(([a, b]) => line(E, a, b));
+  // våningskanter och hörn
+  for (let k = 1; k <= FL + 1; k++){ const y = (k - fl) * H, L2 = Ls(bucket(y), "edge"); faces.forEach(([[x0, z0], [x1, z1]]) => line(L2, [x0, y, z0], [x1, y, z1])); }
+  faces.forEach(([[x0, z0]]) => { line(Ls("lo", "edge"), [x0, yg - 40, z0], [x0, Math.min(H, yT), z0]); if (yT > H) line(Ls("hi", "edge"), [x0, H, z0], [x0, yT, z0]); });
+  faces.forEach(([[x0, z0], [x1, z1]]) => line(Ls("lo", "edge"), [x0, yg - 40, z0], [x1, yg - 40, z1]));
+  // fönster (vissa tända)
   let s = 11; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  const win = (a, b, c, d) => { const lit = rnd() < .28; quad(lit ? "lit" : "glass", a, b, c, d, 100, 100, 1); [[a, b], [b, c], [c, d], [d, a]].forEach(([p, q]) => line("frame", p, q)); };
+  const win = (y, pts) => { const lit = rnd() < .3, b = bucket(y); quad(Qs(b, lit ? "lit" : "glass"), ...pts, 100, 100); const L2 = Ls(b, "wedge"); pts.forEach((p, i) => line(L2, p, pts[(i + 1) % 4])); };
+  const mine = (k, face, u) => k === fl && ((face === "f" && u >= ax0 - 60) || (face === "r" && u >= az0 - 60));
   for (let k = 1; k <= FL; k++){
-    const w0 = (k - fl) * H + 90, w1 = w0 + 140;
-    gw.forEach(([x, w]) => win([x - w / 2, w0, 1.5], [x + w / 2, w0, 1.5], [x + w / 2, w1, 1.5], [x - w / 2, w1, 1.5]));
-    for (let x = -W + 200; x <= -200; x += 330) win([x + 60, w0, -L - 1.5], [x - 60, w0, -L - 1.5], [x - 60, w1, -L - 1.5], [x + 60, w1, -L - 1.5]);
+    const y0 = (k - fl) * H + 90, y1 = y0 + 140;
+    const gx = []; for (let x = -W + 150; x <= pL - 120; x += 300) gx.push(x); for (let x = pR + 120; x <= -150; x += 300) gx.push(x);
+    gx.forEach(x => { if (!mine(k, "f", x)) win(y0, [[x - 62, y0, 1.2], [x + 62, y0, 1.2], [x + 62, y1, 1.2], [x - 62, y1, 1.2]]); });
+    for (let x = -W + 200; x <= -200; x += 330) win(y0, [[x + 62, y0, -L - 1.2], [x - 62, y0, -L - 1.2], [x - 62, y1, -L - 1.2], [x + 62, y1, -L - 1.2]]);
     for (let z = -190; z >= -L + 190; z -= 380){
-      win([1.5, w0, z + 60], [1.5, w0, z - 60], [1.5, w1, z - 60], [1.5, w1, z + 60]);
-      win([-W - 1.5, w0, z - 60], [-W - 1.5, w0, z + 60], [-W - 1.5, w1, z + 60], [-W - 1.5, w1, z - 60]);
+      if (!mine(k, "r", z)) win(y0, [[1.2, y0, z + 62], [1.2, y0, z - 62], [1.2, y1, z - 62], [1.2, y1, z + 62]]);
+      win(y0, [[-W - 1.2, y0, z - 62], [-W - 1.2, y0, z + 62], [-W - 1.2, y1, z + 62], [-W - 1.2, y1, z - 62]]);
     }
   }
-  // ---- balkongerna: tre per våning på gaveln (din till höger), en bred högst upp ----
-  const balc = (xa, xb, y, me) => {
-    const sk = me ? "mslab" : "slab", rk = me ? "mrail" : "rail", t = 16, rh = 100;
-    quad(sk, [xa, y, 0], [xb, y, 0], [xb, y, BD], [xa, y, BD], 100, 100, .95);
-    quad(sk, [xa, y - t, BD], [xb, y - t, BD], [xb, y, BD], [xa, y, BD], 100, 100, .8);
-    quad(sk, [xa, y - t, 0], [xb, y - t, 0], [xb, y - t, BD], [xa, y - t, BD], 100, 100, .5);
-    quad(rk, [xa, y, BD], [xb, y, BD], [xb, y + rh, BD], [xa, y + rh, BD], 60, 100, 1);
-    quad(rk, [xa, y, 0], [xa, y, BD], [xa, y + rh, BD], [xa, y + rh, 0], 60, 100, .7);
-    quad(rk, [xb, y, BD], [xb, y, 0], [xb, y + rh, 0], [xb, y + rh, BD], 60, 100, .85);
-    quad(sk, [xa, y + rh, BD - 6], [xb, y + rh, BD - 6], [xb, y + rh, BD], [xa, y + rh, BD], 100, 100, 1.1);
-    if (me){ line("medge", [xa, y + rh + .5, 0], [xa, y + rh + .5, BD]); line("medge", [xa, y + rh + .5, BD], [xb, y + rh + .5, BD]); line("medge", [xb, y + rh + .5, BD], [xb, y + rh + .5, 0]); }
-  };
-  for (let k = 1; k <= FL; k++){
-    const y = (k - fl) * H;
-    if (k === FL && FL > 1) balc(xLc - HB, xR + HB, y, k === fl);
-    else for (const c of [xLc, xM, xR]) balc(c - HB, c + HB, y, k === fl && c === xR);
+  // din balkong (grannarnas läggs till när vi vet hur de ser ut)
+  for (let k = fl; k <= fl; k++) for (const c of [xR]){
+    const y = (k - fl) * H, me = k === fl && c === xR, b = bucket(y), sk = me ? "mslab" : "slab", rk = me ? "mrail" : "rail", ek = me ? "medge" : "edge";
+    quad(Qs(b, sk), [c - HB, y, 0], [c + HB, y, 0], [c + HB, y, BD], [c - HB, y, BD], 100, 100);
+    quad(Qs(b, sk), [c - HB, y - 18, BD], [c + HB, y - 18, BD], [c + HB, y, BD], [c - HB, y, BD], 100, 100);
+    quad(Qs(b, rk), [c - HB, y, BD], [c + HB, y, BD], [c + HB, y + 105, BD], [c - HB, y + 105, BD], 60, 100);
+    quad(Qs(b, rk), [c - HB, y, 0], [c - HB, y, BD], [c - HB, y + 105, BD], [c - HB, y + 105, 0], 60, 100);
+    quad(Qs(b, rk), [c + HB, y, BD], [c + HB, y, 0], [c + HB, y + 105, 0], [c + HB, y + 105, BD], 60, 100);
+    box(b, ek, c - HB, c + HB, y - 18, y + 105, 0, BD);
   }
+  // din lägenhet: orange ram (syns när man zoomat ut)
+  box("lo", "mapt", ax0, 0, 0, H - 2, az0, 0);
+  // snittkanten där huset är uppskuret runt lägenheten
+  const roofY = x => yR - Math.abs(x - xc) * pitch, ySec = roofY(ax0), CU = Ls("lo", "cut");
+  [[[ax0 - 1, 0, az0], [ax0 - 1, 0, 0]], [[ax0 - 1, 0, 0], [ax0 - 1, ySec, 0]], [[ax0 - 1, ySec, 0], [ax0 - 1, ySec, az0]], [[ax0 - 1, ySec, az0], [ax0 - 1, 0, az0]],
+   [[ax0, 0, az0 - 1], [0, 0, az0 - 1]], [[0, 0, az0 - 1], [0, yT, az0 - 1]]].forEach(([a, b]) => line(CU, a, b));
+  if (ax0 < xc){ line(CU, [0, yT, az0 - 1], [xc, yR, az0 - 1]); line(CU, [xc, yR, az0 - 1], [ax0, ySec, az0 - 1]); } else line(CU, [0, yT, az0 - 1], [ax0, ySec, az0 - 1]);
+  for (let k = fl + 1; k <= FL; k++){ const y = (k - fl) * H; line(CU, [ax0 - 1, y, az0], [ax0 - 1, y, 0]); line(CU, [ax0, y, az0 - 1], [0, y, az0 - 1]); }
   // ---- material ----
   const g = new THREE.Group(), mats = [];
   g.matrixAutoUpdate = false;
   g.matrix.makeBasis(new THREE.Vector3(rx, 0, rz), new THREE.Vector3(0, 1, 0), new THREE.Vector3(nx, 0, nz)).setPosition(rMax * rx + nMax * nx, 0, rMax * rz + nMax * nz);
   g.matrixWorldNeedsUpdate = true;
-  // det uppskurna hörnet: x > ax0, z > az0 och ovanför ditt golv (i husets ram)
+  // allt framför och ovanför lägenheten skärs bort (x > ax0, z > az0, ovanför golvet i husets ram), så att lägenheten alltid syns
   const O = new THREE.Vector3().setFromMatrixPosition(g.matrix), X = new THREE.Vector3(rx, 0, rz), Z = new THREE.Vector3(nx, 0, nz);
   const clip = [new THREE.Plane(X.clone().negate(), O.dot(X) + ax0), new THREE.Plane(Z.clone().negate(), O.dot(Z) + az0), new THREE.Plane(new THREE.Vector3(0, -1, 0), .5)];
   hem.bp.three.renderer.localClippingEnabled = true;
-  const M = { brick: [T.brick, 0xffffff], wood: [T.wood, 0xffffff], roof: [T.roof, 0xffffff], fascia: [null, 0x2a2420], plinth: [null, 0x55524e], inner: [null, 0x8f8a83],
-    band: [null, 0x3a3e46], glass: [null, 0x2a3c58], lit: [null, 0xffc46a], slab: [null, 0xa8adb4], rail: [T.wood, 0xffffff], mslab: [null, 0xc9b9a6], mrail: [T.wood, 0xffffff],
-    frame: [null, 0xe8e4dc, 1], medge: [null, 0xf3a43b, 1] };
-  for (const [k, q] of Object.entries(G)){
-    const [map, color, isLine] = M[k], geo = new THREE.BufferGeometry(), mine = /^m/.test(k);
+  const M = { brick: [T.brick, 0xffffff, 0, .74], wood: [T.wood, 0xffffff, 0, .85], roof: [T.roof, 0xffffff, 0, .88], glass: [null, 0x1d2c44, 0, .85], lit: [null, 0xffc46a, 0, .95],
+    slab: [null, 0x8c919b, 0, .7], rail: [T.wood, 0xffffff, 0, .85], mslab: [null, 0xc9b39a, 0, 1], mrail: [T.wood, 0xffffff, 0, .95],
+    edge: [null, 0x9fc0ea, 0, .45, 1], wedge: [null, 0x9fc0ea, 0, .3, 1], cut: [null, 0xbcd6f5, 0, .75, 1], medge: [null, 0xf3a43b, 0, 1, 1], mapt: [null, 0xf3a43b, 0, .9, 1] };
+  for (const b of ["lo", "hi"]) for (const [k, q] of Object.entries(bk[b])){
+    const [map, color, near, far, isLine] = M[k], geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.Float32BufferAttribute(isLine ? q.l : q.p, 3));
-    if (!isLine){ geo.setAttribute("uv", new THREE.Float32BufferAttribute(q.uv, 2)); geo.setAttribute("color", new THREE.Float32BufferAttribute(q.c, 3)); }
-    const base = { color, transparent: true, clippingPlanes: mine ? null : clip, clipIntersection: true };
-    const m = isLine ? new THREE.LineBasicMaterial(Object.assign(base, { opacity: k === "frame" ? .35 : 1 }))
-                     : new THREE.MeshBasicMaterial(Object.assign(base, { map, vertexColors: true, side: THREE.DoubleSide }));
+    if (!isLine) geo.setAttribute("uv", new THREE.Float32BufferAttribute(q.uv, 2));
+    const cp = /^(m|cut)/.test(k) ? null : clip;
+    const m = isLine ? new THREE.LineBasicMaterial({ color, transparent: true, depthWrite: false, clippingPlanes: cp, clipIntersection: true })
+                     : new THREE.MeshBasicMaterial({ map, color, transparent: true, depthWrite: false, side: THREE.DoubleSide, clippingPlanes: cp, clipIntersection: true });
     const o = isLine ? new THREE.LineSegments(geo, m) : new THREE.Mesh(geo, m);
-    o.raycast = () => {};
-    mats.push([m, m.opacity]); g.add(o);
+    o.renderOrder = isLine ? 3 : 2; o.raycast = () => {};
+    mats.push([m, far]); m.opacity = far; g.add(o);
   }
   sc.add(g);
   const toW = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(g.matrix), inv = g.matrix.clone().invert();
-  // skymmer huset lägenheten sett från kameran? (då blir huset genomskinligt)
+  // skymmer huset lägenheten sett från kameran? (då tonas huset ned)
   const solid = (x, y, z) => x > -W && x < 0 && z > -L && z < 0 && y > yg && y < roofY(x) && !(x > ax0 && z > az0 && y > 0);
   const occ = cam => { const c = cam.clone().applyMatrix4(inv); let n = 0;
     for (const [px, pz] of [[ax0 / 2, az0 / 2], [ax0 * .2, az0 * .2], [ax0 * .8, az0 * .8], [ax0 * .2, az0 * .8], [ax0 * .8, az0 * .2]]){
       for (let i = 1; i < 40; i++){ const t = i / 40, x = c.x + (px - c.x) * t, y = c.y + (40 - c.y) * t, z = c.z + (pz - c.z) * t; if (solid(x, y, z)){ n++; break; } } }
-    return n >= 3; };
+    return n >= 2; };
   hem.house = { g, mats, occ, yg, floor: fl, apt: toW(ax0 / 2, H + 30, az0 / 2), center: toW(xc, (yg + yT) / 2, -L / 2), view: toW(xc + W * .8, yT + W * .5, W * 1.1 + L * .3), size: Math.max(W, L) };
   if (hem.grid){ hem.grid.position.copy(hem.house.center); hem.grid.position.y = yg - 41; }
   hem._hop = 1; hem._hck = null;
@@ -633,11 +625,11 @@ class Hem3D {
     const hs = this.house; if (!hs) return;
     const t = this.bp.three, cam = t.camera.position, key = cam.x.toFixed(0) + "," + cam.y.toFixed(0) + "," + cam.z.toFixed(0);
     const far = cam.distanceTo(t.controls.target) > 2300; if (far !== this._far){ this._far = far; this._labels(true); }
-    if (key !== this._hck){ this._hck = key; this._hto = hs.occ(cam) ? .2 : 1; }
+    if (key !== this._hck){ this._hck = key; this._hto = hs.occ(cam) ? .15 : 1; }
     const want = this._hto == null ? 1 : this._hto; if (Math.abs(want - this._hop) < .01){ if (this._hop !== want){ this._hop = want; } else return; }
     else this._hop += (want - this._hop) * .18;
     const op = this._hop;
-    hs.mats.forEach(([m, a]) => { m.opacity = a * op; m.depthWrite = op > .97; }); t.needsUpdate();
+    hs.mats.forEach(([m, a]) => { m.opacity = a * op; }); t.needsUpdate();
   }
   applyCam(){
     if (!this.ok) return;
