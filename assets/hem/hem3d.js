@@ -110,6 +110,10 @@ const LAMPS = {
   "k-lampWall": ["Vägglampa, enkel", "k-lampWall", 2, "h", 22, .093, "Vägglampor"],
   // kubhyllor med en spot i varje fack (koppla de fack som har en lampa)
   ...Object.fromEntries([[2, 2], [1, 4], [4, 1], [2, 4], [4, 2], [2, 5], [5, 2], [4, 4], [5, 5], [1, 1]].map(([c, r]) => [`kallax-${c}x${r}-spot`, [`Kubhylla ${c}×${r} med spottar`, `kallax-${c}x${r}-spot`, 9, "s", 1, "Kubhyllor (Kallax) med spottar"]])),
+  // jordglob och ljusskyltar (ofta på ett uttag: välj ljusets färg i redigeraren)
+  "b-jordglob": ["Jordglob (70-tal)", "b-jordglob", 1, "s", 1, "Bordslampor"],
+  "skylt-rund": ["Ljusskylt, rund (vägg)", "skylt-rund", 2, "s", 1, "Ljusskyltar"], "skylt-rekt": ["Ljusskylt, rektangulär (vägg)", "skylt-rekt", 2, "s", 1, "Ljusskyltar"],
+  "skylt-fot": ["Ljusskylt, rund på fot", "skylt-fot", 1, "s", 1, "Ljusskyltar"], "skylt-fot-rekt": ["Ljusskylt, rektangulär på fot", "skylt-fot-rekt", 1, "s", 1, "Ljusskyltar"],
   // list
   "ljuslist": ["Ljuslist (LED)", "ljuslist", 1, "s", 1, "Ljuslister"]
 };
@@ -254,13 +258,61 @@ function webgl2(){ try { return !!document.createElement("canvas").getContext("w
 // enfärgad yta (väggar i valfri färg)
 function colorTex(hex){ const c = document.createElement("canvas"); c.width = c.height = 8; const g = c.getContext("2d"); g.fillStyle = hex; g.fillRect(0, 0, 8, 8); return c.toDataURL("image/png"); }
 // möbelns färger: extra.mats (materialnamn -> färg), annars standardfärgerna
+// ljusets färg för lampor på uttag (som inte själva har färg), per armatur eller standard för modellen
+const LAMP_TINT = { "b-jordglob": "#ffc35a" };
+function tintOf(ex){ return (ex && ex.tint) || LAMP_TINT[ex && ex.sort] || "#ffd28a"; }
+// jordglobens yta: hav och kontinenter i varma toner (ritas en gång)
+let EARTH = null;
+function earthTex(){
+  if (EARTH) return EARTH;
+  const W = 512, H = 256, c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d");
+  g.fillStyle = "#f3d08a"; g.fillRect(0, 0, W, H);
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  // ungefärliga kontinenter som klungor av fläckar (lon, lat i grader, storlek)
+  const blobs = [[-100, 45, 34], [-75, 60, 26], [-60, -15, 26], [-65, -35, 16], [15, 50, 22], [20, 5, 30], [25, -20, 22], [80, 50, 40], [100, 30, 30], [78, 20, 16], [135, -25, 20], [-40, 72, 14], [140, 38, 6], [45, 25, 14]];
+  g.fillStyle = "#b9762f";
+  for (const [lon, lat, r] of blobs) for (let k = 0; k < 26; k++){
+    const a = rnd() * Math.PI * 2, d = rnd() * r * .8, x = ((lon + 180 + Math.cos(a) * d) / 360) * W, y = ((90 - lat - Math.sin(a) * d * .8) / 180) * H, rr = (r * (.25 + rnd() * .35) / 360) * W;
+    g.beginPath(); g.ellipse(((x % W) + W) % W, y, rr, rr * .75, rnd(), 0, Math.PI * 2); g.fill();
+  }
+  g.strokeStyle = "rgba(120,70,20,.25)"; g.lineWidth = 1;
+  for (let i = 1; i < 12; i++){ g.beginPath(); g.moveTo(i * W / 12, 0); g.lineTo(i * W / 12, H); g.stroke(); }
+  for (let i = 1; i < 6; i++){ g.beginPath(); g.moveTo(0, i * H / 6); g.lineTo(W, i * H / 6); g.stroke(); }
+  EARTH = new THREE.CanvasTexture(c); EARTH.colorSpace = THREE.SRGBColorSpace;
+  return EARTH;
+}
+// ljusskyltens framsida: egen text, ljus på mörk botten (lyser i lampans färg när den är tänd)
+const SIGNS = {};
+function signTex(text, round){
+  const key = (round ? "r:" : "k:") + text;
+  if (SIGNS[key]) return SIGNS[key];
+  const W = 512, H = round ? 512 : 256, c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d");
+  g.fillStyle = "#16171a"; g.fillRect(0, 0, W, H);
+  g.strokeStyle = "#f4f1ea"; g.lineWidth = round ? 18 : 12;
+  if (round){ g.beginPath(); g.arc(W / 2, H / 2, W / 2 - 30, 0, Math.PI * 2); g.stroke(); } else g.strokeRect(14, 14, W - 28, H - 28);
+  const lines = String(text || "").split("\n").slice(0, 3).filter(Boolean);
+  if (lines.length){
+    g.fillStyle = "#f4f1ea"; g.textAlign = "center"; g.textBaseline = "middle";
+    let fs = 200; const maxW = round ? W * .62 : W * .86, maxH = (round ? H * .5 : H * .7) / lines.length;
+    for (;; fs -= 4){ g.font = `800 ${fs}px "Segoe UI", Roboto, Arial, sans-serif`; if (fs <= 20 || (lines.every(l => g.measureText(l).width <= maxW) && fs <= maxH)) break; }
+    lines.forEach((l, i) => g.fillText(l, W / 2, H / 2 + (i - (lines.length - 1) / 2) * fs * 1.05));
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  if (round){ t.center.set(.5, .5); t.rotation = Math.PI / 2; }        // cylinderns lock har bilden vriden ett kvarts varv
+  SIGNS[key] = t; return t;
+}
 function applyMats(it){
   const ex = it.metadata.extra || {}, want = Object.assign({}, DEFAULT_MATS, ex.mats || {});
   const mats = Array.isArray(it.material) ? it.material : [it.material];
   if (!it._origCols) it._origCols = mats.map(m => m.color ? m.color.getHex() : 0);
-  mats.forEach((m, i) => { if (!m.color) return; const c = want[m.name]; if (c) m.color.set(c); else m.color.setHex(it._origCols[i]); });
+  mats.forEach((m, i) => {
+    if (!m.color) return;
+    if (m.name === "Jordglob"){ m.map = earthTex(); m.emissiveMap = m.map; m.color.set(0xffffff); m.needsUpdate = true; return; }
+    if (m.name === "Skylt"){ m.map = signTex(ex.text || "", /rund|skylt-fot$/.test(ex.sort || "")); m.emissiveMap = m.map; m.color.set(0xffffff); m.needsUpdate = true; return; }
+    const c = want[m.name]; if (c) m.color.set(c); else m.color.setHex(it._origCols[i]);
+  });
 }
-function matNames(it){ const s = []; (Array.isArray(it.material) ? it.material : [it.material]).forEach(m => { if (m && m.name && !/^Ljus\d*$|^lamp$|^Sladd$|^Skärm$|^Lins$|^Eld$/.test(m.name) && !s.includes(m.name)) s.push(m.name); }); return s; }
+function matNames(it){ const s = []; (Array.isArray(it.material) ? it.material : [it.material]).forEach(m => { if (m && m.name && !/^Ljus\d*$|^lamp$|^Sladd$|^Skärm$|^Lins$|^Eld$|^Jordglob$|^Skylt$/.test(m.name) && !s.includes(m.name)) s.push(m.name); }); return s; }
 const CSS = `
 .h3{position:relative;width:100%;height:100%;overflow:hidden}
 .h3-gl{position:absolute;inset:0}
@@ -423,7 +475,10 @@ class Hem3D {
         it.material = Array.isArray(it.material) ? mats : mats[0];
         L = { lights, mats, aim, akey }; this.lights.set(it, L);
       }
-      const states = pts.map((p, i) => refs[i] ? this.lampState(refs[i]) : refs.length === 1 ? this.lampState(refs[0]) : { on: false });
+      const states = pts.map((p, i) => { const id = refs[i] || (refs.length === 1 ? refs[0] : ""); if (!id) return { on: false };
+        const st = this.lampState(id), L = this.lamp(id);
+        if (L && L.outlet) st.col = tintOf(ex);                 // uttag: ljuset har armaturens färg
+        return st; });
       pts.forEach((q, i) => {
         const l = L.lights[i], s = states[i], dim = Math.max(5, s.dim || 100) / 100;
         if (!l) return;
@@ -440,8 +495,9 @@ class Hem3D {
       // lampskärmen/spotten lyser i lampans färg
       L.mats.forEach(m => {
         if (!m.emissive) return;
-        const k = /^Ljus(\d+)$/.exec(m.name || ""), s = k ? states[+k[1] - 1] : (m.name === "Ljus" || m.name === "lamp") ? states.find(x => x && x.on) : null;
+        const k = /^Ljus(\d+)$/.exec(m.name || ""), s = k ? states[+k[1] - 1] : /^(Ljus|lamp|Jordglob|Skylt)$/.test(m.name) ? states.find(x => x && x.on) : null;
         if (s && s.on){ m.emissive.set(s.col); m.emissiveIntensity = .35 + .4 * Math.max(5, s.dim || 100) / 100; } else m.emissive.set(0x000000);
+        if (m.name === "Skylt") m.color.set(s && s.on ? s.col : "#bdbab3");      // skyltens text lyser i sin färg
       });
     }
     for (const [it, L] of this.lights) if (!its.includes(it)){ L.lights.forEach(l => { if (!l) return; sc.remove(l); if (l.target) sc.remove(l.target); }); this.lights.delete(it); }
@@ -643,7 +699,7 @@ class Hem3D {
     this._open(h, () => this.bpSheet(it));
   }
 }
-Object.assign(Hem3D, { isCells, pointLabel, wallH, applyWallH, hideTall, groupOf, canAim, aimOf, syncHeads, fixUrls, CATALOG, LAMPS, LAMP_ALIAS, SPEAKERS, SPECIAL, FLOORS, WALLS, WALL_COLORS, MAT_NAMES, DEFAULT_MATS, scaleOf, lampSpec, lampPts, refsOf,
+Object.assign(Hem3D, { tintOf, signTex, isCells, pointLabel, wallH, applyWallH, hideTall, groupOf, canAim, aimOf, syncHeads, fixUrls, CATALOG, LAMPS, LAMP_ALIAS, SPEAKERS, SPECIAL, FLOORS, WALLS, WALL_COLORS, MAT_NAMES, DEFAULT_MATS, scaleOf, lampSpec, lampPts, refsOf,
   setupConfig, EMPTY, webgl2, pip, A, colorTex, applyMats, matNames, modelsReady, models: () => MODELS });
 window.Hem3D = Hem3D;
 })();

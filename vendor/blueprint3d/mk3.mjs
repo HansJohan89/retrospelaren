@@ -129,5 +129,15 @@ async function kallax(name, cols, rows, spots){
   manifest[name].grid = [cols, rows];
 }
 for (const [c, r] of [[1, 1], [2, 2], [1, 4], [4, 1], [2, 4], [4, 2], [2, 5], [5, 2], [4, 4], [5, 5]]){ await kallax(`kallax-${c}x${r}`, c, r, false); await kallax(`kallax-${c}x${r}-spot`, c, r, true); }
+// 70-talets jordglobslampa: glob med mässingsmeridian på fot (globens yta ritas i webbläsaren, material "Jordglob")
+{ const g = new THREE.Group(), b = BRASS(); cyl(g, .1, .12, .03, 0, .015, 0, b); cyl(g, .012, .012, .12, 0, .09, 0, b, 8);
+  sph(g, .17, 0, .33, 0, mat('Jordglob', 0xe8c27a, { roughness: .4 }));
+  const ring = add(g, new THREE.TorusGeometry(.19, .006, 6, 40, Math.PI * 1.2), b, 0, .33, 0); ring.rotation.z = -Math.PI * .1;
+  await save('b-jordglob', g, [[0, .33, 0]]); }
+// ljusskyltar: framsidan (material "Skylt") får text och lyser i vald färg
+{ const g = new THREE.Group(), k = mat('Kant', 0x1d1e21); const c = new THREE.Mesh(new THREE.CylinderGeometry(.22, .22, .06, 48), [k, mat('Skylt', 0x2a2b2f), k]); c.rotation.x = Math.PI / 2; g.add(c); await save('skylt-rund', g, [[0, 0, .1]]); }
+{ const g = new THREE.Group(), k = mat('Kant', 0x1d1e21); g.add(new THREE.Mesh(new THREE.BoxGeometry(.6, .3, .06), [k, k, k, k, mat('Skylt', 0x2a2b2f), k])); await save('skylt-rekt', g, [[0, 0, .1]]); }
+{ const g = new THREE.Group(), k = mat('Kant', 0x1d1e21); box(g, .16, .03, .1, 0, .015, 0, k); const c = new THREE.Mesh(new THREE.CylinderGeometry(.18, .18, .05, 48), [k, mat('Skylt', 0x2a2b2f), k]); c.rotation.x = Math.PI / 2; c.position.y = .2; g.add(c); await save('skylt-fot', g, [[0, .2, .1]]); }
+{ const g = new THREE.Group(), k = mat('Kant', 0x1d1e21); box(g, .4, .03, .12, 0, .015, 0, k); const c = new THREE.Mesh(new THREE.BoxGeometry(.4, .22, .05), [k, k, k, k, mat('Skylt', 0x2a2b2f), k]); c.position.y = .14; g.add(c); await save('skylt-fot-rekt', g, [[0, .14, .1]]); }
 fs.writeFileSync(OUT + '/models.json', JSON.stringify(manifest));
 console.log(Object.keys(manifest).length, 'modeller');

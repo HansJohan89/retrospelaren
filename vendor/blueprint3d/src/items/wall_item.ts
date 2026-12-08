@@ -125,12 +125,18 @@ export abstract class WallItem extends Item {
       (this.geometry.boundingBox!.max.y - this.geometry.boundingBox!.min.y) * this.scale.y
   }
 
+  /** Hemmet: står på en annan möbel (cm), t.ex. en kubhylla ovanpå en annan */
+  protected hemLift(): number {
+    const ex: any = (this.metadata as any).extra
+    return (ex && +ex.lift) || 0
+  }
+
   /** */
   public resized(): void {
     if (this.boundToFloor) {
       this.position.y =
         0.5 * (this.geometry.boundingBox!.max.y - this.geometry.boundingBox!.min.y) * this.scale.y +
-        0.01
+        0.01 + this.hemLift()
     }
 
     this.updateSize()
@@ -244,7 +250,7 @@ export abstract class WallItem extends Item {
     if (this.boundToFloor) {
       vec3.y =
         0.5 * (this.geometry.boundingBox!.max.y - this.geometry.boundingBox!.min.y) * this.scale.y +
-        0.01
+        0.01 + this.hemLift()
     } else {
       if (vec3.y < this.sizeY / 2.0 + tolerance) {
         vec3.y = this.sizeY / 2.0 + tolerance
