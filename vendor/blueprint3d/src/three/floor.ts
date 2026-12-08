@@ -42,11 +42,14 @@ export class Floor {
     floorTexture.anisotropy = this.renderer.capabilities.getMaxAnisotropy()
     floorTexture.minFilter = THREE.LinearMipmapLinearFilter
     floorTexture.magFilter = THREE.LinearFilter
-    const floorMaterialTop = new THREE.MeshPhongMaterial({
+    const hth = ((this.scene as any).userData && (this.scene as any).userData.hemTheme) || {}
+    const floorMaterialTop: THREE.Material = hth.pbr
+      ? new THREE.MeshStandardMaterial({ map: floorTexture, side: THREE.DoubleSide, color: hth.floor ?? 0xffffff, roughness: 0.58, metalness: 0, envMapIntensity: 0.7 })
+      : new THREE.MeshPhongMaterial({
       map: floorTexture,
       side: THREE.DoubleSide,
       // ambient: 0xffffff, TODO_Ekki
-      color: ((this.scene as any).userData && (this.scene as any).userData.hemTheme && (this.scene as any).userData.hemTheme.floor) ?? 0xffffff,
+      color: hth.floor ?? 0xffffff,
       specular: 0x111111,  // Very subtle specular to avoid moiré
       shininess: 3  // Very matte finish to reduce artifacts
     })

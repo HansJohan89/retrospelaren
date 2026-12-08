@@ -397,7 +397,7 @@ const EMPTY = { floorplan: { corners: {}, walls: [], wallTextures: [], floorText
 
 // ---- fastigheten runt lägenheten: tegelhus i genomskinlig röntgenstil ----
 // gaveln är ytterväggen med balkongdörren (i vardagsrummet), lägenhetens yttersta hörn till höger på gaveln är husets hörn
-const HOUSE = { floor: 3, floors: 4, H: 280, show: true };
+const HOUSE = { floor: 3, floors: 4, H: 280, show: true, facing: "O" };
 function houseCfg(h){ return Object.assign({}, HOUSE, (h && h.building) || {}); }
 function canvasTex(w, h, draw){ const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d"), w, h);
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
@@ -580,11 +580,12 @@ class Hem3D {
     this.bp.three.controls.maxDistance = 7000;
     if (this.opt.big) this.bp.three.controls.enabled = false;           // Nest Hub: fast vinkel, bara tryck
     this.bp.three.renderer.shadowMap.autoUpdate = false;
-    this.bp.model.floorplan.fireOnUpdatedRooms(() => { this.proxies = buildProxies(this.bp, this.proxies); this.shadowsDirty(); });
+    this.bp.model.floorplan.fireOnUpdatedRooms(() => { this.proxies = buildProxies(this.bp, this.proxies); if (this.hus) this._proxiesOff(); this.shadowsDirty(); });
     this.bp.model.scene.itemLoadedCallbacks.add(it => { it.castShadow = false; applyMats(it); clearTimeout(this._lt); this._lt = setTimeout(() => this.refresh(true), 120); });
     this._wire();
     if (window.ResizeObserver) new ResizeObserver(() => { this.bp.three.updateWindowSize(); this._labels(true); }).observe(el);
-    const tick = () => { this._houseFade(); this._labels(); this._raf = requestAnimationFrame(tick); };
+    const tick = () => { this._labels(); this._raf = requestAnimationFrame(tick); };
+    setInterval(() => { if (this.hus){ this.hus.setTime(new Date()); this.shadowsDirty(); } }, 60000);
     tick();
   }
   shadowsDirty(){ if (this.ok){ this.bp.three.renderer.shadowMap.needsUpdate = true; this.bp.three.needsUpdate(); } }
@@ -608,17 +609,48 @@ class Hem3D {
     await modelsReady;
     this.home = h || {};
     const sig = JSON.stringify([h && h.bp, h && h._rev]);
-    if (sig === this._homeSig){ applyWallH(this.bp, wallH(h)); this.refresh(true); return; }
+    if (sig === this._homeSig){ applyWallH(this.bp, wallH(h)); if (this.hus) this._wallHeights(); this.refresh(true); return; }
     this._homeSig = sig;
     for (const L of this.lights.values()) L.lights.forEach(l => { if (!l) return; l.parent && l.parent.remove(l); l.target && l.target.parent && l.target.parent.remove(l.target); });
     this.lights.clear();
     if (!h || h.v !== 2 || !h.bp){ this.bp.model.loadSerialized(JSON.stringify(EMPTY)); this.msg.style.display = ""; this.msg.innerHTML = "Huset är inte ritat ännu.<br>Rita upp det på datorn: öppna /hem och tryck Redigera."; return; }
     this.msg.style.display = "none";
     B.Configuration.setValue(B.configWallHeight, wallH(h));
+    const hc = houseCfg(h), want = !!(hc.show && window.HemHus);
+    this._husTheme(want);
     try { this.bp.model.loadSerialized(fixUrls(h.bp)); } catch(e){ this.msg.style.display = ""; this.msg.textContent = "Kunde inte läsa planen."; return; }
-    try { buildHouse(this); } catch(e){ console.warn("huset", e); }
+    if (this.hus){ this.hus.dispose(); this.hus = null; }
+    if (want) try {
+      this.hus = window.HemHus.build(this, { floor: hc.floor, facing: hc.facing || "O", quality: this.opt.big ? 0 : 1 });
+      if (this.hus){ this.hus.setTime(new Date()); this._wallHeights(); this._proxiesOff(); }
+    } catch(e){ console.warn("huset", e); this.hus = null; }
+    if (this.grid) this.grid.visible = !this.hus;
     setTimeout(() => this.applyCam(), 80);
   }
+  // utseendet på väggar och golv: verklig puts och golv när huset visas, annars röntgenstilen
+  _husTheme(on){
+    const sc = this.bp.model.scene.getScene();
+    if (on) sc.userData.hemTheme = { pbr: true, wall: 0xf1ede6, wallN: window.HemHus.textures().plasterN, filler: 0xddd7cd, side: 0xd2cbc0, base: 0x1a1a1a, floor: 0xffffff };
+    else if (this.dark) sc.userData.hemTheme = { wall: 0x8892a2, wallEmissive: 0x0e1522, wallEI: .55, filler: 0xa9c2e0, side: 0x2c3646, base: 0x0b111c, floor: 0xb4b0a8 };
+    else sc.userData.hemTheme = {};
+    if (!on){ const r = this.bp.three.renderer; r.toneMapping = THREE.NoToneMapping; sc.environment = null; }
+  }
+  _proxiesOff(){ const sc = this.bp.model.scene.getScene(); sc.traverse(o => { if (o.isMesh && o.material && o.material.colorWrite === false) o.visible = false; }); }
+  // väggarnas höjd med huset: väggarna mot dig ersätts av fasaden, de bortre ytterväggarna är hela, innerväggarna följer inställd höjd
+  _wallHeights(){
+    const fp = this.bp.model.floorplan, walls = fp.getWalls(), rooms = this.rooms(), low = wallH(this.home), hs = this.hus;
+    const segHit = (ox, oz, dx, dz) => walls.some(w => { const ax = w.getStartX(), az = w.getStartY(), ex = w.getEndX() - ax, ez = w.getEndY() - az, den = dx * ez - dz * ex; if (Math.abs(den) < 1e-9) return false;
+      const t = ((ax - ox) * ez - (az - oz) * ex) / den, u = ((ax - ox) * dz - (az - oz) * dx) / den; return t > 0 && u >= 0 && u <= 1; });
+    const inside = (x, z) => rooms.some(r => pip(x, z, r.corners.map(c => ({ x: c.x, y: c.y })))) || [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dz]) => segHit(x, z, dx, dz));
+    let ch = false;
+    walls.forEach(w => { const sx = w.getStartX(), sz = w.getStartY(), ex = w.getEndX(), ez = w.getEndY(), len = Math.hypot(ex - sx, ez - sz) || 1, nx = (ez - sz) / len, nz = -(ex - sx) / len, mx = (sx + ex) / 2, mz = (sz + ez) / 2;
+      const outer = inside(mx + nx * 30, mz + nz * 30) !== inside(mx - nx * 30, mz - nz * 30), h = outer ? (hs.isFront(w) ? 1 : 250) : low;
+      if (w.height !== h){ w.height = h; ch = true; } });
+    if (ch) fp.update();
+    this._hideOnWalls();
+  }
+  _hideOnWalls(){ this.bp.model.floorplan.getWalls().forEach(w => (w.items || []).forEach(it => { it.hemHidden = it.position.y + (it.halfSize ? it.halfSize.y : 0) > w.height + 2; it.visible = !it.hemHidden; })); this.bp.three.needsUpdate(); }
+  _husView(){ const size = this.bp.model.floorplan.getSize(); return this.hus.view(Math.max(size.x, size.z, 500) * 1.95); }
   // huset tonas fram när man zoomar ut och bort när man är nära lägenheten
   // huset är massivt, men blir genomskinligt när det skymmer lägenheten från kamerans håll
   _houseFade(){
@@ -635,7 +667,12 @@ class Hem3D {
     if (!this.ok) return;
     this._room = ""; this._th = null;
     const c = this.home && this.home.cam, t = this.bp.three;
-    if (c && c.pos && c.target){ t.camera.position.set(c.pos[0], c.pos[1], c.pos[2]); t.controls.target.set(c.target[0], c.target[1], c.target[2]); t.controls.update(); }
+    if (this.hus){   // fast vinkel snett ovanifrån, lite vridning, zoom
+      const v = this._husView(), d = v.pos.distanceTo(v.target);
+      Object.assign(t.controls, { hemAz: { c: v.az, r: .17 }, minPolarAngle: .5, maxPolarAngle: 1.15, minDistance: 250, maxDistance: d * 1.5 });
+      t.controls.target.copy(v.target); t.camera.position.copy(v.pos); t.controls.update();
+    }
+    else if (c && c.pos && c.target){ t.camera.position.set(c.pos[0], c.pos[1], c.pos[2]); t.controls.target.set(c.target[0], c.target[1], c.target[2]); t.controls.update(); }
     else {
       const ctr = this.bp.model.floorplan.getCenter(), size = this.bp.model.floorplan.getSize(), d = Math.max(size.x, size.z, 300);
       t.controls.target.set(ctr.x, 0, ctr.z); t.camera.position.set(ctr.x, d * 1.05, ctr.z + d * .62); t.controls.update();
@@ -654,7 +691,8 @@ class Hem3D {
     if (!force && sig === this.sigv) return;
     const changed = sig !== this.sigv; this.sigv = sig;
     const sc = this.bp.model.scene.getScene();
-    hideTall(this.bp, wallH(this.home));
+    if (this.hus) this._hideOnWalls(); else hideTall(this.bp, wallH(this.home));
+    if (this.hus && this._bbn !== its.length){ this._bbn = its.length; this._bb = window.HemHus.baseboards(this, this._bb); }
     let anyOn = false;
     for (const it of its){
       const ex = it.metadata.extra; if (!ex || ex.dev !== "lamp") continue;
@@ -707,8 +745,8 @@ class Hem3D {
       if (l.castShadow !== want){ l.castShadow = want; l.shadow.mapSize.set(512, 512); l.shadow.bias = -0.0008; l.shadow.normalBias = 0; l.shadow.camera.near = 4; l.shadow.camera.far = 900; }
     });
     this.shadowsDirty();
-    if (this.hemi) this.hemi.intensity = this.dark ? (anyOn ? .55 : .9) : (anyOn ? 1.0 : 1.6);
-    if (this.sun) this.sun.intensity = this.dark ? .22 : .45;
+    if (this.hemi) this.hemi.intensity = this.hus ? .15 : this.dark ? (anyOn ? .55 : .9) : (anyOn ? 1.0 : 1.6);
+    if (this.sun) this.sun.intensity = this.hus ? 0 : this.dark ? .22 : .45;
     this.bp.three.needsUpdate();
     this._labels(true);
     if (changed) this.refreshSheet();
@@ -812,7 +850,7 @@ class Hem3D {
   _tabs(){
     if (this.opt.tabs === false) return;
     const rs = this.rooms().map(r => [r.getUuid(), this.roomName(r)]).filter(x => x[1]);
-    const html = rs.length ? (this.house ? `<button data-r="__hus" class="${this._room === "__hus" ? "on" : ""}">Huset</button>` : "") + `<button data-r="" class="${!this._room ? "on" : ""}">${this.house ? "Lägenheten" : "Hela huset"}</button>` + rs.map(([u, n]) => `<button data-r="${esc(u)}" class="${this._room === u ? "on" : ""}">${esc(n)}</button>`).join("") : "";
+    const html = rs.length ? (this.house ? `<button data-r="__hus" class="${this._room === "__hus" ? "on" : ""}">Huset</button>` : "") + `<button data-r="" class="${!this._room ? "on" : ""}">${this.hus ? "Hela lägenheten" : "Hela huset"}</button>` + rs.map(([u, n]) => `<button data-r="${esc(u)}" class="${this._room === u ? "on" : ""}">${esc(n)}</button>`).join("") : "";
     if (html !== this._th){ this._th = html; this.tabs.innerHTML = html; this.tabs.style.display = html ? "" : "none"; }
   }
   // kameran glider in till ett rum (eller tillbaka till hela huset)
@@ -820,7 +858,7 @@ class Hem3D {
     const t = this.bp.three, cam = t.camera, ctl = t.controls;
     this._room = uuid || ""; this._th = null; this._tabs();
     let tgt, pos;
-    if (uuid === "__hus" && this.house){ tgt = this.house.center.clone(); pos = this.house.view.clone(); }
+    if (!uuid && this.hus){ const v = this._husView(); tgt = v.target; pos = v.pos; }
     else if (!uuid){
       const c = this.home && this.home.cam;
       if (c && c.pos){ tgt = new THREE.Vector3(...c.target); pos = new THREE.Vector3(...c.pos); }

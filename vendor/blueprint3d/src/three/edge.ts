@@ -109,7 +109,7 @@ export class Edge {
     const dot = normal.dot(direction)
 
     // update visible
-    this.visible = dot >= 0
+    this.visible = dot >= 0 || !!(this.wall as any).hemKeep
 
     // show or hide plans
     this.planes.forEach((plane) => {
@@ -167,13 +167,26 @@ export class Edge {
 
   private updatePlanes(): void {
     // Switched to MeshLambertMaterial for proper lighting interaction
-    const wallMaterial = new THREE.MeshLambertMaterial({
+    let wallMaterial: THREE.Material
+    if (this.th.pbr) {
+      // Hemmet: puts med relief (normal map i cm-skala per vägg)
+      let nm: THREE.Texture | null = null
+      if (this.th.wallN) {
+        nm = this.th.wallN.clone()
+        nm!.wrapS = nm!.wrapT = THREE.RepeatWrapping
+        nm!.repeat.set(this.edge.interiorDistance() / 90, this.wall.height / 90)
+        nm!.needsUpdate = true
+      }
+      wallMaterial = new THREE.MeshStandardMaterial({ color: this.th.wall ?? 0xffffff, side: THREE.FrontSide, map: this.texture, normalMap: nm, normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.93, metalness: 0, envMapIntensity: 0.5, emissive: 0x1a1917 })
+    } else {
+      wallMaterial = new THREE.MeshLambertMaterial({
       color: this.th.wall ?? 0xffffff,
       side: THREE.FrontSide,
       map: this.texture,
       emissive: this.th.wallEmissive ?? 0xffffff,       // Keeps walls bright
       emissiveIntensity: this.th.wallEI ?? 0.3    // While showing depth from lighting
-    })
+      })
+    }
 
     const fillerMaterial = new THREE.MeshBasicMaterial({
       color: this.fillerColor,
@@ -181,14 +194,24 @@ export class Edge {
       toneMapped: false
     })
 
-    // exterior plane
+    // exterior plane (Hemmet: tegel på husets ytterväggar)
+    let extMat: THREE.Material = fillerMaterial
+    const extTex = this.th.extTex
+    if (extTex && (this.wall as any).hemOuter) {
+      const t = extTex.clone()
+      const es = this.edge.exteriorStart(), ee = this.edge.exteriorEnd()
+      t.wrapS = t.wrapT = THREE.RepeatWrapping
+      t.repeat.set(Math.hypot(ee.x - es.x, ee.y - es.y) / 100, this.wall.height / 50)
+      t.needsUpdate = true
+      extMat = new THREE.MeshBasicMaterial({ map: t, color: this.th.extColor ?? 0xffffff, side: THREE.DoubleSide, toneMapped: false })
+    }
     this.planes.push(
       this.makeWall(
         this.edge.exteriorStart(),
         this.edge.exteriorEnd(),
         this.edge.exteriorTransform,
         this.edge.invExteriorTransform,
-        fillerMaterial
+        extMat
       )
     )
 

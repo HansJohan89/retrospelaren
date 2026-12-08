@@ -68,6 +68,8 @@ export class Controls {
   // How far you can orbit vertically, upper and lower limits.
   // Range is 0 to Math.PI radians.
   public minPolarAngle = 0 // radians
+  /** Hemmet: begränsad vridning runt en mittvinkel (radianer), null = fri */
+  public hemAz: { c: number; r: number } | null = null
   public maxPolarAngle = Math.PI / 2 // radians
 
   // Set to true to disable use of the keys
@@ -260,6 +262,10 @@ export class Controls {
 
     theta += this.thetaDelta
     phi += this.phiDelta
+    if (this.hemAz) {
+      const d = Math.atan2(Math.sin(theta - this.hemAz.c), Math.cos(theta - this.hemAz.c))
+      theta = this.hemAz.c + Math.max(-this.hemAz.r, Math.min(this.hemAz.r, d))
+    }
 
     // restrict phi to be between desired limits
     phi = Math.max(this.minPolarAngle, Math.min(this.maxPolarAngle, phi))
