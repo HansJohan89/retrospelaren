@@ -110,7 +110,7 @@ body.m3d .cvhint{display:none}
 </div>
 <div id="toast"></div>
 <script src="/assets/hem/bp3d.js?v=4"></script>
-<script src="/assets/hem/hem3d.js?v=6"></script>
+<script src="/assets/hem/hem3d.js?v=7"></script>
 <script>
 "use strict";
 const $ = s => document.querySelector(s);
@@ -369,8 +369,9 @@ function drawProps(){
       const aim = H.canAim(spec);
       if (aim) s += `<div class="hint">Varje spot kan kopplas till en egen lampa och riktas för sig. <b>Vridning</b> = åt vilket håll (runt), <b>lutning</b> = hur långt från rakt ned.</div>
         <div class="pg" style="padding:0"><button class="pb" onclick="aimAll('ned')">Alla rakt ned</button><button class="pb" onclick="aimAll('sprid')">Sprid ut</button><button class="pb wide" onclick="aimAll('samma')">Alla som spot 1</button></div>`;
+      if (H.isCells(spec)) s += `<div class="hint">Varje fack har en spot i taket. Koppla de fack där du har en lampa, övriga förblir släckta.</div>`;
       for (let i = 0; i < n; i++){
-        s += `<div class="fl"${aim ? ' style="border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin:10px 0"' : ""}><label>${n > 1 ? "Spot " + (i + 1) : "Lampa i systemet"}</label><select onchange="setRef(${i},this.value)">${opts(refs[i])}</select>`;
+        s += `<div class="fl"${aim ? ' style="border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin:10px 0"' : ""}><label>${n > 1 ? H.pointLabel(spec, i, n) : "Lampa i systemet"}</label><select onchange="setRef(${i},this.value)">${opts(refs[i])}</select>`;
         if (aim){ const [yaw, tilt] = H.aimOf(ex, i, n);
           s += `<label style="margin-top:6px">Vridning <b id="ay${i}">${Math.round(yaw)}°</b></label><input type="range" min="-180" max="180" value="${Math.round(yaw)}" oninput="setAim(${i},0,+this.value)">
             <label>Lutning <b id="at${i}">${Math.round(tilt)}°</b></label><input type="range" min="0" max="90" value="${Math.round(tilt)}" oninput="setAim(${i},1,+this.value)">`; }

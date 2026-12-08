@@ -44,6 +44,7 @@ const CATALOG = [
     ["Sideboard", "m-skank", 9, "s", 1], ["Vitrinskåp", "m-vitrin", 9, "s", 1], ["Byrå", "m-byra", 9, "s", 1], ["TV-bänk", "k-cabinetTelevision", 9, "h", 50, .31],
     ["TV-bänk med luckor", "k-cabinetTelevisionDoors", 9, "h", 50, .31], ["Bokhylla", "k-bookcaseOpen", 9, "h", 190, .88], ["Låg bokhylla", "k-bookcaseOpenLow", 9, "h", 85, .4],
     ["Bred bokhylla", "k-bookcaseClosedWide", 9, "h", 180, .79], ["Garderob", "k-bookcaseClosedDoors", 9, "h", 200, .85], ["Skåp", "k-bookcaseClosed", 9, "h", 190, .85],
+    ...[[2, 2], [1, 4], [4, 1], [2, 4], [4, 2], [2, 5], [5, 2], [4, 4], [5, 5], [1, 1]].map(([c, r]) => [`Kubhylla (Kallax) ${c}×${r}`, `kallax-${c}x${r}`, 9, "s", 1]),
     ["Vägghylla med böcker", "m-vagghylla", 2, "s", 1], ["TV på väggen", "m-tv-vagg", 2, "s", 1], ["TV på fot", "m-tv-fot", 1, "s", 1],
     ["TV, vintage", "k-televisionVintage", 1, "h", 50, .27], ["Projektor", "m-projektor", 1, "s", 1], ["Projektorduk", "m-duk", 2, "s", 1], ["Radio", "k-radio", 1, "h", 30, .228]
   ]],
@@ -107,6 +108,8 @@ const LAMPS = {
   "v-glob": ["Vägglampa, glob", "v-glob", 2, "s", 1, "Vägglampor"], "v-upner": ["Vägglampa, upp/ned", "v-upner", 2, "s", 1, "Vägglampor"],
   "v-arm": ["Vägglampa med arm", "v-arm", 2, "s", 1, "Vägglampor"], "v-tavla": ["Tavelbelysning", "v-tavla", 2, "s", 1, "Vägglampor"],
   "k-lampWall": ["Vägglampa, enkel", "k-lampWall", 2, "h", 22, .093, "Vägglampor"],
+  // kubhyllor med en spot i varje fack (koppla de fack som har en lampa)
+  ...Object.fromEntries([[2, 2], [1, 4], [4, 1], [2, 4], [4, 2], [2, 5], [5, 2], [4, 4], [5, 5], [1, 1]].map(([c, r]) => [`kallax-${c}x${r}-spot`, [`Kubhylla ${c}×${r} med spottar`, `kallax-${c}x${r}-spot`, 9, "s", 1, "Kubhyllor (Kallax) med spottar"]])),
   // list
   "ljuslist": ["Ljuslist (LED)", "ljuslist", 1, "s", 1, "Ljuslister"]
 };
@@ -146,6 +149,9 @@ function lampPts(spec){
   if (spec[1].startsWith("k-lampWall")) return [[0, 0, 8]];
   const h = (spec[5] || 1) * 100; return [[0, h * .32, 0]];
 }
+function isCells(spec){ return /^kallax/.test(spec[1]); }
+// namn på ljuspunkt i en armatur: "Spot 2", eller "Rad 1, fack 2" i en kubhylla
+function pointLabel(spec, i, n){ const g = (MODELS[spec[1]] || {}).grid; if (g) return "Rad " + (Math.floor(i / g[0]) + 1) + ", fack " + (i % g[0] + 1); return n > 1 ? "Spot " + (i + 1) : "Lampa"; }
 function groupOf(spec){ return spec[spec.length - 1]; }
 // spotlistor: varje spot ritas för sig och kan riktas (extra.aim = [[vridning°, lutning°], ...])
 function canAim(spec){ return /^spotskena-/.test(spec[1]); }
@@ -205,7 +211,7 @@ function buildProxies(bp, old){
   sc.add(g);
   return g;
 }
-function refsOf(ex){ return ex ? (Array.isArray(ex.refs) ? ex.refs.map(String) : ex.ref ? [String(ex.ref)] : []) : []; }
+function refsOf(ex){ return ex ? (Array.isArray(ex.refs) ? Array.from(ex.refs, x => x == null || x === "" ? "" : String(x)) : ex.ref ? [String(ex.ref)] : []) : []; }
 
 function whiteCol(t){ t = (t == null ? 40 : t) / 100; const a = [255, 186, 104], b = [222, 234, 255];
   return "#" + a.map((v, i) => Math.round(v + (b[i] - v) * t).toString(16).padStart(2, "0")).join(""); }
@@ -335,7 +341,7 @@ class Hem3D {
     const sig = JSON.stringify([h && h.bp, h && h._rev]);
     if (sig === this._homeSig){ applyWallH(this.bp, wallH(h)); this.refresh(true); return; }
     this._homeSig = sig;
-    for (const L of this.lights.values()) L.lights.forEach(l => { l.parent && l.parent.remove(l); l.target && l.target.parent && l.target.parent.remove(l.target); });
+    for (const L of this.lights.values()) L.lights.forEach(l => { if (!l) return; l.parent && l.parent.remove(l); l.target && l.target.parent && l.target.parent.remove(l.target); });
     this.lights.clear();
     if (!h || h.v !== 2 || !h.bp){ this.bp.model.loadSerialized(JSON.stringify(EMPTY)); this.msg.style.display = ""; this.msg.innerHTML = "Huset är inte ritat ännu.<br>Rita upp det på datorn: öppna /hem och tryck Redigera."; return; }
     this.msg.style.display = "none";
@@ -371,21 +377,26 @@ class Hem3D {
       const ex = it.metadata.extra; if (!ex || ex.dev !== "lamp") continue;
       const heads = syncHeads(it), aim = heads.length > 0;
       const pts = aim ? heads.map(g => headRay(g)) : this.lampPoints(it).map(p => ({ p, d: null })), refs = refsOf(ex);
+      // kubhyllor med spottar: ljus bara i de fack som har en lampa kopplad
+      const cells = isCells(lampSpec(ex.sort)), act = pts.map((_, i) => !cells || !!refs[i]), akey = act.join();
       let L = this.lights.get(it);
-      if (!L || L.lights.length !== pts.length || L.aim !== aim){
-        if (L) L.lights.forEach(l => { sc.remove(l); if (l.target) sc.remove(l.target); });
-        // spottar: riktat ljus (kägla), övriga: ljus åt alla håll
-        const lights = pts.map(() => { const l = aim ? new THREE.SpotLight(0xffffff, 0, 900, .5, .55, 1.2) : new THREE.PointLight(0xffffff, 0, 700, 1.25); sc.add(l); if (aim) sc.add(l.target); return l; });
+      if (!L || L.lights.length !== pts.length || L.aim !== aim || L.akey !== akey){
+        if (L) L.lights.forEach(l => { if (!l) return; sc.remove(l); if (l.target) sc.remove(l.target); });
+        // spottar: riktat ljus (kägla), facken: kort räckvidd, övriga: ljus åt alla håll
+        const lights = pts.map((_, i) => { if (!act[i]) return null;
+          const l = aim ? new THREE.SpotLight(0xffffff, 0, 900, .5, .55, 1.2) : cells ? new THREE.PointLight(0xffffff, 0, 220, 1.6) : new THREE.PointLight(0xffffff, 0, 700, 1.25);
+          l.userData.cell = cells; sc.add(l); if (aim) sc.add(l.target); return l; });
         const mats = (Array.isArray(it.material) ? it.material : [it.material]).map(m => m.clone());
         it.material = Array.isArray(it.material) ? mats : mats[0];
-        L = { lights, mats, aim }; this.lights.set(it, L);
+        L = { lights, mats, aim, akey }; this.lights.set(it, L);
       }
       const states = pts.map((p, i) => refs[i] ? this.lampState(refs[i]) : refs.length === 1 ? this.lampState(refs[0]) : { on: false });
       pts.forEach((q, i) => {
         const l = L.lights[i], s = states[i], dim = Math.max(5, s.dim || 100) / 100;
+        if (!l) return;
         l.position.copy(q.p);
         if (aim){ l.target.position.copy(q.p).addScaledVector(q.d, 200); l.target.updateMatrixWorld(); }
-        if (s.on){ anyOn = true; l.color.set(s.col); l.intensity = (aim ? 2.2 : ex.sort === "ljuslist" || ex.sort === "list" ? .5 : pts.length > 1 ? .55 : 1) * dim * 3200; }
+        if (s.on){ anyOn = true; l.color.set(s.col); l.intensity = (aim ? 2.2 : cells ? .12 : ex.sort === "ljuslist" || ex.sort === "list" ? .5 : pts.length > 1 ? .55 : 1) * dim * 3200; }
         else l.intensity = 0;
         // spotten lyser i lampans färg
         if (aim && heads[i]){ const m = heads[i].userData.lens; if (s.on){ m.emissive.set(s.col); m.emissiveIntensity = .5 + .5 * dim; } else m.emissive.set(0x000000); }
@@ -397,11 +408,12 @@ class Hem3D {
         if (s && s.on){ m.emissive.set(s.col); m.emissiveIntensity = .35 + .4 * Math.max(5, s.dim || 100) / 100; } else m.emissive.set(0x000000);
       });
     }
-    for (const [it, L] of this.lights) if (!its.includes(it)){ L.lights.forEach(l => { sc.remove(l); if (l.target) sc.remove(l.target); }); this.lights.delete(it); }
+    for (const [it, L] of this.lights) if (!its.includes(it)){ L.lights.forEach(l => { if (!l) return; sc.remove(l); if (l.target) sc.remove(l.target); }); this.lights.delete(it); }
     // de första lamporna kastar skugga (fast antal, så att inget behöver byggas om när en lampa tänds)
     let ns = 0;
     for (const L of this.lights.values()) L.lights.forEach(l => {
-      const want = ns++ < MAX_SHADOW;
+      if (!l) return;
+      const want = !l.userData.cell && ns++ < MAX_SHADOW;
       if (l.castShadow !== want){ l.castShadow = want; l.shadow.mapSize.set(512, 512); l.shadow.bias = -0.0008; l.shadow.normalBias = 0; l.shadow.camera.near = 4; l.shadow.camera.far = 900; }
     });
     this.shadowsDirty();
@@ -556,7 +568,7 @@ class Hem3D {
     let h = this._hdr(title, `${ids.length} lampor · styr alla tillsammans eller var och en för sig`);
     h += `<div class="hp-sub" style="margin:4px 0 0;font-weight:800;color:#f0a63a">ALLA</div>` + this._controls(ids);
     h += `<div class="hp-sub" style="margin:18px 0 0;font-weight:800;color:#f0a63a">VAR FÖR SIG</div>`;
-    for (let i = 0; i < Math.max(n, refs.length); i++){ const id = refs[i]; if (id && this.lamp(id)) h += this._lampRow(id, (n > 1 ? "Spot " + (i + 1) + " · " : "") + this.lamp(id).name); }
+    for (let i = 0; i < Math.max(n, refs.length); i++){ const id = refs[i]; if (id && this.lamp(id)) h += this._lampRow(id, (n > 1 ? pointLabel(lampSpec(ex.sort), i, n) + " · " : "") + this.lamp(id).name); }
     this._open(h, () => this.fixtureSheet(it, focus));
   }
   roomSheet(r){
@@ -594,7 +606,7 @@ class Hem3D {
     this._open(h, () => this.bpSheet(it));
   }
 }
-Object.assign(Hem3D, { wallH, applyWallH, hideTall, groupOf, canAim, aimOf, syncHeads, fixUrls, CATALOG, LAMPS, LAMP_ALIAS, SPEAKERS, SPECIAL, FLOORS, WALLS, WALL_COLORS, MAT_NAMES, DEFAULT_MATS, scaleOf, lampSpec, lampPts, refsOf,
+Object.assign(Hem3D, { isCells, pointLabel, wallH, applyWallH, hideTall, groupOf, canAim, aimOf, syncHeads, fixUrls, CATALOG, LAMPS, LAMP_ALIAS, SPEAKERS, SPECIAL, FLOORS, WALLS, WALL_COLORS, MAT_NAMES, DEFAULT_MATS, scaleOf, lampSpec, lampPts, refsOf,
   setupConfig, EMPTY, webgl2, pip, A, colorTex, applyMats, matNames, modelsReady, models: () => MODELS });
 window.Hem3D = Hem3D;
 })();

@@ -112,5 +112,22 @@ await tavla('m-tavla1', [0xe0a458, 0xc8553d, 0x2d3047]); await tavla('m-tavla2',
 { const g = new THREE.Group(); box(g, 2.0, .01, 1.4, 0, .005, 0, mat('Tyg', 0x8b3a3a, { roughness: 1 })); box(g, 1.8, .002, 1.2, 0, .011, 0, mat('Mönster', 0xd8c49a, { roughness: 1 })); box(g, 1.5, .002, .9, 0, .012, 0, mat('Tyg', 0x8b3a3a, { roughness: 1 })); await save('m-matta-orient', g); }
 { const g = new THREE.Group(); for (let i = 0; i < 8; i++) box(g, .25, .01, 1.6, -.875 + i * .25, .005, 0, mat(i % 2 ? 'Rand' : 'Tyg', i % 2 ? 0x2f3e4e : 0xe6dfd2, { roughness: 1 })); await save('m-matta-rand', g); }
 { const g = new THREE.Group(); cyl(g, 1.0, 1.0, .015, 0, .0075, 0, mat('Tyg', 0xc9b99a, { roughness: 1 }), 48); await save('m-matta-rund', g); }
+// kubhyllor (Kallax-mått: fack 33,5 cm, ytterskivor 3,9 cm, djup 39 cm). Med spottar: en spot i taket på varje fack
+async function kallax(name, cols, rows, spots){
+  const g = new THREE.Group(), w = mat('Trä', 0xf1f0ec, { roughness: .55 }), C = .335, T = .015, F = .039, D = .39;
+  const W = cols * C + (cols - 1) * T + 2 * F, H = rows * C + (rows - 1) * T + 2 * F;
+  box(g, W, F, D, 0, F / 2, 0, w); box(g, W, F, D, 0, H - F / 2, 0, w); box(g, F, H, D, -W / 2 + F / 2, H / 2, 0, w); box(g, F, H, D, W / 2 - F / 2, H / 2, 0, w);
+  for (let c = 1; c < cols; c++) box(g, T, H - 2 * F, D, -W / 2 + F + c * C + (c - .5) * T, H / 2, 0, w);
+  for (let r = 1; r < rows; r++) box(g, W - 2 * F, T, D, 0, F + r * C + (r - .5) * T, 0, w);
+  box(g, W - .01, H - .01, .004, 0, H / 2, -D / 2 + .002, mat('Baksida', 0xe9e7e2));
+  const pts = [];
+  if (spots) for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++){
+    const x = -W / 2 + F + c * (C + T) + C / 2, top = H - F - r * (C + T);
+    cyl(g, .025, .025, .008, x, top - .004, .06, mat('Ljus' + (pts.length + 1), 0xdedede, { metalness: .3 }), 16); pts.push([x, top - .03, .06]);
+  }
+  await save(name, g, pts);
+  manifest[name].grid = [cols, rows];
+}
+for (const [c, r] of [[1, 1], [2, 2], [1, 4], [4, 1], [2, 4], [4, 2], [2, 5], [5, 2], [4, 4], [5, 5]]){ await kallax(`kallax-${c}x${r}`, c, r, false); await kallax(`kallax-${c}x${r}-spot`, c, r, true); }
 fs.writeFileSync(OUT + '/models.json', JSON.stringify(manifest));
 console.log(Object.keys(manifest).length, 'modeller');
