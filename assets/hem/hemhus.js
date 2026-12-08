@@ -354,7 +354,7 @@ function build(hem, cfg){
   // ===== hålet =====
   const vd = new THREE.Vector3(.62, .92, 1).normalize();                    // kamerans riktning i husets ram
   const U = { uInv: { value: local.clone().invert() }, uCam: { value: new THREE.Vector3(0, 3000, 3000) }, uC: { value: new THREE.Vector2(ax0 / 2, az0 / 2) },
-    uR: { value: new THREE.Vector2(-ax0 / 2 + 45, -az0 / 2 + 45) }, uMinY: { value: 42 } };
+    uR: { value: new THREE.Vector2(-ax0 / 2 + 190, -az0 / 2 + 190) }, uMinY: { value: 14 } };
   const GL_FN = `
 uniform mat4 uInv; uniform vec3 uCam; uniform vec2 uC; uniform vec2 uR; uniform float uMinY; varying vec3 vHW;
 float hhh(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
@@ -368,7 +368,7 @@ bool hemHole(vec3 w){
   vec3 cell = vec3(floor((p0.x + off) / 25.), row, floor((p0.z + off) / 25.));
   vec3 p = vec3((cell.x + .5) * 25. - off, (row + .5) * 7.5, (cell.z + .5) * 25. - off);
   float jag = hhh(cell) - .5;
-  if (p.y < uMinY + hvn(p * .018) * 50. + jag * 16.) return false;
+  if (p.y < uMinY + hvn(p * .018) * 30. + jag * 8.) return false;
   if (p.y >= uCam.y - 1.) return false;
   // linjen från kameran genom punkten, ned till ditt golv: hamnar den i lägenheten är punkten i vägen → borta
   vec3 f = uCam + (p - uCam) * (uCam.y / (uCam.y - p.y));
