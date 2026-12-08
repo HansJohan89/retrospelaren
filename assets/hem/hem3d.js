@@ -92,8 +92,8 @@ const LAMPS = {
   "p-kupa": ["Pendel, kupa", "p-kupa", 1, "s", 1, "Taklampor"], "p-glodlampa": ["Glödlampa i sladd", "p-glodlampa", 1, "s", 1, "Taklampor"],
   "p-kluster": ["Klusterlampa", "p-kluster", 1, "s", 1, "Taklampor"], "p-krona": ["Kristallkrona", "p-krona", 1, "s", 1, "Taklampor"],
   "p-plafond": ["Plafond", "p-plafond", 1, "s", 1, "Taklampor"], "p-takspot": ["Inbyggd spot", "p-takspot", 1, "s", 1, "Taklampor"],
-  "spot-1": ["Spotlist, 1 spot", "spot-1", 1, "s", 1, "Spotlistor"], "spot-2": ["Spotlist, 2 spottar", "spot-2", 1, "s", 1, "Spotlistor"],
-  "spot-3": ["Spotlist, 3 spottar", "spot-3", 1, "s", 1, "Spotlistor"], "spot-4": ["Spotlist, 4 spottar", "spot-4", 1, "s", 1, "Spotlistor"],
+  "spot-1": ["Spotlist, 1 spot", "spotskena-1", 1, "s", 1, "Spotlistor"], "spot-2": ["Spotlist, 2 spottar", "spotskena-2", 1, "s", 1, "Spotlistor"],
+  "spot-3": ["Spotlist, 3 spottar", "spotskena-3", 1, "s", 1, "Spotlistor"], "spot-4": ["Spotlist, 4 spottar", "spotskena-4", 1, "s", 1, "Spotlistor"],
   // golvlampor
   "g-bage": ["Båglampa", "g-bage", 1, "s", 1, "Golvlampor"], "g-tripod": ["Golvlampa, tripod", "g-tripod", 1, "s", 1, "Golvlampor"],
   "g-glob": ["Golvlampa, glob", "g-glob", 1, "s", 1, "Golvlampor"], "g-uplight": ["Uplight", "g-uplight", 1, "s", 1, "Golvlampor"],
@@ -146,6 +146,38 @@ function lampPts(spec){
   if (spec[1].startsWith("k-lampWall")) return [[0, 0, 8]];
   const h = (spec[5] || 1) * 100; return [[0, h * .32, 0]];
 }
+function groupOf(spec){ return spec[spec.length - 1]; }
+// spotlistor: varje spot ritas för sig och kan riktas (extra.aim = [[vridning°, lutning°], ...])
+function canAim(spec){ return /^spotskena-/.test(spec[1]); }
+function aimOf(ex, i, n){ const a = ((ex && ex.aim) || [])[i]; return Array.isArray(a) ? [+a[0] || 0, +a[1] || 0] : [0, n > 1 ? 25 : 0]; }
+const HEAD_GEO = THREE ? { stem: new THREE.CylinderGeometry(.9, .9, 5, 8), head: new THREE.CylinderGeometry(4, 5, 13, 18), lens: new THREE.CircleGeometry(3.6, 18) } : {};
+// lägger spottarna som barn till skenan; vridningen räknas mot skenan och lutningen från rakt ned
+function syncHeads(it){
+  const ex = it.metadata.extra || {}, spec = lampSpec(ex.sort);
+  if (!canAim(spec)){ (it._heads || []).forEach(h => it.remove(h)); it._heads = null; return []; }
+  const pts = lampPts(spec), inv = new THREE.Vector3(1 / (it.scale.x || 1), 1 / (it.scale.y || 1), 1 / (it.scale.z || 1));
+  if (!it._heads || it._heads.length !== pts.length){
+    (it._heads || []).forEach(h => it.remove(h));
+    it._heads = pts.map((p, i) => {
+      const g = new THREE.Group(), metal = new THREE.MeshPhongMaterial({ color: 0x2b2c30, shininess: 40 }), body = new THREE.MeshPhongMaterial({ color: 0xe6e6e4, shininess: 60 }), lens = new THREE.MeshPhongMaterial({ color: 0xfff6e0 });
+      body.name = "Spot" + (i + 1); lens.name = "Ljus" + (i + 1);
+      const st = new THREE.Mesh(HEAD_GEO.stem, metal); st.position.y = -2.5; g.add(st);
+      const hd = new THREE.Mesh(HEAD_GEO.head, body); hd.position.y = -10; g.add(hd);
+      const ln = new THREE.Mesh(HEAD_GEO.lens, lens); ln.rotation.x = Math.PI / 2; ln.position.y = -16.6; g.add(ln);
+      g.userData = { lens, body }; it.add(g); return g;
+    });
+  }
+  pts.forEach((p, i) => {
+    const g = it._heads[i], [yaw, tilt] = aimOf(ex, i, pts.length);
+    g.position.set(p[0], p[1], p[2]); g.scale.copy(inv);
+    g.rotation.set(0, 0, 0); g.rotateY(yaw * Math.PI / 180); g.rotateX(-tilt * Math.PI / 180);
+  });
+  it.updateMatrixWorld(true);
+  return it._heads;
+}
+// spottens läge och riktning i rummet
+function headRay(g){ const p = new THREE.Vector3(0, -17, 0), d = new THREE.Vector3(0, -1, 0); g.updateMatrixWorld(true); p.applyMatrix4(g.matrixWorld); d.transformDirection(g.matrixWorld); return { p, d }; }
+function fixUrls(bp){ return typeof bp === "string" ? bp.replace(/\/assets\/hem\/spot-(\d)\.glb/g, "/assets/hem/spotskena-$1.glb") : bp; }
 function refsOf(ex){ return ex ? (Array.isArray(ex.refs) ? ex.refs.map(String) : ex.ref ? [String(ex.ref)] : []) : []; }
 
 function whiteCol(t){ t = (t == null ? 40 : t) / 100; const a = [255, 186, 104], b = [222, 234, 255];
@@ -273,11 +305,11 @@ class Hem3D {
     const sig = JSON.stringify([h && h.bp, h && h._rev]);
     if (sig === this._homeSig){ this.refresh(true); return; }
     this._homeSig = sig;
-    for (const L of this.lights.values()) L.lights.forEach(l => l.parent && l.parent.remove(l));
+    for (const L of this.lights.values()) L.lights.forEach(l => { l.parent && l.parent.remove(l); l.target && l.target.parent && l.target.parent.remove(l.target); });
     this.lights.clear();
     if (!h || h.v !== 2 || !h.bp){ this.bp.model.loadSerialized(JSON.stringify(EMPTY)); this.msg.style.display = ""; this.msg.innerHTML = "Huset är inte ritat ännu.<br>Rita upp det på datorn: öppna /hem och tryck Redigera."; return; }
     this.msg.style.display = "none";
-    try { this.bp.model.loadSerialized(h.bp); } catch(e){ this.msg.style.display = ""; this.msg.textContent = "Kunde inte läsa planen."; return; }
+    try { this.bp.model.loadSerialized(fixUrls(h.bp)); } catch(e){ this.msg.style.display = ""; this.msg.textContent = "Kunde inte läsa planen."; return; }
     setTimeout(() => this.applyCam(), 80);
   }
   applyCam(){
@@ -305,21 +337,26 @@ class Hem3D {
     let anyOn = false;
     for (const it of its){
       const ex = it.metadata.extra; if (!ex || ex.dev !== "lamp") continue;
-      const pts = this.lampPoints(it), refs = refsOf(ex);
+      const heads = syncHeads(it), aim = heads.length > 0;
+      const pts = aim ? heads.map(g => headRay(g)) : this.lampPoints(it).map(p => ({ p, d: null })), refs = refsOf(ex);
       let L = this.lights.get(it);
-      if (!L || L.lights.length !== pts.length){
-        if (L) L.lights.forEach(l => sc.remove(l));
-        const lights = pts.map(() => { const l = new THREE.PointLight(0xffffff, 0, 700, 1.25); sc.add(l); return l; });
+      if (!L || L.lights.length !== pts.length || L.aim !== aim){
+        if (L) L.lights.forEach(l => { sc.remove(l); if (l.target) sc.remove(l.target); });
+        // spottar: riktat ljus (kägla), övriga: ljus åt alla håll
+        const lights = pts.map(() => { const l = aim ? new THREE.SpotLight(0xffffff, 0, 900, .5, .55, 1.2) : new THREE.PointLight(0xffffff, 0, 700, 1.25); sc.add(l); if (aim) sc.add(l.target); return l; });
         const mats = (Array.isArray(it.material) ? it.material : [it.material]).map(m => m.clone());
         it.material = Array.isArray(it.material) ? mats : mats[0];
-        L = { lights, mats }; this.lights.set(it, L);
+        L = { lights, mats, aim }; this.lights.set(it, L);
       }
       const states = pts.map((p, i) => refs[i] ? this.lampState(refs[i]) : refs.length === 1 ? this.lampState(refs[0]) : { on: false });
-      pts.forEach((p, i) => {
+      pts.forEach((q, i) => {
         const l = L.lights[i], s = states[i], dim = Math.max(5, s.dim || 100) / 100;
-        l.position.copy(p);
-        if (s.on){ anyOn = true; l.color.set(s.col); l.intensity = (ex.sort === "ljuslist" || ex.sort === "list" ? .5 : pts.length > 1 ? .55 : 1) * dim * 3200; }
+        l.position.copy(q.p);
+        if (aim){ l.target.position.copy(q.p).addScaledVector(q.d, 200); l.target.updateMatrixWorld(); }
+        if (s.on){ anyOn = true; l.color.set(s.col); l.intensity = (aim ? 2.2 : ex.sort === "ljuslist" || ex.sort === "list" ? .5 : pts.length > 1 ? .55 : 1) * dim * 3200; }
         else l.intensity = 0;
+        // spotten lyser i lampans färg
+        if (aim && heads[i]){ const m = heads[i].userData.lens; if (s.on){ m.emissive.set(s.col); m.emissiveIntensity = .5 + .5 * dim; } else m.emissive.set(0x000000); }
       });
       // lampskärmen/spotten lyser i lampans färg
       L.mats.forEach(m => {
@@ -328,7 +365,7 @@ class Hem3D {
         if (s && s.on){ m.emissive.set(s.col); m.emissiveIntensity = .35 + .4 * Math.max(5, s.dim || 100) / 100; } else m.emissive.set(0x000000);
       });
     }
-    for (const [it, L] of this.lights) if (!its.includes(it)){ L.lights.forEach(l => sc.remove(l)); this.lights.delete(it); }
+    for (const [it, L] of this.lights) if (!its.includes(it)){ L.lights.forEach(l => { sc.remove(l); if (l.target) sc.remove(l.target); }); this.lights.delete(it); }
     if (this.hemi) this.hemi.intensity = anyOn ? 1.0 : 1.6;
     if (this.sun) this.sun.intensity = .45;
     this.bp.three.needsUpdate();
@@ -370,21 +407,28 @@ class Hem3D {
     window.addEventListener("pointerup", e => { clearTimeout(this._lpt); if (down) this._tap(e.clientX, e.clientY, false); down = null; }, true);
     window.addEventListener("pointercancel", () => { clearTimeout(this._lpt); down = null; }, true);
   }
-  _tap(cx, cy){
+  _tap(cx, cy, long){
     const rc = this.gl.getBoundingClientRect(), t = this.bp.three, mx = cx - rc.left, my = cy - rc.top;
     const ndc = new THREE.Vector2(mx / rc.width * 2 - 1, -my / rc.height * 2 + 1);
     const ray = new THREE.Raycaster(); ray.setFromCamera(ndc, t.camera);
     // närmaste enhet på skärmen (lampornas ljuspunkter, högtalare, Blaupunkt)
     const its = this.items(); let it = null, idx = 0, bd = this.opt.big ? 42 : 28;
     for (const i of its){ const ex = i.metadata.extra; if (!ex || !ex.dev || ex.dev === "nesthub") continue;
-      const pts = ex.dev === "lamp" ? this.lampPoints(i) : [i.position.clone()];
+      const pts = ex.dev === "lamp" ? (i._heads ? i._heads.map(g => headRay(g).p) : this.lampPoints(i)) : [i.position.clone()];
       pts.forEach((p, k) => { const s = t.projectVector(p, true), dd = Math.hypot(s.x - mx, s.y - my); if (dd < bd){ bd = dd; it = i; idx = k; } }); }
     if (!it){ const hit = ray.intersectObjects(its, false)[0]; it = hit && hit.object; idx = 0; }
     const ex = it && it.metadata.extra;
     if (ex && ex.dev === "lamp"){
       const refs = refsOf(ex).filter(id => this.lamp(id));
       if (!refs.length){ this.toast("Armaturen är inte kopplad till någon lampa"); return; }
-      if (refs.length > 1) this.fixtureSheet(it, idx); else this.lampSheet(refs[0], it);
+      const menu = () => { if (refs.length > 1) this.fixtureSheet(it, idx); else this.lampSheet(refs[0], it); };
+      // ett tryck: av/på för hela armaturen · dubbeltryck (eller håll inne): menyn med ljusstyrka och färg
+      const pend = this._pend;
+      if (long){ if (pend){ clearTimeout(pend.t); this._pend = null; } return menu(); }
+      if (pend && pend.it === it && Date.now() - pend.at < 400){ clearTimeout(pend.t); this._pend = null; return menu(); }
+      if (pend){ clearTimeout(pend.t); pend.go(); }
+      const go = () => { this._pend = null; this.setMany(refs, { on: !refs.some(id => this.lampState(id).on) }); };
+      this._pend = { it, at: Date.now(), go, t: setTimeout(go, 330) };
       return;
     }
     if (ex && ex.dev === "speaker" && ex.ref) return this.musicSheet(ex.ref);
@@ -511,7 +555,7 @@ class Hem3D {
     this._open(h, () => this.bpSheet(it));
   }
 }
-Object.assign(Hem3D, { CATALOG, LAMPS, LAMP_ALIAS, SPEAKERS, SPECIAL, FLOORS, WALLS, WALL_COLORS, MAT_NAMES, DEFAULT_MATS, scaleOf, lampSpec, lampPts, refsOf,
+Object.assign(Hem3D, { groupOf, canAim, aimOf, syncHeads, fixUrls, CATALOG, LAMPS, LAMP_ALIAS, SPEAKERS, SPECIAL, FLOORS, WALLS, WALL_COLORS, MAT_NAMES, DEFAULT_MATS, scaleOf, lampSpec, lampPts, refsOf,
   setupConfig, EMPTY, webgl2, pip, A, colorTex, applyMats, matNames, modelsReady, models: () => MODELS });
 window.Hem3D = Hem3D;
 })();

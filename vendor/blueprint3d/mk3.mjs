@@ -44,10 +44,11 @@ await pendant('p-kupa', g => { sph(g, .2, 0, 1.82, 0, fabric('Ljus', 0xf3efe6), 
 // spotlistor med 1–4 spottar: varje spot har eget material (Ljus1, Ljus2 ...) och egen ljuspunkt
 async function spots(name, n, len){
   const g = new THREE.Group(); anchor(g); box(g, len, .03, .04, 0, 2.47, 0, MET()); const pts = [];
+  // bara skenan: spottarna ritas i webbläsaren så att var och en kan riktas (hem3d.js, extra.aim); ljuspunkten = fästet
   for (let i = 0; i < n; i++){ const x = n === 1 ? 0 : -len / 2 + .1 + i * (len - .2) / (n - 1);
-    cyl(g, .01, .01, .06, x, 2.42, 0, MET()); const h = cyl(g, .04, .05, .12, x, 2.34, 0, mat('Ljus' + (i + 1), 0xe9e9e9, { metalness: .2 })); h.rotation.z = (i - (n - 1) / 2) * .18; pts.push([x, 2.25, 0]); }
+    cyl(g, .014, .014, .03, x, 2.44, 0, MET()); pts.push([x, 2.425, 0]); }
   await save(name, g, pts); }
-await spots('spot-1', 1, .2); await spots('spot-2', 2, .6); await spots('spot-3', 3, .9); await spots('spot-4', 4, 1.3);
+await spots('spotskena-1', 1, .2); await spots('spotskena-2', 2, .6); await spots('spotskena-3', 3, .9); await spots('spotskena-4', 4, 1.3);
 // ---------------- golvlampor ----------------
 { const g = new THREE.Group(), m = MET(); cyl(g, .16, .16, .03, 0, .015, 0, mat('Fot', 0xdcdcdc, { roughness: .3 })); // båglampa
   const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, .03, 0), new THREE.Vector3(0, 2.3, 0), new THREE.Vector3(.95, 1.9, 0));

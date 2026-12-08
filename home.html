@@ -110,7 +110,7 @@ body.m3d .cvhint{display:none}
 </div>
 <div id="toast"></div>
 <script src="/assets/hem/bp3d.js?v=2"></script>
-<script src="/assets/hem/hem3d.js?v=2"></script>
+<script src="/assets/hem/hem3d.js?v=3"></script>
 <script>
 "use strict";
 const $ = s => document.querySelector(s);
@@ -215,7 +215,7 @@ function edInit(){
       E.keepPos = false;
       t.getController().setSelectedObject(it); t.needsUpdate();
     }
-    H.applyMats(it); t.needsUpdate();
+    H.applyMats(it); H.syncHeads(it); t.needsUpdate();
     drawPal(); });
   E.bp.model.floorplan.fireOnUpdatedRooms(() => { if (document.body.classList.contains("m2d")) drawPal(); });
   // zooma ritningen med scrollhjulet
@@ -231,7 +231,7 @@ async function editMode(on){
     edInit();
     const h = D.home || {};
     E.rooms = JSON.parse(JSON.stringify(h.rooms || {})); E.cam = h.cam || null;
-    E.bp.model.loadSerialized(h.v === 2 && h.bp ? h.bp : JSON.stringify(H.EMPTY));
+    E.bp.model.loadSerialized(h.v === 2 && h.bp ? H.fixUrls(h.bp) : JSON.stringify(H.EMPTY));
     E.saved = snapshot(); E.sel = E.room = E.wall = null;
     send("lamps-read");
     mode(h.v === 2 && h.bp ? "3d" : "2d");
@@ -310,7 +310,7 @@ function addLamp(id){
 }
 function addFixture(){ addEntry(H.LAMPS[E.sort], { dev: "lamp", refs: [], sort: E.sort, name: "" }); }
 function lampSelect(){
-  const groups = {}; Object.entries(H.LAMPS).forEach(([k, v]) => (groups[v[5]] = groups[v[5]] || []).push([k, v[0]]));
+  const groups = {}; Object.entries(H.LAMPS).forEach(([k, v]) => (groups[H.groupOf(v)] = groups[H.groupOf(v)] || []).push([k, v[0]]));
   return `<select onchange="E.sort=this.value">${Object.entries(groups).map(([g, l]) => `<optgroup label="${esc(g)}">${l.map(([k, n]) => `<option value="${k}"${E.sort === k ? " selected" : ""}>${esc(n)}</option>`).join("")}</optgroup>`).join("")}</select>`;
 }
 function addSpeaker(room){ addEntry(H.SPEAKERS[E.spk], { dev: "speaker", ref: room, sort: E.spk }); }
@@ -364,8 +364,17 @@ function drawProps(){
     if (ex.dev === "lamp"){
       const spec = H.lampSpec(ex.sort), n = H.lampPts(spec).length, refs = H.refsOf(ex), opts = (sel) => `<option value="">– inte kopplad –</option>${(D.st.lamps || []).filter(l => !l.outlet).map(l => `<option value="${esc(l.id)}"${String(sel) === String(l.id) ? " selected" : ""}>${esc(l.name)} (${esc(l.room || "")})</option>`).join("")}`;
       s += `<div class="fl"><label>Namn på armaturen (valfritt)</label><input value="${esc(ex.name || "")}" placeholder="${esc(it.metadata.itemName)}" oninput="setExtra('name',this.value,true)"></div>
-        <div class="fl"><label>Sort</label><select onchange="changeSort(this.value)">${Object.entries(H.LAMPS).map(([k, v]) => `<option value="${k}"${H.lampSpec(ex.sort) === v ? " selected" : ""}>${esc(v[5] + ": " + v[0])}</option>`).join("")}</select></div>`;
-      for (let i = 0; i < n; i++) s += `<div class="fl"><label>${n > 1 ? "Spot " + (i + 1) : "Lampa i systemet"}</label><select onchange="setRef(${i},this.value)">${opts(refs[i])}</select></div>`;
+        <div class="fl"><label>Sort</label><select onchange="changeSort(this.value)">${Object.entries(H.LAMPS).map(([k, v]) => `<option value="${k}"${H.lampSpec(ex.sort) === v ? " selected" : ""}>${esc(H.groupOf(v) + ": " + v[0])}</option>`).join("")}</select></div>`;
+      const aim = H.canAim(spec);
+      if (aim) s += `<div class="hint">Varje spot kan kopplas till en egen lampa och riktas för sig. <b>Vridning</b> = åt vilket håll (runt), <b>lutning</b> = hur långt från rakt ned.</div>
+        <div class="pg" style="padding:0"><button class="pb" onclick="aimAll('ned')">Alla rakt ned</button><button class="pb" onclick="aimAll('sprid')">Sprid ut</button><button class="pb wide" onclick="aimAll('samma')">Alla som spot 1</button></div>`;
+      for (let i = 0; i < n; i++){
+        s += `<div class="fl"${aim ? ' style="border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin:10px 0"' : ""}><label>${n > 1 ? "Spot " + (i + 1) : "Lampa i systemet"}</label><select onchange="setRef(${i},this.value)">${opts(refs[i])}</select>`;
+        if (aim){ const [yaw, tilt] = H.aimOf(ex, i, n);
+          s += `<label style="margin-top:6px">Vridning <b id="ay${i}">${Math.round(yaw)}°</b></label><input type="range" min="-180" max="180" value="${Math.round(yaw)}" oninput="setAim(${i},0,+this.value)">
+            <label>Lutning <b id="at${i}">${Math.round(tilt)}°</b></label><input type="range" min="0" max="90" value="${Math.round(tilt)}" oninput="setAim(${i},1,+this.value)">`; }
+        s += `</div>`;
+      }
       s += `<div class="pg" style="padding:0;margin:6px 0"><button class="pb" onclick="blink()">Blinka (hitta den)</button><button class="pb" onclick="ctlLamp()">Styr ljus och färg</button></div>`;
     }
     if (ex.dev === "speaker" || ex.dev === "blaupunkt")
@@ -405,6 +414,17 @@ function drawProps(){
 }
 function setExtra(k, v, quiet){ const ex = E.sel.metadata.extra = Object.assign({}, E.sel.metadata.extra || {}); ex[k] = v; if (!quiet) drawPal(); }
 function setRef(i, v){ const ex = E.sel.metadata.extra = Object.assign({}, E.sel.metadata.extra || {}); const r = H.refsOf(ex); r[i] = v; ex.refs = r; delete ex.ref; drawPal(); }
+function setAim(i, k, v){
+  const it = E.sel, ex = it.metadata.extra = Object.assign({}, it.metadata.extra || {}), n = H.lampPts(H.lampSpec(ex.sort)).length;
+  const aim = Array.from({ length: n }, (_, j) => H.aimOf(ex, j, n)); aim[i][k] = v; ex.aim = aim;
+  const lb = $("#" + (k ? "at" : "ay") + i); if (lb) lb.textContent = Math.round(v) + "°";
+  H.syncHeads(it); E.bp.three.needsUpdate();
+}
+function aimAll(how){
+  const it = E.sel, ex = it.metadata.extra = Object.assign({}, it.metadata.extra || {}), n = H.lampPts(H.lampSpec(ex.sort)).length, a0 = H.aimOf(ex, 0, n);
+  ex.aim = Array.from({ length: n }, (_, j) => how === "ned" ? [0, 0] : how === "samma" ? a0.slice() : [n > 1 ? -90 + 180 * j / (n - 1) : 0, 30]);
+  H.syncHeads(it); E.bp.three.needsUpdate(); drawProps();
+}
 function setMat(n, v){ const it = E.sel, ex = it.metadata.extra = Object.assign({}, it.metadata.extra || {}); ex.mats = Object.assign({}, ex.mats || {}, { [n]: v }); H.applyMats(it); E.bp.three.needsUpdate(); }
 function resetMats(){ const it = E.sel, ex = it.metadata.extra = Object.assign({}, it.metadata.extra || {}); delete ex.mats; H.applyMats(it); E.bp.three.needsUpdate(); drawProps(); }
 function setLift(v){ const it = E.sel, ex = it.metadata.extra = Object.assign({}, it.metadata.extra || {}); ex.lift = Math.max(0, Math.min(240, v || 0)); it.position.y = it.halfSize.y + ex.lift; E.bp.three.needsUpdate(); }
