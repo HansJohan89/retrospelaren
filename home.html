@@ -147,7 +147,7 @@ body.m3d .cvhint{display:none}
 <div id="toast"></div>
 <div id="scrModal" onclick="if(event.target===this)this.classList.remove('on')"><div class="sm-in"><div class="sm-h"><b>TV, filmer och sport</b><span id="scrNote"></span><button class="hb" onclick="$('#scrModal').classList.remove('on')">Stäng</button></div><div class="sm-body"><iframe id="scrFrame" title="TV"></iframe></div></div></div>
 <script src="/assets/hem/bp3d.js?v=7"></script>
-<script src="/assets/hem/hem3d.js?v=13"></script>
+<script src="/assets/hem/hem3d.js?v=14"></script>
 <script>
 "use strict";
 const $ = s => document.querySelector(s);
@@ -323,7 +323,7 @@ async function editMode(on){
     document.body.classList.add("edit");
     edInit();
     const h = D.home || {};
-    E.rooms = JSON.parse(JSON.stringify(h.rooms || {})); E.cam = h.cam || null; E.wallH = H.wallH(h);
+    E.rooms = JSON.parse(JSON.stringify(h.rooms || {})); E.cam = h.cam || null; E.wallH = H.wallH(h); E.building = Object.assign({}, h.building || {});
     BP3D.Configuration.setValue(BP3D.configWallHeight, E.wallH);
     E.bp.model.loadSerialized(h.v === 2 && h.bp ? H.fixUrls(h.bp) : JSON.stringify(H.EMPTY));
     E.saved = snapshot(); E.sel = E.room = E.wall = null;
@@ -337,7 +337,7 @@ async function editMode(on){
     await loadHome(); setTimeout(() => { view.bp && view.bp.three.updateWindowSize(); view.applyCam(); }, 60); paint();
   }
 }
-const snapshot = () => E.bp ? E.bp.model.exportSerialized() + JSON.stringify(E.rooms) + JSON.stringify(E.cam) + E.wallH : "";
+const snapshot = () => E.bp ? E.bp.model.exportSerialized() + JSON.stringify(E.rooms) + JSON.stringify(E.cam) + E.wallH + JSON.stringify(E.building || {}) : "";
 const dirty = () => document.body.classList.contains("edit") && E.bp && snapshot() !== E.saved;
 setInterval(() => { if (document.body.classList.contains("edit")) $("#edSt").textContent = dirty() ? "Osparade ändringar" : "Allt sparat"; }, 1500);
 window.addEventListener("beforeunload", e => { if (dirty()){ e.preventDefault(); e.returnValue = ""; } });
@@ -365,7 +365,7 @@ function saveCam(){
 async function save(){
   const rooms = {}; E.bp.model.floorplan.getRooms().forEach(r => { const u = r.getUuid(); if (E.rooms[u] && E.rooms[u].name) rooms[u] = { name: E.rooms[u].name }; });
   E.rooms = rooms;
-  const home = { v: 2, bp: E.bp.model.exportSerialized(), rooms, cam: E.cam, wallH: E.wallH };
+  const home = { v: 2, bp: E.bp.model.exportSerialized(), rooms, cam: E.cam, wallH: E.wallH, building: E.building || {} };
   try {
     const r = await fetch("/api/home", { method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify({ home }) });
     const j = await r.json();
@@ -530,7 +530,7 @@ function drawProps(){
   }
   P.innerHTML = document.body.classList.contains("m2d")
     ? wallCtl() + `<h4>Ritningen</h4><div class="hint">Måtten står på väggarna. När väggarna är klara: gå till Möblera (3D).</div>`
-    : wallCtl() + `<h4>Ingenting markerat</h4><div class="hint">Klicka på en möbel, ett golv eller en vägg för att ändra den.<br><br>Lägg till lampor, Sonos, Blaupunkt och möbler till vänster. Nya saker hamnar mitt i rummet; dra dem dit de ska.<br><br>Tryck <b>Använd den här vinkeln på Nest Hub</b> när vyn ser ut som du vill ha den där.</div>`;
+    : wallCtl() + houseCtl() + `<h4>Ingenting markerat</h4><div class="hint">Klicka på en möbel, ett golv eller en vägg för att ändra den.<br><br>Lägg till lampor, Sonos, Blaupunkt och möbler till vänster. Nya saker hamnar mitt i rummet; dra dem dit de ska.<br><br>Tryck <b>Använd den här vinkeln på Nest Hub</b> när vyn ser ut som du vill ha den där.</div>`;
 }
 // vägghöjden: gäller hela huset, i redigeraren, på /hem och på Nest Hub
 function wallCtl(){
@@ -539,6 +539,15 @@ function wallCtl(){
     <input type="range" min="40" max="250" step="5" value="${v}" oninput="setWallH(+this.value)"></div>
     <div class="pg" style="padding:0;margin-bottom:10px">${[[250, "Hela (250)"], [150, "Halva"], [90, "Låga"], [50, "Bara kanter"]].map(([h, n]) => `<button class="pb${v === h ? " on" : ""}" onclick="setWallH(${h});drawProps()">${n}</button>`).join("")}</div>`;
 }
+// fastigheten runt lägenheten (visas på /hem och Nest Hub)
+function houseCtl(){
+  const b = Object.assign({ floor: 3, floors: 4, show: true }, E.building || {});
+  return `<h4>Huset</h4><div class="hint" style="margin-bottom:8px">Tegelhuset ritas runt lägenheten. Gaveln är väggen med balkongdörren, balkongen hamnar utanför den.</div>
+    <div class="fl"><label><input type="checkbox" ${b.show ? "checked" : ""} onchange="setHouse('show',this.checked)"> Visa huset</label></div>
+    <div class="fl"><label>Min våning</label><input type="number" min="1" max="12" value="${b.floor}" onchange="setHouse('floor',+this.value)"></div>
+    <div class="fl"><label>Våningar i huset</label><input type="number" min="1" max="12" value="${b.floors}" onchange="setHouse('floors',+this.value)"></div>`;
+}
+function setHouse(k, v){ E.building = Object.assign({}, E.building || {}, { [k]: v }); toast("Syns på /hem när du sparat"); }
 function setWallH(v){ E.wallH = v; const l = $("#whv"); if (l) l.textContent = v + " cm"; clearTimeout(setWallH.t); setWallH.t = setTimeout(() => H.applyWallH(E.bp, v), 60); }
 function setExtra(k, v, quiet){ const ex = E.sel.metadata.extra = Object.assign({}, E.sel.metadata.extra || {}); ex[k] = v; if (!quiet) drawPal(); }
 function setRef(i, v){ const ex = E.sel.metadata.extra = Object.assign({}, E.sel.metadata.extra || {}); const r = H.refsOf(ex); r[i] = v; ex.refs = r; delete ex.ref; drawPal(); }

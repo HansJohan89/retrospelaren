@@ -395,6 +395,141 @@ function setupConfig(){
 }
 const EMPTY = { floorplan: { corners: {}, walls: [], wallTextures: [], floorTextures: {}, newFloorTextures: {} }, items: [] };
 
+// ---- fastigheten runt lägenheten: tegelhus i genomskinlig röntgenstil ----
+// gaveln är ytterväggen med balkongdörren (i vardagsrummet), lägenhetens yttersta hörn till höger på gaveln är husets hörn
+const HOUSE = { floor: 3, floors: 4, H: 280, show: true };
+function houseCfg(h){ return Object.assign({}, HOUSE, (h && h.building) || {}); }
+function canvasTex(w, h, draw){ const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d"), w, h);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
+let _htex = null;
+function houseTex(){
+  if (_htex) return _htex;
+  let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  // rött tegel: 100 × 50 cm per ruta
+  const brick = canvasTex(256, 128, (g, w, h) => { g.fillStyle = "#5e4a42"; g.fillRect(0, 0, w, h);
+    for (let r = 0; r < 8; r++) for (let i = -1; i < 5; i++){ const x = i * 64 + (r % 2 ? 32 : 0), l = 30 + rnd() * 9;
+      g.fillStyle = `hsl(${6 + rnd() * 8},${44 + rnd() * 14}%,${l}%)`; g.fillRect(x + 2, r * 16 + 2, 61, 13); } });
+  // mörk stående träpanel: 60 × 100 cm
+  const wood = canvasTex(64, 128, (g, w, h) => { for (let i = 0; i < 4; i++){ g.fillStyle = `hsl(25,${12 + rnd() * 6}%,${14 + rnd() * 5}%)`; g.fillRect(i * 16, 0, 16, h); g.fillStyle = "#0d0b0a"; g.fillRect(i * 16, 0, 2, h); } });
+  // takpannor: 60 × 40 cm
+  const roof = canvasTex(128, 64, (g, w, h) => { g.fillStyle = "#6e2418"; g.fillRect(0, 0, w, h);
+    for (let r = 0; r < 4; r++) for (let i = 0; i < 6; i++){ g.fillStyle = `hsl(${7 + rnd() * 5},58%,${32 + rnd() * 8}%)`; g.fillRect(i * 22 + (r % 2 ? 11 : 0) - 11, r * 16, 20, 13); } });
+  return (_htex = { brick, wood, roof });
+}
+function buildHouse(hem){
+  const sc = hem.bp.model.scene.getScene();
+  if (hem.house){ sc.remove(hem.house.g); hem.house.g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); hem.house = null; }
+  const cfg = houseCfg(hem.home);
+  if (!cfg.show || !hem.home || !hem.home.bp) return;
+  const fp = hem.bp.model.floorplan, corners = fp.getCorners(), walls = fp.getWalls(), rooms = hem.rooms();
+  if (corners.length < 3 || !rooms.length) return;
+  const inRoom = (x, z) => rooms.find(r => pip(x, z, r.corners.map(c => ({ x: c.x, y: c.y }))));
+  // balkongdörren: en dörr i en yttervägg, helst i vardagsrummet
+  let bp; try { bp = JSON.parse(fixUrls(hem.home.bp)); } catch(e){ return; }
+  let best = null;
+  for (const d of (bp.items || []).filter(i => i.item_type === 7 && /door/i.test(i.model_url || ""))){
+    for (const w of walls){
+      const sx = w.getStartX(), sz = w.getStartY(), ex = w.getEndX(), ez = w.getEndY(), dx = ex - sx, dz = ez - sz, len = Math.hypot(dx, dz); if (len < 1) continue;
+      const t = ((d.xpos - sx) * dx + (d.zpos - sz) * dz) / (len * len), dist = Math.abs((d.xpos - sx) * dz - (d.zpos - sz) * dx) / len;
+      if (t < 0 || t > 1 || dist > 25) continue;
+      const nx = dz / len, nz = -dx / len, mx = sx + dx * t, mz = sz + dz * t;
+      const a = inRoom(mx + nx * 30, mz + nz * 30), b = inRoom(mx - nx * 30, mz - nz * 30);
+      if (!!a === !!b) continue;                                    // inte en yttervägg
+      const room = a || b, out = a ? [-nx, -nz] : [nx, nz], score = /vardag/i.test(hem.roomName(room)) ? 2 : 1;
+      if (!best || score > best.score) best = { score, n: out, x: d.xpos, z: d.zpos };
+    }
+  }
+  if (!best) return;
+  const [nx, nz] = best.n, rx = nz, rz = -nx;                       // r = åt höger när man står utanför gaveln och tittar på den
+  let rMin = 1e9, rMax = -1e9, nMin = 1e9, nMax = -1e9;
+  corners.forEach(c => { const pr = c.x * rx + c.y * rz, pn = c.x * nx + c.y * nz; rMin = Math.min(rMin, pr); rMax = Math.max(rMax, pr); nMin = Math.min(nMin, pn); nMax = Math.max(nMax, pn); });
+  rMax += 5; nMax += 5; rMin -= 5; nMin -= 5;
+  const H = cfg.H, fl = Math.max(1, Math.min(cfg.floor, cfg.floors)), FL = Math.max(fl, cfg.floors), HB = 140, BD = 140;
+  const xd = best.x * rx + best.z * rz - rMax;                      // dörren, räknat från husets högra hörn (negativt)
+  const W = cfg.W || Math.max(1400, 2 * (-xd + HB + 35), rMax - rMin + 200), L = cfg.L || Math.max(2400, (nMax - nMin) * 2.6);
+  const ax0 = rMin - rMax, az0 = nMin - nMax;                       // lägenhetens utsträckning i husets ram
+  const yg = (1 - fl) * H, yT = (FL - fl + 1) * H, pitch = Math.tan(27 * Math.PI / 180), yR = yT + W / 2 * pitch, xc = -W / 2;
+  const xR = xd, xL = 2 * xc - xR, pL = Math.min(xL, xR) - HB - 30, pR = Math.max(xL, xR) + HB + 30;
+  const T = houseTex(), bk = { lo: {}, hi: {} };
+  const Qs = (b, k) => bk[b][k] || (bk[b][k] = { p: [], uv: [] }), Ls = (b, k) => bk[b][k] || (bk[b][k] = { l: [] });
+  const bucket = y => y >= H - 1 ? "hi" : "lo";
+  const D3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const quad = (q, a, b, c, d, su, sv) => { const lu = D3(a, b) / (su || 100), lv = D3(a, d) / (sv || 100); q.p.push(...a, ...b, ...c, ...a, ...c, ...d); q.uv.push(0, 0, lu, 0, lu, lv, 0, 0, lu, lv, 0, lv); };
+  const tri = (q, a, b, c, su, sv) => { q.p.push(...a, ...b, ...c); q.uv.push(a[0] / su, a[1] / sv, b[0] / su, b[1] / sv, c[0] / su, c[1] / sv); };
+  const line = (L, a, b) => L.l.push(...a, ...b);
+  const box = (b, k, x0, x1, y0, y1, z0, z1) => { const L = Ls(b, k), P = [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], [x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]];
+    [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]].forEach(([i, j]) => line(L, P[i], P[j])); };
+  // fasaden, delad i under/över lägenhetens tak (det ovanför tonas bort när man zoomar in)
+  const faces = [
+    [[-W, 0], [0, 0]], [[0, 0], [0, -L]], [[0, -L], [-W, -L]], [[-W, -L], [-W, 0]]
+  ];
+  const cut = [[yg - 40, Math.min(H, yT)], [H, yT]].filter(([a, b]) => b > a);
+  for (const [y0, y1] of cut) for (const [[x0, z0], [x1, z1]] of faces) quad(Qs(bucket(y0), "brick"), [x0, y0, z0], [x1, y0, z1], [x1, y1, z1], [x0, y1, z0], 100, 50);
+  // träpanelen bakom gavelbalkongerna och trägavlarna under taket
+  for (const [y0, y1] of cut) quad(Qs(bucket(y0), "wood"), [pL, y0, 1.5], [pR, y0, 1.5], [pR, y1, 1.5], [pL, y1, 1.5], 60, 100);
+  tri(Qs("hi", "wood"), [-W, yT, 1.5], [0, yT, 1.5], [xc, yR, 1.5], 60, 100);
+  tri(Qs("hi", "wood"), [0, yT, -L - 1.5], [-W, yT, -L - 1.5], [xc, yR, -L - 1.5], 60, 100);
+  // taket
+  const oh = 55, ye = yT - oh * pitch, zo = oh;
+  quad(Qs("hi", "roof"), [-W - oh, ye, zo], [xc, yR, zo], [xc, yR, -L - zo], [-W - oh, ye, -L - zo], 60, 40);
+  quad(Qs("hi", "roof"), [oh, ye, zo], [xc, yR, zo], [xc, yR, -L - zo], [oh, ye, -L - zo], 60, 40);
+  const E = Ls("hi", "edge");
+  [[[-W - oh, ye, zo], [xc, yR, zo]], [[oh, ye, zo], [xc, yR, zo]], [[-W - oh, ye, -L - zo], [xc, yR, -L - zo]], [[oh, ye, -L - zo], [xc, yR, -L - zo]],
+   [[xc, yR, zo], [xc, yR, -L - zo]], [[-W - oh, ye, zo], [-W - oh, ye, -L - zo]], [[oh, ye, zo], [oh, ye, -L - zo]]].forEach(([a, b]) => line(E, a, b));
+  // våningskanter och hörn
+  for (let k = 1; k <= FL + 1; k++){ const y = (k - fl) * H, L2 = Ls(bucket(y), "edge"); faces.forEach(([[x0, z0], [x1, z1]]) => line(L2, [x0, y, z0], [x1, y, z1])); }
+  faces.forEach(([[x0, z0]]) => { line(Ls("lo", "edge"), [x0, yg - 40, z0], [x0, Math.min(H, yT), z0]); if (yT > H) line(Ls("hi", "edge"), [x0, H, z0], [x0, yT, z0]); });
+  faces.forEach(([[x0, z0], [x1, z1]]) => line(Ls("lo", "edge"), [x0, yg - 40, z0], [x1, yg - 40, z1]));
+  // fönster (vissa tända)
+  let s = 11; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const win = (y, pts) => { const lit = rnd() < .3, b = bucket(y); quad(Qs(b, lit ? "lit" : "glass"), ...pts, 100, 100); const L2 = Ls(b, "wedge"); pts.forEach((p, i) => line(L2, p, pts[(i + 1) % 4])); };
+  const mine = (k, face, u) => k === fl && ((face === "f" && u >= ax0 - 60) || (face === "r" && u >= az0 - 60));
+  for (let k = 1; k <= FL; k++){
+    const y0 = (k - fl) * H + 90, y1 = y0 + 140;
+    const gx = []; for (let x = -W + 150; x <= pL - 120; x += 300) gx.push(x); for (let x = pR + 120; x <= -150; x += 300) gx.push(x);
+    gx.forEach(x => { if (!mine(k, "f", x)) win(y0, [[x - 62, y0, 1.2], [x + 62, y0, 1.2], [x + 62, y1, 1.2], [x - 62, y1, 1.2]]); });
+    for (let x = -W + 200; x <= -200; x += 330) win(y0, [[x + 62, y0, -L - 1.2], [x - 62, y0, -L - 1.2], [x - 62, y1, -L - 1.2], [x + 62, y1, -L - 1.2]]);
+    for (let z = -190; z >= -L + 190; z -= 380){
+      if (!mine(k, "r", z)) win(y0, [[1.2, y0, z + 62], [1.2, y0, z - 62], [1.2, y1, z - 62], [1.2, y1, z + 62]]);
+      win(y0, [[-W - 1.2, y0, z - 62], [-W - 1.2, y0, z + 62], [-W - 1.2, y1, z + 62], [-W - 1.2, y1, z - 62]]);
+    }
+  }
+  // balkongerna på gaveln: två per våning, din är den högra på din våning
+  for (let k = 1; k <= FL; k++) for (const c of [xL, xR]){
+    const y = (k - fl) * H, me = k === fl && c === xR, b = bucket(y), sk = me ? "mslab" : "slab", rk = me ? "mrail" : "rail", ek = me ? "medge" : "edge";
+    quad(Qs(b, sk), [c - HB, y, 0], [c + HB, y, 0], [c + HB, y, BD], [c - HB, y, BD], 100, 100);
+    quad(Qs(b, sk), [c - HB, y - 18, BD], [c + HB, y - 18, BD], [c + HB, y, BD], [c - HB, y, BD], 100, 100);
+    quad(Qs(b, rk), [c - HB, y, BD], [c + HB, y, BD], [c + HB, y + 105, BD], [c - HB, y + 105, BD], 60, 100);
+    quad(Qs(b, rk), [c - HB, y, 0], [c - HB, y, BD], [c - HB, y + 105, BD], [c - HB, y + 105, 0], 60, 100);
+    quad(Qs(b, rk), [c + HB, y, BD], [c + HB, y, 0], [c + HB, y + 105, 0], [c + HB, y + 105, BD], 60, 100);
+    box(b, ek, c - HB, c + HB, y - 18, y + 105, 0, BD);
+  }
+  // din lägenhet: orange ram (syns när man zoomat ut)
+  box("lo", "apt", ax0, 0, 0, H - 2, az0, 0);
+  // ---- material ----
+  const g = new THREE.Group(), mats = [];
+  const M = { brick: [T.brick, 0xffffff, .05, .5], wood: [T.wood, 0xffffff, .08, .75], roof: [T.roof, 0xffffff, 0, .78], glass: [null, 0x1d2c44, .06, .7], lit: [null, 0xffc46a, .12, .95],
+    slab: [null, 0x8c919b, .08, .6], rail: [T.wood, 0xffffff, .1, .8], mslab: [null, 0xc9b39a, .9, 1], mrail: [T.wood, 0xffffff, .5, .9],
+    edge: [null, 0x9fc0ea, .2, .5, 1], wedge: [null, 0x9fc0ea, .05, .25, 1], medge: [null, 0xf3a43b, .9, 1, 1], apt: [null, 0xf3a43b, .0, .95, 1] };
+  for (const b of ["lo", "hi"]) for (const [k, q] of Object.entries(bk[b])){
+    const [map, color, near, far, isLine] = M[k], geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(isLine ? q.l : q.p, 3));
+    if (!isLine) geo.setAttribute("uv", new THREE.Float32BufferAttribute(q.uv, 2));
+    const m = isLine ? new THREE.LineBasicMaterial({ color, transparent: true, depthWrite: false })
+                     : new THREE.MeshBasicMaterial({ map, color, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const o = isLine ? new THREE.LineSegments(geo, m) : new THREE.Mesh(geo, m);
+    o.renderOrder = isLine ? 3 : 2; o.raycast = () => {};
+    mats.push([m, b === "hi" && !/^m/.test(k) ? 0 : near, far]); g.add(o);
+  }
+  g.matrixAutoUpdate = false;
+  g.matrix.makeBasis(new THREE.Vector3(rx, 0, rz), new THREE.Vector3(0, 1, 0), new THREE.Vector3(nx, 0, nz)).setPosition(rMax * rx + nMax * nx, 0, rMax * rz + nMax * nz);
+  g.matrixWorldNeedsUpdate = true;
+  sc.add(g);
+  const toW = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(g.matrix);
+  hem.house = { g, mats, yg, floor: fl, apt: toW(ax0 / 2, H + 30, az0 / 2), center: toW(xc, (yg + yT) / 2, -L / 2), view: toW(xc + W * .8, yT + W * .5, W * 1.1 + L * .3), size: Math.max(W, L) };
+  if (hem.grid){ hem.grid.position.copy(hem.house.center); hem.grid.position.y = yg - 41; }
+  hem._hfv = null;
+}
 class Hem3D {
   constructor(el, opt){
     css();
@@ -423,15 +558,16 @@ class Hem3D {
       sc.userData.hemTheme = { wall: 0x8892a2, wallEmissive: 0x0e1522, wallEI: .55, filler: 0xa9c2e0, side: 0x2c3646, base: 0x0b111c, floor: 0xb4b0a8 };
       sc.traverse(o => { if (o.isMesh && o.material && o.material.uniforms && o.material.uniforms.topColor) o.visible = false; });
       sc.background = new THREE.Color(0x0b1322);
-      const grid = new THREE.GridHelper(6000, 120, 0x22344e, 0x15233a); grid.position.y = -2; grid.material.transparent = true; grid.material.opacity = .9; sc.add(grid);
+      const grid = this.grid = new THREE.GridHelper(7000, 140, 0x22344e, 0x15233a); grid.position.y = -2; grid.material.transparent = true; grid.material.opacity = .9; sc.add(grid);
     }
+    this.bp.three.controls.maxDistance = 7000;
     if (this.opt.big) this.bp.three.controls.enabled = false;           // Nest Hub: fast vinkel, bara tryck
     this.bp.three.renderer.shadowMap.autoUpdate = false;
     this.bp.model.floorplan.fireOnUpdatedRooms(() => { this.proxies = buildProxies(this.bp, this.proxies); this.shadowsDirty(); });
     this.bp.model.scene.itemLoadedCallbacks.add(it => { it.castShadow = false; applyMats(it); clearTimeout(this._lt); this._lt = setTimeout(() => this.refresh(true), 120); });
     this._wire();
     if (window.ResizeObserver) new ResizeObserver(() => { this.bp.three.updateWindowSize(); this._labels(true); }).observe(el);
-    const tick = () => { this._labels(); this._raf = requestAnimationFrame(tick); };
+    const tick = () => { this._houseFade(); this._labels(); this._raf = requestAnimationFrame(tick); };
     tick();
   }
   shadowsDirty(){ if (this.ok){ this.bp.three.renderer.shadowMap.needsUpdate = true; this.bp.three.needsUpdate(); } }
@@ -463,7 +599,15 @@ class Hem3D {
     this.msg.style.display = "none";
     B.Configuration.setValue(B.configWallHeight, wallH(h));
     try { this.bp.model.loadSerialized(fixUrls(h.bp)); } catch(e){ this.msg.style.display = ""; this.msg.textContent = "Kunde inte läsa planen."; return; }
+    try { buildHouse(this); } catch(e){ console.warn("huset", e); }
     setTimeout(() => this.applyCam(), 80);
+  }
+  // huset tonas fram när man zoomar ut och bort när man är nära lägenheten
+  _houseFade(){
+    const hs = this.house; if (!hs) return;
+    const t = this.bp.three, d = t.camera.position.distanceTo(t.controls.target), f = Math.min(1, Math.max(0, (d - 1100) / 1500)), e = f * f * (3 - 2 * f);
+    if (this._hfv != null && Math.abs(e - this._hfv) < .004) return; this._hfv = e;
+    hs.mats.forEach(([m, a, b]) => { m.opacity = a + (b - a) * e; m.visible = m.opacity > .004; }); t.needsUpdate(); this._labels(true);
   }
   applyCam(){
     if (!this.ok) return;
@@ -553,6 +697,15 @@ class Hem3D {
     const cam = this.bp.three.camera, key = cam.matrixWorld.elements.map(v => v.toFixed(2)).join() + this.gl.clientWidth + "x" + this.gl.clientHeight;
     if (!force && key === this._lk) return; this._lk = key;
     const t = this.bp.three, out = [];
+    // långt ute (hela huset): en etikett för lägenheten i stället för rummen och ikonerna
+    if (this.house && this._hfv > .55){
+      const p = t.projectVector(this.house.apt.clone(), true), ids = [...new Set(this.rooms().flatMap(r => this.lampIdsIn(r)))], on = ids.filter(id => this.lampState(id).on).length;
+      const sub = "Våning " + this.house.floor + (ids.length ? " · " + (on ? on + " av " + ids.length + " tänd" + (on > 1 ? "a" : "") : "släckt") : "");
+      const html = `<div class="h3-l" style="left:${p.x.toFixed(0)}px;top:${p.y.toFixed(0)}px">Hemma<small class="${on ? "on" : ""}">${esc(sub)}</small></div>`;
+      this._marks = []; if (this._llh !== ""){ this._llh = ""; this.lines.innerHTML = ""; }
+      if (html !== this._lh){ this._lh = html; this.lab.innerHTML = html; }
+      this._tabs(); return;
+    }
     for (const r of this.rooms()){
       const name = this.roomName(r); if (!name) continue;
       const pts = r.corners; let x = 0, z = 0; pts.forEach(c => { x += c.x; z += c.y; }); x /= pts.length; z /= pts.length;
@@ -637,7 +790,7 @@ class Hem3D {
   _tabs(){
     if (this.opt.tabs === false) return;
     const rs = this.rooms().map(r => [r.getUuid(), this.roomName(r)]).filter(x => x[1]);
-    const html = rs.length ? `<button data-r="" class="${!this._room ? "on" : ""}">Hela huset</button>` + rs.map(([u, n]) => `<button data-r="${esc(u)}" class="${this._room === u ? "on" : ""}">${esc(n)}</button>`).join("") : "";
+    const html = rs.length ? (this.house ? `<button data-r="__hus" class="${this._room === "__hus" ? "on" : ""}">Huset</button>` : "") + `<button data-r="" class="${!this._room ? "on" : ""}">${this.house ? "Lägenheten" : "Hela huset"}</button>` + rs.map(([u, n]) => `<button data-r="${esc(u)}" class="${this._room === u ? "on" : ""}">${esc(n)}</button>`).join("") : "";
     if (html !== this._th){ this._th = html; this.tabs.innerHTML = html; this.tabs.style.display = html ? "" : "none"; }
   }
   // kameran glider in till ett rum (eller tillbaka till hela huset)
@@ -645,7 +798,8 @@ class Hem3D {
     const t = this.bp.three, cam = t.camera, ctl = t.controls;
     this._room = uuid || ""; this._th = null; this._tabs();
     let tgt, pos;
-    if (!uuid){
+    if (uuid === "__hus" && this.house){ tgt = this.house.center.clone(); pos = this.house.view.clone(); }
+    else if (!uuid){
       const c = this.home && this.home.cam;
       if (c && c.pos){ tgt = new THREE.Vector3(...c.target); pos = new THREE.Vector3(...c.pos); }
       else { const ctr = this.bp.model.floorplan.getCenter(), size = this.bp.model.floorplan.getSize(), d = Math.max(size.x, size.z, 300); tgt = new THREE.Vector3(ctr.x, 0, ctr.z); pos = new THREE.Vector3(ctr.x, d * 1.05, ctr.z + d * .62); }
