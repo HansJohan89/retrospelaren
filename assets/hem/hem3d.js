@@ -173,14 +173,16 @@ function cellGlow(it, pts, states){
       const beam = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 13, C - 4, 20, 1, true), add(T.beam)); beam.position.y = -(C - 4) / 2; g.add(beam);
       const pool = new THREE.Mesh(new THREE.PlaneGeometry(C - 1, D - 3), add(T.radial)); pool.rotation.x = -Math.PI / 2; pool.position.set(0, -(C - 3.5), -p[2]); g.add(pool);
       const back = new THREE.Mesh(new THREE.PlaneGeometry(C - 1, C - 1), add(T.radial)); back.position.set(0, -(C - 3) / 2, -p[2] - (D / 2 - 1.2)); g.add(back);
-      g.userData.mats = [beam.material, pool.material, back.material]; it.add(g); return g;
+      // skenet som läcker ut genom framsidan
+      const halo = new THREE.Mesh(new THREE.PlaneGeometry(C * 1.9, C * 1.9), add(T.radial)); halo.position.set(0, -(C - 3) / 2, -p[2] + D / 2 + 1.5); g.add(halo);
+      g.userData.mats = [beam.material, pool.material, back.material, halo.material]; it.add(g); return g;
     });
   }
   const inv = new THREE.Vector3(1 / (it.scale.x || 1), 1 / (it.scale.y || 1), 1 / (it.scale.z || 1));
   it._cells.forEach((g, i) => {
     const s = states[i]; g.scale.copy(inv); g.visible = !!(s && s.on);
-    if (g.visible){ const dim = Math.max(5, s.dim || 100) / 100, [b, f, k] = g.userData.mats;
-      [b, f, k].forEach(m => m.color.set(s.col)); b.opacity = .35 * dim; f.opacity = .9 * dim; k.opacity = .55 * dim; }
+    if (g.visible){ const dim = Math.max(5, s.dim || 100) / 100, [b, f, k, h] = g.userData.mats;
+      [b, f, k, h].forEach(m => m.color.set(s.col)); b.opacity = .35 * dim; f.opacity = .9 * dim; k.opacity = .55 * dim; h.opacity = .22 * dim; }
   });
 }
 function groupOf(spec){ return spec[spec.length - 1]; }
@@ -415,7 +417,7 @@ class Hem3D {
         if (L) L.lights.forEach(l => { if (!l) return; sc.remove(l); if (l.target) sc.remove(l.target); });
         // spottar: riktat ljus (kägla), facken: kort räckvidd, övriga: ljus åt alla håll
         const lights = pts.map((_, i) => { if (!act[i]) return null;
-          const l = aim ? new THREE.SpotLight(0xffffff, 0, 900, .5, .55, 1.2) : cells ? new THREE.PointLight(0xffffff, 0, 45, 1.5) : new THREE.PointLight(0xffffff, 0, 700, 1.25);
+          const l = aim ? new THREE.SpotLight(0xffffff, 0, 900, .5, .55, 1.2) : cells ? new THREE.PointLight(0xffffff, 0, 130, 1.4) : new THREE.PointLight(0xffffff, 0, 700, 1.25);
           l.userData.cell = cells; sc.add(l); if (aim) sc.add(l.target); return l; });
         const mats = (Array.isArray(it.material) ? it.material : [it.material]).map(m => m.clone());
         it.material = Array.isArray(it.material) ? mats : mats[0];
@@ -425,9 +427,11 @@ class Hem3D {
       pts.forEach((q, i) => {
         const l = L.lights[i], s = states[i], dim = Math.max(5, s.dim || 100) / 100;
         if (!l) return;
-        l.position.copy(q.p);
+        // fackens ljus sitter strax framför hyllan: lyser upp golvet och framsidan utan att lysa in i grannfacken
+        if (cells){ const lp = lampPts(lampSpec(ex.sort))[i]; l.position.copy(it.localToWorld(new THREE.Vector3(lp[0], lp[1] - 15, 45))); }
+        else l.position.copy(q.p);
         if (aim){ l.target.position.copy(q.p).addScaledVector(q.d, 200); l.target.updateMatrixWorld(); }
-        if (s.on){ anyOn = true; l.color.set(s.col); l.intensity = (aim ? 2.2 : cells ? .04 : ex.sort === "ljuslist" || ex.sort === "list" ? .5 : pts.length > 1 ? .55 : 1) * dim * 3200; }
+        if (s.on){ anyOn = true; l.color.set(s.col); l.intensity = (aim ? 2.2 : cells ? .09 : ex.sort === "ljuslist" || ex.sort === "list" ? .5 : pts.length > 1 ? .55 : 1) * dim * 3200; }
         else l.intensity = 0;
         // spotten lyser i lampans färg
         if (aim && heads[i]){ const m = heads[i].userData.lens; if (s.on){ m.emissive.set(s.col); m.emissiveIntensity = .5 + .5 * dim; } else m.emissive.set(0x000000); }

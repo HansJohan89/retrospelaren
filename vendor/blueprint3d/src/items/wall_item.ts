@@ -111,7 +111,8 @@ export abstract class WallItem extends Item {
     } else {
       this.backVisible = visible
     }
-    this.visible = (this.frontVisible || this.backVisible) && !(this as any).hemHidden
+    // Hemmet: bara dörrar och fönster (som sitter i väggen) döljs med väggen; möbler mot väggen och saker på väggen syns alltid
+    this.visible = (!this.addToWall || this.frontVisible || this.backVisible) && !(this as any).hemHidden
   }
 
   /** */

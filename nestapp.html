@@ -396,7 +396,7 @@ function hpScript(src){ return new Promise((res, rej) => { const s = document.cr
 function hpInit(){
   if (HP) return HP;
   if (!hpLoading){ hpLoading = true;
-    hpScript("/assets/hem/bp3d.js?v=4").then(() => hpScript("/assets/hem/hem3d.js?v=9")).then(() => {
+    hpScript("/assets/hem/bp3d.js?v=5").then(() => hpScript("/assets/hem/hem3d.js?v=10")).then(() => {
       HP = new Hem3D($("#hpEl"), { big: true, send, toast, data: () => ({ st: D.st, rooms: D.rooms, vals: D.vals }) });
       loadHome(); render(true);
     }).catch(() => { hpLoading = false; toast("Kunde inte hämta 3D-planen"); }); }
