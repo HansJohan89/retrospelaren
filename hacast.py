@@ -254,9 +254,6 @@ def session(handler):
                 if t == "ping":
                     _send(sock, {"id": mid, "type": "pong"})
                     continue
-                if seen < 40:
-                    seen += 1
-                    _log("ws: " + t)
                 result, events = _answer(t, m, base)
                 _send(sock, {"id": mid, "type": "result", "success": True, "result": result})
                 for ev in events:
