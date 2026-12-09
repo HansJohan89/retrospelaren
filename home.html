@@ -127,6 +127,7 @@ body.m3d .cvhint{display:none}
     <span class="edonly only3d"><button class="hb" onclick="saveCam()">Använd den här vinkeln på Nest Hub</button></span>
     <span class="sp"></span>
     <span class="st edonly" id="edSt"></span>
+    <button class="hb edonly" id="snapB" onclick="toggleSnap()" title="Möbler som dras nära en vägg ställs mot den och vänds rätt">Fäst mot väggar: av</button>
     <button class="hb pri edonly" onclick="save()">Spara</button>
     <button class="hb edonly" onclick="editMode(false)">Klar</button>
     <button class="hb viewonly" onclick="resetCam()">Visa allt</button>
@@ -146,7 +147,7 @@ body.m3d .cvhint{display:none}
 </div>
 <div id="toast"></div>
 <div id="scrModal" onclick="if(event.target===this)this.classList.remove('on')"><div class="sm-in"><div class="sm-h"><b>TV, filmer och sport</b><span id="scrNote"></span><button class="hb" onclick="$('#scrModal').classList.remove('on')">Stäng</button></div><div class="sm-body"><iframe id="scrFrame" title="TV"></iframe></div></div></div>
-<script src="/assets/hem/bp3d.js?v=10"></script>
+<script src="/assets/hem/bp3d.js?v=11"></script>
 <script src="/assets/hem/hemhus.js?v=10"></script>
 <script src="/assets/hem/hem3d.js?v=30"></script>
 <script>
@@ -552,6 +553,8 @@ function houseCtl(){
 }
 function setHouse(k, v){ E.building = Object.assign({}, E.building || {}, { [k]: v }); toast("Syns på /hem när du sparat"); }
 function setWallH(v){ E.wallH = v; const l = $("#whv"); if (l) l.textContent = v + " cm"; clearTimeout(setWallH.t); setWallH.t = setTimeout(() => H.applyWallH(E.bp, v), 60); }
+function toggleSnap(){ window.HEM_SNAP = !window.HEM_SNAP; try { localStorage.setItem("hemSnap", window.HEM_SNAP ? "1" : ""); } catch(e){} $("#snapB").textContent = "Fäst mot väggar: " + (window.HEM_SNAP ? "på" : "av"); $("#snapB").classList.toggle("on", !!window.HEM_SNAP); }
+try { if (localStorage.getItem("hemSnap")) setTimeout(toggleSnap, 0); } catch(e){}
 function setExtra(k, v, quiet){ const ex = E.sel.metadata.extra = Object.assign({}, E.sel.metadata.extra || {}); ex[k] = v; if (!quiet) drawPal(); }
 function setRef(i, v){ const ex = E.sel.metadata.extra = Object.assign({}, E.sel.metadata.extra || {}); const r = H.refsOf(ex); r[i] = v; ex.refs = r; delete ex.ref; drawPal(); }
 // kubhylla: en drivare för alla fack med spot, och vilka fack som har spot

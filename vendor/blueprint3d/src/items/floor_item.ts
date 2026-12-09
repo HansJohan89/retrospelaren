@@ -59,6 +59,13 @@ export abstract class FloorItem extends Item {
       const releaseThreshold = 30 // 30cm to release from wall
       const snapThreshold = Configuration.getNumericValue(configSnapToWallDistance)
 
+      // Hemmet: att fästa mot väggar är avstängt som standard (sakerna låste sig och vreds om).
+      // Slås på med window.HEM_SNAP = true (knappen "Fäst mot väggar" i redigeraren).
+      if (!(window as any).HEM_SNAP) {
+        this.snappedWallEdge = null
+        this.position.copy(vec3)
+        return
+      }
       // If already snapped to a wall, check if we should maintain it
       if (this.snappedWallEdge) {
         const distanceToSnappedWall = this.snappedWallEdge.distanceTo(vec3.x, vec3.z)
@@ -120,9 +127,10 @@ export abstract class FloorItem extends Item {
     const rooms = this.model.floorplan.getRooms()
     let isInARoom = false
     for (let i = 0; i < rooms.length; i++) {
+      // Hemmet: räcker att mitten står i ett rum, så saker kan ställas tätt mot väggen och i dörröppningar
       if (
         Utils.pointInPolygon(vec3.x, vec3.z, rooms[i].interiorCorners) &&
-        !Utils.polygonPolygonIntersect(corners, rooms[i].interiorCorners)
+        ((window as any).HEM_SNAP ? !Utils.polygonPolygonIntersect(corners, rooms[i].interiorCorners) : true)
       ) {
         isInARoom = true
       }

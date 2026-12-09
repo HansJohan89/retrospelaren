@@ -7,7 +7,6 @@ import { FloorItem } from './floor_item'
 import { InWallFloorItem } from './in_wall_floor_item'
 import { InWallItem } from './in_wall_item'
 import { OnFloorItem } from './on_floor_item'
-import { WallFloorItem } from './wall_floor_item'
 import { WallItem } from './wall_item'
 
 /** Item constructor type */
@@ -28,7 +27,7 @@ const item_types: Record<number, ItemConstructor> = {
   3: InWallItem,
   7: InWallFloorItem,
   8: OnFloorItem,
-  9: WallFloorItem,
+  9: FloorItem as any, // Hemmet: möbler mot väggen (hyllor, skåp) går också att ställa fritt (förr WallFloorItem)
   10: CornerItem
 }
 
