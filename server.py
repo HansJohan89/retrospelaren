@@ -285,6 +285,14 @@ def live_bump():
 NEST_BEAT = {"at": 0.0}
 SCREEN_BEAT = {"at": time.time()}         # när Blaupunkt-sidan på Pi:n senast hörde av sig (hubben startar om Chromium annars)           # när appen på Nest Hub senast hörde av sig (hubben kollar att den syns)
 HUB_LOG = []                      # senaste raderna från hubbens och skärmens logg (se /api/hublog)
+
+
+def _hacast_log(msg):
+    HUB_LOG.append("nest: %s %s" % (time.strftime("%H:%M:%S"), msg))
+    del HUB_LOG[:-400]
+
+
+hacast.LOG = _hacast_log
 PLEX_LIST = {}                    # filmtips från Plex, skickade av hubben (bara i minnet)
 
 # ---- Plex direkt från servern ----
@@ -1800,6 +1808,9 @@ class Handler(SimpleHTTPRequestHandler):
                 return hacast.card_js(self)
             if path == "/nestapp":
                 # appen på Nest Hub (inuti Home Assistants Cast-mottagare): styra går, ändra konfigurationen inte
+                ua = self.headers.get("User-Agent") or ""
+                if "CrKey" in ua or "Fuchsia" in ua:
+                    _hacast_log("Nest Hub hämtar /nestapp (%s)" % ua[:110])
                 self.path = "/nestapp.html"
                 return super().do_GET()
             if path == "/api/sp/status":

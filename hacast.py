@@ -22,6 +22,15 @@ HA_VERSION = "2026.11.0"
 REFRESH_TOKEN = "blaupunkt-nest"            # inte hemlig: inget här ger mer än det som redan är öppet
 TOKENS = {}                                 # åtkomstnyckel -> när den slutar gälla
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+LOG = None                                  # sätts av servern: felsökning av mottagaren i hubbloggen
+
+
+def _log(msg):
+    try:
+        if LOG:
+            LOG(msg)
+    except Exception:
+        pass
 
 
 def base_url(handler):
@@ -74,6 +83,7 @@ def token(handler, body):
 
 def card_js(handler):
     base = base_url(handler)
+    _log("mottagaren hämtar nest-card.js")
     js = r"""
 // Blaupunkt på Nest Hub: ett Lovelace-kort som lägger appen över hela skärmen.
 class BlaupunktNest extends HTMLElement {
@@ -218,7 +228,9 @@ def session(handler):
     base = base_url(handler)
     try:
         _send(sock, {"type": "auth_required", "ha_version": HA_VERSION})
+        _log("mottagaren kopplar upp (%s)" % (handler.headers.get("User-Agent") or "-")[:90])
         authed = False
+        seen = 0
         while True:
             raw = _recv(f, sock)
             if raw is None:
@@ -234,6 +246,7 @@ def session(handler):
                         authed = True
                         _send(sock, {"type": "auth_ok", "ha_version": HA_VERSION})
                     else:
+                        _log("mottagaren: ogiltig nyckel")
                         _send(sock, {"type": "auth_invalid", "message": "Invalid access token"})
                         return
                     continue
@@ -241,6 +254,9 @@ def session(handler):
                 if t == "ping":
                     _send(sock, {"id": mid, "type": "pong"})
                     continue
+                if seen < 40:
+                    seen += 1
+                    _log("ws: " + t)
                 result, events = _answer(t, m, base)
                 _send(sock, {"id": mid, "type": "result", "success": True, "result": result})
                 for ev in events:
