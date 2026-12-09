@@ -598,6 +598,7 @@ class Hem3D {
   // detaljerade möbler (Poly Haven, CC0) läggs i stället för de enkla modellerna, i samma storlek och plats
   _detail(it){
     const stem = ((it.metadata.modelUrl || "").split("/").pop() || "").replace(/\.glb$/, ""), hit = PH_MAP.find(([re]) => re.test(stem));
+    if (this.opt.lite) return;   // Nest Hub: enkla modeller
     if (this.hus && window.HemHus && !(it.metadata.extra && it.metadata.extra.dev)) window.HemHus.detailMats(it);
     if (!hit || it._ph) return; it._ph = true; const pid = hit[1], url = /^glam/.test(pid) ? A + pid + ".glb" : `/assets/ph/${pid}/${pid}_1k.gltf`;
     (PH_CACHE[pid] = PH_CACHE[pid] || new Promise((res, rej) => new B.GLTFLoader().load(url, g => res(g.scene), undefined, rej)))
@@ -647,7 +648,7 @@ class Hem3D {
     try { this.bp.model.loadSerialized(fixUrls(h.bp)); } catch(e){ this.msg.style.display = ""; this.msg.textContent = "Kunde inte läsa planen."; return; }
     if (this.hus){ this.hus.dispose(); this.hus = null; }
     if (want) try {
-      this.hus = window.HemHus.build(this, { facade: false, floor: hc.floor, floors: hc.floors || 4, facing: hc.facing || "O", quality: this.opt.big ? 0 : 1 });
+      this.hus = window.HemHus.build(this, { facade: false, floor: hc.floor, floors: hc.floors || 4, facing: hc.facing || "O", quality: this.opt.lite ? 0 : 1 });
       if (this.hus){ this.hus.setTime(new Date()); this._wallHeights(); this._proxiesOff(); }
     } catch(e){ console.warn("huset", e); this.hus = null; }
     if (this.grid) this.grid.visible = !this.hus;
@@ -656,7 +657,7 @@ class Hem3D {
   // utseendet på väggar och golv: verklig puts och golv när huset visas, annars röntgenstilen
   _husTheme(on){
     const sc = this.bp.model.scene.getScene();
-    if (on){ const T = window.HemHus.textures(); sc.userData.hemTheme = { pbr: true, wall: 0xf1ede6, wallN: T.plasterN, filler: 0xddd7cd, side: 0xc9c1b5, base: 0x1a1a1a, floor: 0xffffff, extTex: T.brick, extColor: 0xffffff }; }
+    if (on){ const T = window.HemHus.textures(); sc.userData.hemTheme = this.opt.lite ? { wall: 0xf1ede6, wallEmissive: 0x6f6b64, wallEI: .55, filler: 0xddd7cd, side: 0xc9c1b5, base: 0x1a1a1a, floor: 0xffffff, extTex: T.brick, extColor: 0xffffff } : { pbr: true, wall: 0xf1ede6, wallN: T.plasterN, filler: 0xddd7cd, side: 0xc9c1b5, base: 0x1a1a1a, floor: 0xffffff, extTex: T.brick, extColor: 0xffffff }; }
     else if (this.dark) sc.userData.hemTheme = { wall: 0x8892a2, wallEmissive: 0x0e1522, wallEI: .55, filler: 0xa9c2e0, side: 0x2c3646, base: 0x0b111c, floor: 0xb4b0a8 };
     else sc.userData.hemTheme = {};
     if (!on){ const r = this.bp.three.renderer; r.toneMapping = THREE.NoToneMapping; sc.environment = null; }
@@ -719,7 +720,7 @@ class Hem3D {
     const changed = sig !== this.sigv; this.sigv = sig;
     const sc = this.bp.model.scene.getScene();
     if (this.hus) this._hideOnWalls(); else hideTall(this.bp, wallH(this.home));
-    if (this.hus && this._bbn !== its.length){ this._bbn = its.length; this._bb = window.HemHus.baseboards(this, this._bb); }
+    if (this.hus && !this.opt.lite && this._bbn !== its.length){ this._bbn = its.length; this._bb = window.HemHus.baseboards(this, this._bb); }
     let anyOn = false;
     for (const it of its){
       const ex = it.metadata.extra; if (!ex || ex.dev !== "lamp") continue;
@@ -768,11 +769,11 @@ class Hem3D {
     let ns = 0;
     for (const L of this.lights.values()) L.lights.forEach(l => {
       if (!l) return;
-      const want = !l.userData.cell && ns++ < MAX_SHADOW;
+      const want = !this.opt.lite && !l.userData.cell && ns++ < MAX_SHADOW;
       if (l.castShadow !== want){ l.castShadow = want; l.shadow.mapSize.set(512, 512); l.shadow.bias = -0.0008; l.shadow.normalBias = 0; l.shadow.camera.near = 4; l.shadow.camera.far = 900; }
     });
     this.shadowsDirty();
-    if (this.hemi) this.hemi.intensity = this.hus ? .15 : this.dark ? (anyOn ? .55 : .9) : (anyOn ? 1.0 : 1.6);
+    if (this.hemi) this.hemi.intensity = this.hus ? (this.opt.lite ? .5 : .15) : this.dark ? (anyOn ? .55 : .9) : (anyOn ? 1.0 : 1.6);
     if (this.sun) this.sun.intensity = this.hus ? 0 : this.dark ? .22 : .45;
     this.bp.three.needsUpdate();
     this._labels(true);

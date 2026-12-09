@@ -89,12 +89,15 @@ export class Main {
   private init(): void {
     this.domElement = this.element // Container
     this.camera = new THREE.PerspectiveCamera(45, 1, 1, 10000)
+    // Hemmet: lätt läge för svaga skärmar (Nest Hub) – ingen kantutjämning, inga skuggor
+    const lite = !!(window as any).HEM_LITE
     this.renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      preserveDrawingBuffer: true // required to support .toDataURL()
+      antialias: !lite,
+      preserveDrawingBuffer: !lite, // required to support .toDataURL()
+      powerPreference: lite ? 'low-power' : 'default'
     })
     this.renderer.autoClear = false
-    this.renderer.shadowMap.enabled = true
+    this.renderer.shadowMap.enabled = !lite
     this.renderer.shadowMap.type = THREE.PCFShadowMap // Optimized: PCFShadowMap is faster than PCFSoftShadowMap
     // Fix color space for proper color saturation (matching legacy behavior)
     this.renderer.outputColorSpace = THREE.SRGBColorSpace

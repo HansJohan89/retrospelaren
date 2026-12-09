@@ -351,10 +351,10 @@ function build(hem, cfg){
     im.castShadow = im.receiveShadow = true; g.add(im); }
   // ===== ljus: solen efter klockan, himmel, månljus =====
   const sun = new THREE.DirectionalLight(0xffffff, 1), sunT = new THREE.Object3D(); sunT.position.set(ax0 / 2, 0, az0 / 2); g.add(sunT); sun.target = sunT; g.add(sun);
-  sun.castShadow = true; const sz = cfg.quality > 0 ? 2048 : 1024; sun.shadow.mapSize.set(sz, sz);
+  sun.castShadow = cfg.quality > 0; const sz = cfg.quality > 0 ? 2048 : 1024; sun.shadow.mapSize.set(sz, sz);
   Object.assign(sun.shadow.camera, { left: -1400, right: 1400, top: 1400, bottom: -1400, near: 100, far: 6000 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 1.5; sun.shadow.camera.updateProjectionMatrix();
   const hemiL = new THREE.HemisphereLight(0xa9c0e0, 0x3b2f24, .5); g.add(hemiL);
-  const env = envMap(renderer); sc.environment = env;
+  const env = cfg.quality > 0 ? envMap(renderer) : null; sc.environment = env;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   // gaveln vetter åt "facing": husets +z pekar dit, +x är 90° moturs från det (åt vänster sett utifrån? nej: höger när man tittar på gaveln)
   const face = (FACING[cfg.facing] ?? +cfg.facing ?? 90) * Math.PI / 180;
