@@ -147,9 +147,9 @@ body.m3d .cvhint{display:none}
 </div>
 <div id="toast"></div>
 <div id="scrModal" onclick="if(event.target===this)this.classList.remove('on')"><div class="sm-in"><div class="sm-h"><b>TV, filmer och sport</b><span id="scrNote"></span><button class="hb" onclick="$('#scrModal').classList.remove('on')">Stäng</button></div><div class="sm-body"><iframe id="scrFrame" title="TV"></iframe></div></div></div>
-<script src="/assets/hem/bp3d.js?v=12"></script>
+<script src="/assets/hem/bp3d.js?v=13"></script>
 <script src="/assets/hem/hemhus.js?v=10"></script>
-<script src="/assets/hem/hem3d.js?v=30"></script>
+<script src="/assets/hem/hem3d.js?v=31"></script>
 <script>
 "use strict";
 const $ = s => document.querySelector(s);
@@ -411,7 +411,7 @@ function lampSelect(){
   const groups = {}; Object.entries(H.LAMPS).forEach(([k, v]) => (groups[H.groupOf(v)] = groups[H.groupOf(v)] || []).push([k, v[0]]));
   return `<select onchange="E.sort=this.value">${Object.entries(groups).map(([g, l]) => `<optgroup label="${esc(g)}">${l.map(([k, n]) => `<option value="${k}"${E.sort === k ? " selected" : ""}>${esc(n)}</option>`).join("")}</optgroup>`).join("")}</select>`;
 }
-function addSpeaker(room){ addEntry(H.SPEAKERS[E.spk], { dev: "speaker", ref: room, sort: E.spk }); }
+function addSpeaker(room){ if (E.spk === "symfonisk-lampa") return addEntry(H.SPEAKERS[E.spk], { dev: "lamp", refs: [], sort: "b-symfonisk", name: "", spk: room }); addEntry(H.SPEAKERS[E.spk], { dev: "speaker", ref: room, sort: E.spk }); }
 function addSpecial(k){ addEntry(H.SPECIAL[k], { dev: k, ref: k === "blaupunkt" ? ((D.st.speakers || []).find(s => /vardag/i.test(s)) || "") : "" }); }
 
 // ---------- vänsterpanelen ----------
@@ -445,7 +445,7 @@ function drawPal(){
     <details><summary>Sonos</summary>
       <div style="padding:0 10px 6px"><div class="fl"><label>Sort</label><select onchange="E.spk=this.value">${Object.entries(H.SPEAKERS).map(([k, v]) => `<option value="${k}"${E.spk === k ? " selected" : ""}>${v[0]}</option>`).join("")}</select></div></div>
       <div class="pg">${(D.st.speakers || []).map(s => `<button class="pb" onclick="addSpeaker(${esc(JSON.stringify(s))})">＋ ${esc(s)}</button>`).join("")}</div>
-      <div class="hint" style="padding:0 10px 8px">Samma rum kan läggas till flera gånger (t.ex. Arc och två Symfonisk).</div></details>
+      <div class="hint" style="padding:0 10px 8px">Samma rum kan läggas till flera gånger (t.ex. Arc och två Symfonisk). Symfonisk-lampan blir både lampa och högtalare: koppla lampan under "Lampor i systemet" när den är vald.</div></details>
     <details open><summary>Blaupunkt och Nest Hub</summary><div class="pg">
       <button class="pb${has("blaupunkt") ? " done" : ""}" onclick="addSpecial('blaupunkt')">＋ Blaupunkt-skåpet</button><button class="pb${has("nesthub") ? " done" : ""}" onclick="addSpecial('nesthub')">＋ Nest Hub</button></div></details>
     <label class="hint" style="display:flex;gap:8px;align-items:center;margin:10px 0"><input type="checkbox" id="autoStack" ${E.autoStack !== false ? "checked" : ""} onchange="E.autoStack=this.checked"> Ställ saker på möbler automatiskt när du drar dem dit (bordslampor, en kubhylla på en annan)</label>

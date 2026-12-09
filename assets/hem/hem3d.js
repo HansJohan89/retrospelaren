@@ -122,7 +122,7 @@ const LAMPS = {
 const LAMP_ALIAS = { tak: "p-kon", kupa: "p-kupa", spot: "spot-3", golv: "k-lampRoundFloor", golv2: "k-lampSquareFloor", bord: "k-lampRoundTable", bord2: "k-lampSquareTable", vagg: "k-lampWall", list: "ljuslist",
   taklampa: "p-kon", "taklampa-kupa": "p-kupa", spotlist: "spot-3" };
 const SPEAKERS = {
-  symfonisk: ["Symfonisk (bokhylla)", "symfonisk", 1, "s", 1], soundbar: ["Soundbar (Arc)", "soundbar", 9, "s", 1],
+  symfonisk: ["Symfonisk (bokhylla)", "symfonisk", 1, "s", 1], "symfonisk-lampa": ["Symfonisk-lampa (lampa + högtalare)", "b-symfonisk", 1, "s", 1], soundbar: ["Soundbar (Arc)", "soundbar", 9, "s", 1],
   golv: ["Golvhögtalare", "k-speaker", 1, "h", 100, .636], liten: ["Liten högtalare", "k-speakerSmall", 1, "h", 40, .298]
 };
 const SPECIAL = { blaupunkt: ["Blaupunkt-skåpet", "blaupunkt", 9, "s", 1], nesthub: ["Nest Hub", "nesthub", 1, "s", 1] };
@@ -585,7 +585,7 @@ class Hem3D {
     el.classList.toggle("h3-light", !this.dark);
     el.innerHTML = `<div class="h3-gl"></div><svg class="h3-lines"></svg><div class="h3-lab"></div><div class="h3-tabs" style="display:none"></div>${this.opt.big ? "" : `<div class="h3-hint">Dra för att vrida · scrolla för att zooma · tryck på en ikon</div>`}<div class="h3-msg" style="display:none"></div>`;
     this.gl = el.querySelector(".h3-gl"); this.lab = el.querySelector(".h3-lab"); this.msg = el.querySelector(".h3-msg"); this.lines = el.querySelector(".h3-lines"); this.tabs = el.querySelector(".h3-tabs");
-    this.lab.addEventListener("pointerup", e => { const m = e.target.closest(".h3-mk"); if (m){ e.stopPropagation(); this._markTap(m.dataset.i); } });
+    this.lab.addEventListener("pointerup", e => { const m = e.target.closest(".h3-mk"); if (m){ e.stopPropagation(); if (m.dataset.mu) this.musicSheet(m.dataset.mu); else this._markTap(m.dataset.i); } });
     this.tabs.addEventListener("click", e => { const b = e.target.closest("button"); if (b) this.flyTo(b.dataset.r || ""); });
     setupConfig();
     this.bp = new B.Blueprint3d({ threeElement: this.gl, widget: true, enableWheelZoom: !this.opt.big, main: { resize: false, spin: false } });
@@ -836,14 +836,17 @@ class Hem3D {
         const refs = [...new Set(refsOf(ex).filter(id => this.lamp(id)))], st = refs.map(id => this.lampState(id)), onS = st.find(x => x.on);
         const outlet = refs.length && refs.every(id => (this.lamp(id) || {}).outlet);
         icon = outlet ? "plug" : "bulb";
-        if (onS){ cls = "on"; col = outlet ? tintOf(ex) : onS.col; } else if (ex.spk && this.speakerNow(ex.spk).playing){ cls = "play"; icon = "note"; }
+        if (onS){ cls = "on"; col = outlet ? tintOf(ex) : onS.col; }
       } else if (ex.dev === "speaker"){ icon = "note"; if (ex.ref && this.speakerNow(ex.ref).playing) cls = "play"; }
       else if (ex.dev === "blaupunkt"){ icon = "tv"; const v = this.data().vals; if (v.screen === "on") { cls = "on"; col = "#7fb6ff"; } else if (ex.ref && this.speakerNow(ex.ref).playing) cls = "play"; }
       else { icon = "proj"; }
       if (!cls) cls = "dim";
       const i = this._marks.push(it) - 1;
       if (cls !== "dim") lines.push(`<line x1="${m.x.toFixed(1)}" y1="${m.y.toFixed(1)}" x2="${a.x.toFixed(1)}" y2="${a.y.toFixed(1)}" stroke="${col || (this.dark ? "#7f97b8" : "#5a6472")}" stroke-width="1.3" stroke-opacity=".8"/><circle cx="${a.x.toFixed(1)}" cy="${a.y.toFixed(1)}" r="2.6" fill="${col || (this.dark ? "#9fb3cf" : "#5a6472")}"/>`);
-      out.push(`<div class="h3-mk ${cls}" data-i="${i}" style="left:${m.x.toFixed(0)}px;top:${m.y.toFixed(0)}px${col ? ";--c:" + col : ""}"><svg viewBox="0 0 24 24"><path d="${ICONS[icon]}"/></svg></div>`);
+      const dx = ex.dev === "lamp" && ex.spk ? (this.opt.big ? 26 : 21) : 0;     // lampa med inbyggd Sonos-högtalare: lampa + högtalare bredvid varandra
+      out.push(`<div class="h3-mk ${cls}" data-i="${i}" style="left:${(m.x - dx).toFixed(0)}px;top:${m.y.toFixed(0)}px${col ? ";--c:" + col : ""}"><svg viewBox="0 0 24 24"><path d="${ICONS[icon]}"/></svg></div>`);
+      if (dx){ const pl = this.speakerNow(ex.spk).playing;
+        out.push(`<div class="h3-mk ${pl ? "play" : "dim"}" data-mu="${esc(ex.spk)}" style="left:${(m.x + dx).toFixed(0)}px;top:${m.y.toFixed(0)}px"><svg viewBox="0 0 24 24"><path d="${ICONS.note}"/></svg></div>`); }
     });
     const lh = lines.join(""); if (lh !== this._llh){ this._llh = lh; this.lines.innerHTML = lh; }
     const html = out.join(""); if (html !== this._lh){ this._lh = html; this.lab.innerHTML = html; }

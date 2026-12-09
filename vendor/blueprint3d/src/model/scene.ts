@@ -96,7 +96,11 @@ export class Scene {
   }
 
   /** Removes all items. */
+  public hemGen = 0
+
   public clearItems(): void {
+    // Hemmet: modeller som fortfarande laddas från en tidigare inläsning ska inte läggas till (gav dubbletter)
+    this.hemGen = (this.hemGen || 0) + 1
     this.items.forEach((item) => {
       this.removeItem(item, true)
     })
@@ -139,7 +143,9 @@ export class Scene {
   ): void {
     itemType = itemType || 1
     const scope = this
+    const gen = this.hemGen || 0
     const loaderCallback = (geometry: THREE.BufferGeometry, materials: THREE.Material[]) => {
+      if ((scope.hemGen || 0) !== gen) return
 
       // Ensure materials are properly configured for visibility
       materials.forEach((mat) => {
