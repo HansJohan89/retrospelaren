@@ -547,6 +547,15 @@ function buildHouse(hem){
   if (hem.grid){ hem.grid.position.copy(hem.house.center); hem.grid.position.y = yg - 41; }
   hem._hop = 1; hem._hck = null;
 }
+const PH_CACHE = {};
+const PH_MAP = [
+  [/^m-divansoffa$/, "sofa_03"], [/^(m-soffa3|k-loungeSofa.*|k-loungeDesignSofa.*)$/, "sofa_02"],
+  [/^(m-fatolj|k-loungeChair.*|k-loungeDesignChair.*)$/, "modern_arm_chair_01"], [/^m-puff$/, "Ottoman_01"],
+  [/^k-tableCoffee.*$/, "modern_coffee_table_01"], [/^k-tableRound.*$/, "round_wooden_table_01"], [/^k-table(Glass|Cross|Cloth)?$/, "dining_table"],
+  [/^k-chair.*$/, "dining_chair_02"], [/^(k-cabinetTelevision.*|m-tv-fot)$/, "modern_wooden_cabinet"], [/^k-sideTable.*$/, "side_table_01"],
+  [/^(k-pottedPlant|m-fikus)$/, "potted_plant_01"], [/^(m-monstera|k-plantSmall.*)$/, "potted_plant_02"],
+  [/^k-cabinetBed.*$/, "painted_wooden_nightstand"], [/^k-televisionModern$/, "television_02"],
+];
 class Hem3D {
   constructor(el, opt){
     css();
@@ -581,12 +590,30 @@ class Hem3D {
     if (this.opt.big) this.bp.three.controls.enabled = false;           // Nest Hub: fast vinkel, bara tryck
     this.bp.three.renderer.shadowMap.autoUpdate = false;
     this.bp.model.floorplan.fireOnUpdatedRooms(() => { this.proxies = buildProxies(this.bp, this.proxies); if (this.hus) this._proxiesOff(); this.shadowsDirty(); });
-    this.bp.model.scene.itemLoadedCallbacks.add(it => { it.castShadow = false; applyMats(it); clearTimeout(this._lt); this._lt = setTimeout(() => this.refresh(true), 120); });
+    this.bp.model.scene.itemLoadedCallbacks.add(it => { it.castShadow = false; applyMats(it); this._detail(it); clearTimeout(this._lt); this._lt = setTimeout(() => this.refresh(true), 120); });
     this._wire();
     if (window.ResizeObserver) new ResizeObserver(() => { this.bp.three.updateWindowSize(); this._labels(true); }).observe(el);
     const tick = () => { if (this.hus && this.hus.track && this.hus.track(this.bp.three.camera.position)){ this.bp.three.needsUpdate(); clearTimeout(this._sht); this._sht = setTimeout(() => this.shadowsDirty(), 200); } this._labels(); this._raf = requestAnimationFrame(tick); };
     setInterval(() => { if (this.hus){ this.hus.setTime(new Date()); this.shadowsDirty(); } }, 60000);
     tick();
+  }
+  // detaljerade möbler (Poly Haven, CC0) läggs i stället för de enkla modellerna, i samma storlek och plats
+  _detail(it){
+    const stem = ((it.metadata.modelUrl || "").split("/").pop() || "").replace(/\.glb$/, ""), hit = PH_MAP.find(([re]) => re.test(stem));
+    if (!hit || it._ph) return; it._ph = true; const pid = hit[1];
+    (PH_CACHE[pid] = PH_CACHE[pid] || new Promise((res, rej) => new B.GLTFLoader().load(`/assets/ph/${pid}/${pid}_1k.gltf`, g => res(g.scene), undefined, rej)))
+      .then(scene => {
+        if (!it.parent) return;
+        const src = scene.clone(true), bb = new THREE.Box3().setFromObject(src), sz = bb.getSize(new THREE.Vector3()), c = bb.getCenter(new THREE.Vector3());
+        it.geometry.computeBoundingBox(); const ib = it.geometry.boundingBox, isz = ib.getSize(new THREE.Vector3()), ic = ib.getCenter(new THREE.Vector3());
+        const wrap = new THREE.Group(); src.position.sub(c); wrap.add(src); wrap.position.copy(ic);
+        wrap.scale.set(isz.x / (sz.x || 1), isz.y / (sz.y || 1), isz.z / (sz.z || 1));
+        src.traverse(o => { if (o.isMesh){ o.castShadow = o.receiveShadow = true; o.raycast = () => {}; } });
+        it.add(wrap);
+        const ms = Array.isArray(it.material) ? it.material : [it.material], hid = ms.map(m => { const q = m.clone(); q.visible = false; return q; });
+        it.material = Array.isArray(it.material) ? hid : hid[0];
+        this.bp.three.needsUpdate(); this.shadowsDirty();
+      }).catch(e => console.warn("detaljmodell", pid, e));
   }
   shadowsDirty(){ if (this.ok){ this.bp.three.renderer.shadowMap.needsUpdate = true; this.bp.three.needsUpdate(); } }
   data(){ const d = (this.opt.data && this.opt.data()) || {}; return { st: d.st || {}, rooms: d.rooms || {}, vals: d.vals || {} }; }

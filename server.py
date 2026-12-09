@@ -1641,6 +1641,39 @@ def og_fetch(url):
     return OG_CACHE[url]
 
 
+PH_MODELS = {"sofa_02", "sofa_03", "Sofa_01", "modern_arm_chair_01", "ArmChair_01", "mid_century_lounge_chair", "Ottoman_01",
+              "modern_coffee_table_01", "modern_coffee_table_02", "coffee_table_round_01", "side_table_01", "side_table_tall_01",
+              "dining_chair_02", "dining_table", "round_wooden_table_01", "modern_wooden_cabinet", "drawer_cabinet",
+              "potted_plant_01", "potted_plant_02", "potted_plant_04", "pachira_aquatica_01", "calathea_orbifolia_01",
+              "throw_pillows_01", "decorative_book_set_01", "ceramic_vase_01", "wicker_basket_01", "television_02",
+              "painted_wooden_nightstand", "ClassicNightstand_01", "GreenChair_01", "wall_clock", "fancy_picture_frame_01"}
+_PH_LOCK = threading.Lock()
+
+
+def ph_fetch(pid):
+    """Hämtar modellens glTF (1k-texturer) från Poly Haven en gång och returnerar mappen."""
+    d = os.path.join(DATA_DIR, "ph", pid)
+    if os.path.isfile(os.path.join(d, ".ok")):
+        return d
+    with _PH_LOCK:
+        if os.path.isfile(os.path.join(d, ".ok")):
+            return d
+        with open_url("https://api.polyhaven.com/files/" + pid, timeout=20) as r:
+            info = json.loads(r.read().decode("utf-8"))
+        g = info["gltf"]["1k"]["gltf"]
+        os.makedirs(os.path.join(d, "textures"), exist_ok=True)
+        files = [(pid + "_1k.gltf", g["url"])] + [(k, v["url"]) for k, v in (g.get("include") or {}).items()]
+        for rel, url in files:
+            if ".." in rel or not re.fullmatch(r"(?:textures/)?[A-Za-z0-9_.-]+", rel):
+                continue
+            with open_url(url, timeout=60) as r:
+                data = r.read()
+            with open(os.path.join(d, rel), "wb") as f:
+                f.write(data)
+        open(os.path.join(d, ".ok"), "w").close()
+    return d
+
+
 def open_url(url, headers=None, timeout=10):
     req = urllib.request.Request(url, headers={"User-Agent": UA, **(headers or {})})
     return urllib.request.urlopen(req, timeout=timeout, context=SSL_CTX)
@@ -2049,6 +2082,8 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/logo":
                 f = next((n for n in ("dalatrafik-logo.svg", "dalatrafik-logo.png") if os.path.isfile(os.path.join(ROOT, "assets", n))), None)
                 return self._json({"url": "/assets/" + f if f else ""})
+            if path.startswith("/assets/ph/"):
+                return self.ph_asset(path[len("/assets/ph/"):])
             if path.startswith("/assets/"):
                 return self.asset(path[len("/assets/"):])
             # Inga andra filer serveras: nyckelfiler och källkod ska inte gå att hämta.
@@ -2318,6 +2353,30 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Content-Type", types[ext])
         # 3D-möblerna och golven i hem/ ändras aldrig (nya får nya namn): får sparas en vecka
         self.send_header("Cache-Control", "public, max-age=604800" if name.startswith("hem/") and ext == ".glb" else "public, max-age=3600" if name.startswith("hem/") and ext == ".jpg" else "no-cache")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    # --- detaljerade möbler från Poly Haven (CC0), hämtas första gången och sparas på volymen ---
+    def ph_asset(self, rest):
+        m = re.fullmatch(r"([A-Za-z0-9_]+)/((?:textures/)?[A-Za-z0-9_.-]+)", rest)
+        if not m or m.group(1) not in PH_MODELS or ".." in rest:
+            return self._json({"error": "hittades inte"}, 404)
+        pid, rel = m.group(1), m.group(2)
+        try:
+            d = ph_fetch(pid)
+        except Exception as e:
+            return self._json({"error": "kunde inte hämta: %s" % e}, 502)
+        fp = os.path.join(d, rel)
+        if not os.path.isfile(fp):
+            return self._json({"error": "hittades inte"}, 404)
+        ext = os.path.splitext(fp)[1].lower()
+        ctype = {".gltf": "model/gltf+json", ".bin": "application/octet-stream", ".jpg": "image/jpeg", ".png": "image/png"}.get(ext, "application/octet-stream")
+        with open(fp, "rb") as f:
+            data = f.read()
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Cache-Control", "public, max-age=2592000")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
