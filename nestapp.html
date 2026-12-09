@@ -414,7 +414,7 @@ function hpInit(){
   if (HP) return HP;
   if (!hpLoading){ hpLoading = true;
     window.HEM_LITE = true;   // förenklad 3D på Nest Hub: ingen kantutjämning, inga skuggor, enklare material
-    hpScript("/assets/hem/bp3d.js?v=13").then(() => hpScript("/assets/hem/hemhus.js?v=10")).then(() => hpScript("/assets/hem/hem3d.js?v=32")).then(() => {
+    hpScript("/assets/hem/bp3d.js?v=13").then(() => hpScript("/assets/hem/hemhus.js?v=10")).then(() => hpScript("/assets/hem/hem3d.js?v=33")).then(() => {
       nlog("Hemmet öppnas (3D, lätt läge)");
       HP = new Hem3D($("#hpEl"), { big: true, lite: true, listEl: $("#hpList"), onMusic: openMbox, send, toast, onScreen: hpScreen, data: () => ({ st: D.st, rooms: D.rooms, vals: D.vals }) });
       try { const cv = HP.bp.three.renderer.domElement; cv.addEventListener("webglcontextlost", () => nlog("3D: grafiken tappades (webglcontextlost)")); } catch(e){}
@@ -1115,7 +1115,7 @@ if (!EMBED) try {
   bc.postMessage({ hello: ME });
 } catch(e){}
 (async () => {
-  if (EMBED){ const w = QS.get("where"); if (w) tvWhere(w); go(QS.get("view") || "tv"); } else go("hem");
+  if (EMBED){ const w = QS.get("where"); if (w) tvWhere(w); if (QS.get("room")) ROOM = QS.get("room"); go(QS.get("view") || "tv"); } else go("hem");
   wake();
   await Promise.all([slow(), poll()]);
   liveLoop();                                   // läget uppdateras direkt när något ändras

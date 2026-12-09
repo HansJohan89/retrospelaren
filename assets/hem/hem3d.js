@@ -692,7 +692,12 @@ class Hem3D {
     this._hideOnWalls();
   }
   _hideOnWalls(){ this.items().forEach(it => { const t = it.metadata.itemType; if (t === 3 || t === 7){ it.hemHidden = true; it.visible = false; } }); this.bp.three.needsUpdate(); }   // dörrar och fönster syns bara som urtag i väggen
-  _husView(){ const size = this.bp.model.floorplan.getSize(); return this.hus.view(Math.max(size.x, size.z, 500) * 1.7); }
+  _husView(){ const size = this.bp.model.floorplan.getSize(), v = this.hus.view(Math.max(size.x, size.z, 500) * 1.7);
+    // Nest Hub: rumsflikarna ligger överst, så lägenheten flyttas ned en bit i bilden (samma vinkel)
+    if (this.opt.big){ const d = v.target.clone().sub(v.pos), D = d.length(); d.normalize();
+      const r = new THREE.Vector3().crossVectors(d, new THREE.Vector3(0, 1, 0)).normalize(), up = new THREE.Vector3().crossVectors(r, d);
+      const s = up.multiplyScalar(2 * D * Math.tan((this.bp.three.camera.fov || 45) * Math.PI / 360) * .09); v.target.add(s); v.pos.add(s); }
+    return v; }
   // huset tonas fram när man zoomar ut och bort när man är nära lägenheten
   // huset är massivt, men blir genomskinligt när det skymmer lägenheten från kamerans håll
   _houseFade(){

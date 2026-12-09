@@ -146,10 +146,10 @@ body.m3d .cvhint{display:none}
   </div>
 </div>
 <div id="toast"></div>
-<div id="scrModal" onclick="if(event.target===this)this.classList.remove('on')"><div class="sm-in"><div class="sm-h"><b>TV, filmer och sport</b><span id="scrNote"></span><button class="hb" onclick="$('#scrModal').classList.remove('on')">Stäng</button></div><div class="sm-body"><iframe id="scrFrame" title="TV"></iframe></div></div></div>
+<div id="scrModal" onclick="if(event.target===this)this.classList.remove('on')"><div class="sm-in"><div class="sm-h"><b id="scrT">TV, filmer och sport</b><span id="scrNote"></span><button class="hb" onclick="$('#scrModal').classList.remove('on')">Stäng</button></div><div class="sm-body"><iframe id="scrFrame" title="TV"></iframe></div></div></div>
 <script src="/assets/hem/bp3d.js?v=13"></script>
 <script src="/assets/hem/hemhus.js?v=10"></script>
-<script src="/assets/hem/hem3d.js?v=32"></script>
+<script src="/assets/hem/hem3d.js?v=33"></script>
 <script>
 "use strict";
 const $ = s => document.querySelector(s);
@@ -162,14 +162,22 @@ const H = Hem3D, THREE = BP3D.THREE, A = H.A;
 
 const D = { st:{}, rooms:{}, vals:{}, deck:{}, S:{}, wx:null, home:{}, rev:-1 };
 const data = () => ({ st: D.st, rooms: D.rooms, vals: D.vals });
-const view = new Hem3D($("#view3d"), { send, data, toast, onScreen: openScreen, listEl: $("#lampList") });
+const view = new Hem3D($("#view3d"), { send, data, toast, onScreen: openScreen, onMusic: openMusic, listEl: $("#lampList") });
 // tryck på Blaupunkt eller projektorduken: välj vad som ska spelas (appens Skärm-flik: TV-kanaler, SVT Play, sport)
 // samma TV-meny som på Nest Hub (SVT, tablå, sport, Plex med filmer och serier), i Nest Hubs storlek men uppskalad
 function openScreen(w){
   const m = $("#scrModal"), f = $("#scrFrame");
   $("#scrNote").textContent = w === "proj" ? "Projektorn är inte inkopplad ännu: välj Blaupunkt eller Nest Hub som spelare." : "Spelas på Blaupunkt-skärmen (byt under Spela på).";
+  $("#scrT").textContent = "TV, filmer och sport";
   if (m.dataset.w !== w){ f.src = "/nestapp?embed=1&view=tv&where=" + w; m.dataset.w = w; }
   else try { f.contentWindow.tvWhere(w); f.contentWindow.go("tv"); } catch(e){}
+  m.classList.add("on"); fitScreen();
+}
+// tryck på en högtalare: samma musikdel som på Nest Hub (spellistor, sök, favoriter, radio) för det Sonos-rummet
+function openMusic(ref){
+  const m = $("#scrModal"), f = $("#scrFrame"), w = "mu:" + ref;
+  $("#scrT").textContent = "Musik · " + ref; $("#scrNote").textContent = "";
+  if (m.dataset.w !== w){ f.src = "/nestapp?embed=1&view=musik&room=" + encodeURIComponent(ref); m.dataset.w = w; }
   m.classList.add("on"); fitScreen();
 }
 function fitScreen(){
