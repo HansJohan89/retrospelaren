@@ -136,6 +136,18 @@ function detailMats(it){
   it.material = Array.isArray(it.material) ? out : out[0];
 }
 
+// lätta texturer för Nest Hub: små och snabba (de stora tar flera sekunder att räkna fram på en svag processor)
+let _LT = null;
+function liteTextures(){
+  if (_LT) return _LT;
+  const R = rng(11), c = cnv(256, 128), g = c.getContext("2d"); g.fillStyle = "#a99d8f"; g.fillRect(0, 0, 256, 128);
+  for (let r = 0; r < 7; r++) for (let x = (r % 2 ? -32 : 0); x < 256; x += 64){ g.fillStyle = `hsl(${4 + R() * 13},${40 + R() * 22}%,${27 + R() * 15}%)`; wrapRect(g, x + 1, Math.round(r * 128 / 7) + 1, 62, Math.round(128 / 7) - 2, 256); }
+  const brick = tex(c, true, .01, .02);
+  const flat = {}, one = col => { if (!flat[col]){ const q = cnv(2, 2), h = q.getContext("2d"); h.fillStyle = col; h.fillRect(0, 0, 2, 2); flat[col] = tex(q, true); } return flat[col]; };
+  const base = { brick, brickN: null, plasterN: null, concreteN: null, roofN: null, fabricN: null, wood2N: null };
+  return (_LT = new Proxy(base, { get: (o, k) => k in o ? o[k] : (o[k] = one({ wood: "#3a2c22", timber: "#9a7048", roof: "#7a3020", concrete: "#9d9a94", winLit: "#ffcc88", winDark: "#22303f" }[k] || "#cfc9bf")) }));
+}
+
 // ---------- himmel som miljöljus ----------
 function envMap(renderer){
   const s = new THREE.Scene(), geo = new THREE.SphereGeometry(100, 32, 16), col = [], p = geo.getAttribute("position");
@@ -213,7 +225,7 @@ const FACING = { N: 0, NO: 45, O: 90, SO: 135, S: 180, SV: 225, V: 270, NV: 315 
 function build(hem, cfg){
   cfg = Object.assign({ floor: 3, floors: 4, H: 280, quality: 1, facing: "O", lat: 60.61, lon: 15.63 }, cfg || {});
   const F = frame(hem); if (!F) return null;
-  const T = textures(), R = rng(1234), sc = hem.bp.model.scene.getScene(), renderer = hem.bp.three.renderer;
+  const T = cfg.quality > 0 ? textures() : liteTextures(), R = rng(1234), sc = hem.bp.model.scene.getScene(), renderer = hem.bp.three.renderer;
   const { ax0, az0, xd } = F, H = cfg.H, fl = cfg.floor;
   const TH = 38, yCut = 264;                                // fasadens tjocklek · huset är kapat i höjd med ditt tak
   const W = Math.max(1400, (-ax0) * 1.9), L = Math.max(2000, (-az0) * 2.2), sV = -az0;
@@ -457,5 +469,5 @@ function baseboards(hem, old){
   }
   sc.add(g); return g;
 }
-window.HemHus = { build, textures, frame, sunPos, baseboards, detailMats };
+window.HemHus = { build, textures, liteTextures, frame, sunPos, baseboards, detailMats };
 })();

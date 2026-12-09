@@ -13,6 +13,7 @@ att ändra konfigurationen (larm, scener) kräver fortfarande inloggning i mobil
 """
 import base64
 import hashlib
+import hmac
 import json
 import secrets
 import struct
@@ -20,7 +21,8 @@ import time
 
 HA_VERSION = "2026.11.0"
 REFRESH_TOKEN = "blaupunkt-nest"            # inte hemlig: inget här ger mer än det som redan är öppet
-TOKENS = {}                                 # åtkomstnyckel -> när den slutar gälla
+TOKENS = {}                                 # (används inte längre: nycklarna är signerade och klarar omstarter)
+SECRET = b"blaupunkt-nest-secret"           # sätts av servern till en hemlighet som sparas på volymen
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 LOG = None                                  # sätts av servern: felsökning av mottagaren i hubbloggen
 
@@ -53,6 +55,20 @@ def options(handler):
     handler.end_headers()
 
 
+def make_token(exp):
+    """Signerad nyckel (utgångstid + HMAC): gäller även efter att servern startats om."""
+    e = str(int(exp))
+    return e + "." + hmac.new(SECRET, e.encode(), hashlib.sha256).hexdigest()[:32]
+
+
+def token_ok(tok):
+    try:
+        e, sig = str(tok or "").split(".", 1)
+        return int(e) > time.time() and hmac.compare_digest(sig, hmac.new(SECRET, e.encode(), hashlib.sha256).hexdigest()[:32])
+    except Exception:
+        return False
+
+
 def token(handler, body):
     """POST /auth/token: grant_type=refresh_token. Svarar som Home Assistant."""
     import re
@@ -64,12 +80,8 @@ def token(handler, body):
     else:
         q = urllib.parse.parse_qs(text)
     if (q.get("grant_type") or [""])[0] == "refresh_token" and (q.get("refresh_token") or [""])[0] == REFRESH_TOKEN:
-        acc = secrets.token_urlsafe(32)
-        now = time.time()
-        for k in [k for k, t in TOKENS.items() if t < now]:
-            del TOKENS[k]
-        TOKENS[acc] = now + 86400
-        out, status = {"access_token": acc, "token_type": "Bearer", "expires_in": 86400}, 200
+        acc = make_token(time.time() + 30 * 86400)
+        out, status = {"access_token": acc, "token_type": "Bearer", "expires_in": 30 * 86400}, 200
     else:
         out, status = {"error": "invalid_grant"}, 400
     b = json.dumps(out).encode("utf-8")
@@ -242,7 +254,7 @@ def session(handler):
             for m in (msg if isinstance(msg, list) else [msg]):
                 t = str(m.get("type") or "")
                 if not authed:
-                    if t == "auth" and TOKENS.get(m.get("access_token"), 0) > time.time():
+                    if t == "auth" and token_ok(m.get("access_token")):
                         authed = True
                         _send(sock, {"type": "auth_ok", "ha_version": HA_VERSION})
                     else:

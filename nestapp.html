@@ -313,6 +313,11 @@ const getJ = u => fetch(u, { cache:"no-store" }).then(r => r.json());
 // Då låtsas den inte vara Nest Hub: inga livstecken, inga kommandon från handkontrollen, ingen skärmsläckare.
 const QS = new URLSearchParams(location.search), EMBED = QS.has("embed");
 if (!EMBED) fetch("/api/nestbeat?ping=1", { cache:"no-store" }).catch(() => {});      // appen visas (se hub/nestcast.py)
+// felsökning: fel och krascher på Nest Hub skrivs i hubbens logg (högst 10 per start)
+let NLOGN = 0;
+function nlog(msg){ if (EMBED || NLOGN++ > 10) return; fetch("/api/hublog", { method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify({ src: "nest", lines: [String(msg).slice(0, 300)] }) }).catch(() => {}); }
+window.addEventListener("error", e => nlog("fel: " + (e.message || e) + " @" + (e.filename || "").split("/").pop() + ":" + (e.lineno || "")));
+window.addEventListener("unhandledrejection", e => nlog("fel (promise): " + ((e.reason && (e.reason.message || e.reason)) || "-")));
 // vad Nest Hubs grafik klarar (för 3D-planen): skrivs i loggen en gång per start
 if (!EMBED) try { const c = document.createElement("canvas"), g2 = c.getContext("webgl2"), g1 = g2 || c.getContext("webgl"), dbg = g1 && g1.getExtension("WEBGL_debug_renderer_info");
   fetch("/api/hublog", { method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify({ src: "nest", lines: ["grafik: webgl2=" + !!g2 + " webgl=" + !!g1 + " gpu=" + (dbg ? g1.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : g1 ? g1.getParameter(g1.RENDERER) : "-") + " skärm=" + screen.width + "x" + screen.height + "@" + devicePixelRatio + " ua=" + navigator.userAgent.slice(0, 160)] }) }).catch(() => {});
@@ -400,10 +405,13 @@ function hpInit(){
   if (HP) return HP;
   if (!hpLoading){ hpLoading = true;
     window.HEM_LITE = true;   // förenklad 3D på Nest Hub: ingen kantutjämning, inga skuggor, enklare material
-    hpScript("/assets/hem/bp3d.js?v=10").then(() => hpScript("/assets/hem/hemhus.js?v=9")).then(() => hpScript("/assets/hem/hem3d.js?v=26")).then(() => {
+    hpScript("/assets/hem/bp3d.js?v=10").then(() => hpScript("/assets/hem/hemhus.js?v=10")).then(() => hpScript("/assets/hem/hem3d.js?v=27")).then(() => {
+      nlog("Hemmet öppnas (3D, lätt läge)");
       HP = new Hem3D($("#hpEl"), { big: true, lite: true, send, toast, onScreen: hpScreen, data: () => ({ st: D.st, rooms: D.rooms, vals: D.vals }) });
+      try { const cv = HP.bp.three.renderer.domElement; cv.addEventListener("webglcontextlost", () => nlog("3D: grafiken tappades (webglcontextlost)")); } catch(e){}
       loadHome(); render(true);
-    }).catch(() => { hpLoading = false; toast("Kunde inte hämta 3D-planen"); }); }
+      setTimeout(() => { try { const i = HP.bp.three.renderer.info; nlog("3D igång: " + i.render.calls + " ritanrop, " + i.memory.textures + " texturer, " + i.memory.geometries + " former"); } catch(e){} }, 15000);
+    }).catch(e => { hpLoading = false; nlog("3D kunde inte laddas: " + (e && e.message || e)); toast("Kunde inte hämta 3D-planen"); }); }
   return null;
 }
 async function loadHome(){ try { const j = await getJ("/api/home"); D.homeRev = j.rev; const h = j.home || {}; h._rev = j.rev; if (HP) HP.setHome(h); } catch(e){} }

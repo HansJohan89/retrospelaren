@@ -657,7 +657,7 @@ class Hem3D {
   // utseendet på väggar och golv: verklig puts och golv när huset visas, annars röntgenstilen
   _husTheme(on){
     const sc = this.bp.model.scene.getScene();
-    if (on){ const T = window.HemHus.textures(); sc.userData.hemTheme = this.opt.lite ? { wall: 0xf1ede6, wallEmissive: 0x6f6b64, wallEI: .55, filler: 0xddd7cd, side: 0xc9c1b5, base: 0x1a1a1a, floor: 0xffffff, extTex: T.brick, extColor: 0xffffff } : { pbr: true, wall: 0xf1ede6, wallN: T.plasterN, filler: 0xddd7cd, side: 0xc9c1b5, base: 0x1a1a1a, floor: 0xffffff, extTex: T.brick, extColor: 0xffffff }; }
+    if (on){ const T = this.opt.lite ? window.HemHus.liteTextures() : window.HemHus.textures(); sc.userData.hemTheme = this.opt.lite ? { wall: 0xf1ede6, wallEmissive: 0x6f6b64, wallEI: .55, filler: 0xddd7cd, side: 0xc9c1b5, base: 0x1a1a1a, floor: 0xffffff, extTex: T.brick, extColor: 0xffffff } : { pbr: true, wall: 0xf1ede6, wallN: T.plasterN, filler: 0xddd7cd, side: 0xc9c1b5, base: 0x1a1a1a, floor: 0xffffff, extTex: T.brick, extColor: 0xffffff }; }
     else if (this.dark) sc.userData.hemTheme = { wall: 0x8892a2, wallEmissive: 0x0e1522, wallEI: .55, filler: 0xa9c2e0, side: 0x2c3646, base: 0x0b111c, floor: 0xb4b0a8 };
     else sc.userData.hemTheme = {};
     if (!on){ const r = this.bp.three.renderer; r.toneMapping = THREE.NoToneMapping; sc.environment = null; }

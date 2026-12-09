@@ -56,6 +56,7 @@ import hmac
 import json
 import re
 import os
+import secrets
 import socket
 import ssl
 import sys
@@ -293,6 +294,29 @@ def _hacast_log(msg):
 
 
 hacast.LOG = _hacast_log
+
+
+def _hacast_secret():
+    """Hemligheten för Nest Hubs nycklar sparas på volymen så att de gäller efter en omstart."""
+    fp = os.path.join(DATA_DIR, "hacast.key")
+    try:
+        with open(fp, "rb") as f:
+            k = f.read().strip()
+        if len(k) >= 16:
+            return k
+    except OSError:
+        pass
+    k = secrets.token_hex(24).encode()
+    try:
+        os.makedirs(DATA_DIR, exist_ok=True)
+        with open(fp, "wb") as f:
+            f.write(k)
+    except OSError:
+        pass
+    return k
+
+
+hacast.SECRET = _hacast_secret()
 PLEX_LIST = {}                    # filmtips från Plex, skickade av hubben (bara i minnet)
 
 # ---- Plex direkt från servern ----
