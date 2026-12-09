@@ -423,6 +423,8 @@ bool hemHole(vec3 w){
   const done = new Set();
   g.traverse(o => { if (!o.isMesh || o.userData.keep || o === ground) return; o.customDepthMaterial = depthM; o.customDistanceMaterial = distM;
     const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach(m => { if (done.has(m)) return; done.add(m); patch(m, caps.has(m) ? caps.get(m) : 0x2a2622); }); });
+  // bara lägenheten (ingen fasad): behåll din balkong och ljuset
+  if (cfg.facade === false){ const rm = g.children.filter(o => !o.isLight && o !== sunT && !o.userData.keep); rm.forEach(o => { g.remove(o); o.traverse(q => q.geometry && q.geometry.dispose()); }); }
   sc.add(g);
   const toW = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(local);
   const inv = local.clone().invert();
