@@ -184,6 +184,11 @@ body.mini #mini{display:flex}
 .qgrid button{height:74px;border-radius:18px;background:var(--card2);font-size:22px;font-weight:750}
 .count{font-size:54px;font-weight:800;font-variant-numeric:tabular-nums}
 /* ---- bladet (rum, färger) ---- */
+#mboxBg{position:absolute;inset:0;z-index:30;background:rgba(0,0,0,.6);display:none}
+body.mbox #mboxBg{display:block}
+body.mbox #mini{z-index:32}
+body.mbox #v-musik{display:block;z-index:31;left:70px;right:70px;top:26px;bottom:110px;border-radius:26px;background:#141518;box-shadow:0 20px 60px rgba(0,0,0,.6);padding:16px 20px}
+.mbh{display:flex;align-items:center;gap:12px;margin:0 0 12px}.mbh b{font-size:24px;flex:1}.mbh button{width:52px;height:52px;border-radius:50%;border:0;background:#26282d;color:#fff;font-size:22px}
 #sheet{position:absolute;inset:0;background:rgba(0,0,0,.6);z-index:40;display:none;align-items:flex-end;justify-content:center}
 #sheet.on{display:flex}
 #sheet .in{width:100%;max-width:900px;background:#17181b;border-radius:28px 28px 0 0;padding:22px 24px 26px;max-height:92%;overflow-y:auto}
@@ -270,6 +275,7 @@ body.night #idle .d,body.night #idle .s{color:#55534f}
   <div id="main">
     <section class="view" id="v-hem"></section>
     <section class="view withbar" id="v-plan"><div class="pltop" id="plTop"></div><div id="hpEl"></div><div id="hpList"></div></section>
+    <div id="mboxBg" data-tap="closeMbox()"></div>
     <section class="view withbar" id="v-musik"></section>
     <section class="view withbar" id="v-tv"></section>
     <section class="view withbar" id="v-ljus"></section>
@@ -338,6 +344,7 @@ const held = (k, real) => (HOLD[k] && Date.now() < HOLD[k].until) ? HOLD[k].v : 
 const VIEWS = [["hem","Hem","home"],["plan","Hemmet","map"],["musik","Musik","music"],["tv","TV","tv"],["ljus","Ljus","bulb"],["scener","Scener","spark"],["larm","Larm","alarm"]];
 $("#rail").innerHTML = VIEWS.map(([k, t, i]) => `<button class="rb press" data-v="${k}" data-tap="go('${k}')">${ic(i)}<span>${t}</span></button>`).join("");
 function go(v){
+  document.body.classList.remove("mbox");
   VIEW = v;
   document.querySelectorAll(".rb").forEach(b => b.classList.toggle("on", b.dataset.v === v));
   document.querySelectorAll(".view").forEach(x => x.classList.toggle("on", x.id === "v-" + v));
@@ -396,6 +403,7 @@ function render(force){
   if (!force && sig[VIEW] === s) return;
   if (document.querySelector(".bar") && document.querySelector(".bar")._drag) return;
   sig[VIEW] = s; f();
+  if (MBOX() && VIEW !== "musik") rMusik();
 }
 // Hemmet: planritningen (ritas upp på datorn under /hem), lamporna och musiken där de står
 let HP = null;
@@ -406,9 +414,9 @@ function hpInit(){
   if (HP) return HP;
   if (!hpLoading){ hpLoading = true;
     window.HEM_LITE = true;   // förenklad 3D på Nest Hub: ingen kantutjämning, inga skuggor, enklare material
-    hpScript("/assets/hem/bp3d.js?v=13").then(() => hpScript("/assets/hem/hemhus.js?v=10")).then(() => hpScript("/assets/hem/hem3d.js?v=31")).then(() => {
+    hpScript("/assets/hem/bp3d.js?v=13").then(() => hpScript("/assets/hem/hemhus.js?v=10")).then(() => hpScript("/assets/hem/hem3d.js?v=32")).then(() => {
       nlog("Hemmet öppnas (3D, lätt läge)");
-      HP = new Hem3D($("#hpEl"), { big: true, lite: true, listEl: $("#hpList"), send, toast, onScreen: hpScreen, data: () => ({ st: D.st, rooms: D.rooms, vals: D.vals }) });
+      HP = new Hem3D($("#hpEl"), { big: true, lite: true, listEl: $("#hpList"), onMusic: openMbox, send, toast, onScreen: hpScreen, data: () => ({ st: D.st, rooms: D.rooms, vals: D.vals }) });
       try { const cv = HP.bp.three.renderer.domElement; cv.addEventListener("webglcontextlost", () => nlog("3D: grafiken tappades (webglcontextlost)")); } catch(e){}
       loadHome(); render(true);
       setTimeout(() => { try { const i = HP.bp.three.renderer.info; nlog("3D igång: " + i.render.calls + " ritanrop, " + i.memory.textures + " texturer, " + i.memory.geometries + " former"); } catch(e){} }, 15000);
@@ -504,6 +512,11 @@ function paintPlayer(force){
 // Musik
 let MTAB = store.get("mtab", "pl");
 rMusik.sig = () => JSON.stringify([MTAB, D.pls.map(p => p.id), ((D.st.sonos || {}).favs || []), D.radio.length, D.sp]);
+// Hemmet: tryck på en högtalare så öppnas musikdelen som en ruta över planen, för det rummet
+const MBOX = () => document.body.classList.contains("mbox");
+function mbh(){ return MBOX() ? `<div class="mbh"><b>♪ ${esc(room())}</b><button class="press" data-tap="closeMbox()">✕</button></div>` : ""; }
+function openMbox(r){ if (r){ ROOM = r; store.set("room", r); send("sonos-focus:" + r); } closeSheet(); document.body.classList.add("mbox"); $("#v-musik").classList.add("on"); $("#v-musik").scrollTop = 0; rMusik(); paintPlayer(); }
+function closeMbox(){ document.body.classList.remove("mbox"); if (VIEW !== "musik") $("#v-musik").classList.remove("on"); render(true); }
 function rMusik(){
   const favs = (D.st.sonos || {}).favs || [];
   let body = "";
@@ -517,7 +530,7 @@ function rMusik(){
     body = D.radio.length ? `<div class="list">${D.radio.map((s, i) => `<button class="li press" data-tap="playRadio(${i})">${s.icon ? `<img src="${esc(s.icon)}" alt="" loading="lazy" onerror="this.remove()">` : ic("radio")}<span>${esc(s.name)}</span></button>`).join("")}</div>` : `<div class="empty">Hämtar radiostationer…</div>`;
     if (!D.radio.length) loadRadio();
   }
-  $("#v-musik").innerHTML = `<div class="seg">${[["pl","Spellistor"],["sok","Sök"],["fav","Favoriter"],["radio","Radio"]].map(([k, t]) => `<button class="press${MTAB === k ? " on" : ""}" data-tap="MTAB='${k}';store.set('mtab','${k}');render(true)">${t}</button>`).join("")}
+  $("#v-musik").innerHTML = mbh() + `<div class="seg">${[["pl","Spellistor"],["sok","Sök"],["fav","Favoriter"],["radio","Radio"]].map(([k, t]) => `<button class="press${MTAB === k ? " on" : ""}" data-tap="MTAB='${k}';store.set('mtab','${k}');render(true)">${t}</button>`).join("")}
     <button class="press" style="margin-left:auto" data-tap="openRooms()">${ic("speaker")} ${esc(room())}</button></div>${body}`;
 }
 // ---------- Sök på Spotify: eget tangentbord (Nest Hub har inget för webbsidor) ----------
@@ -526,7 +539,7 @@ const KB = ["qwertyuiopå", "asdfghjklöä", "zxcvbnm"];
 function rSearch(){
   const res = SRES;
   const row = (it, i) => `<button class="li press" data-tap="playRes(${i})">${it.img ? `<img src="${esc(it.img)}" alt="" loading="lazy">` : ic(it.kind === "artist" ? "speaker" : "music")}<span style="min-width:0"><span style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(it.name)}</span><span style="display:block;font-size:15px;color:var(--mut);font-weight:600">${esc(it.sub)}</span></span></button>`;
-  $("#v-musik").innerHTML = `<div class="seg">${[["pl","Spellistor"],["sok","Sök"],["fav","Favoriter"],["radio","Radio"]].map(([k, t]) => `<button class="press${MTAB === k ? " on" : ""}" data-tap="MTAB='${k}';store.set('mtab','${k}');render(true)">${t}</button>`).join("")}</div>
+  $("#v-musik").innerHTML = mbh() + `<div class="seg">${[["pl","Spellistor"],["sok","Sök"],["fav","Favoriter"],["radio","Radio"]].map(([k, t]) => `<button class="press${MTAB === k ? " on" : ""}" data-tap="MTAB='${k}';store.set('mtab','${k}');render(true)">${t}</button>`).join("")}</div>
     <div class="sbox"><div class="sq press" id="sq" data-tap="SKB=true;rSearch()">${esc(SQ) || '<span class="mut">Skriv vad du söker…</span>'}</div><button class="press sclr" data-tap="SQ='';SRES=null;rSearch()">${ic("x")}</button></div>
     <div class="kb"${SKB ? "" : ' style="display:none"'}>${KB.map(r => `<div class="kr">${[...r].map(k => `<button class="press" data-tap="key('${k}')">${k}</button>`).join("")}</div>`).join("")}
       <div class="kr"><button class="press wide" data-tap="key(' ')">mellanslag</button><button class="press" data-tap="key('<')">⌫</button><button class="press go" data-tap="doSearch()">Sök</button></div></div>

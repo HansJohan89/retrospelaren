@@ -1055,6 +1055,7 @@ class Hem3D {
     this._open(h, () => this.roomSheet(r));
   }
   musicSheet(ref){
+    if (this.opt.onMusic){ this.close(); return this.opt.onMusic(ref); }
     const nw = this.speakerNow(ref);
     this._back = null;
     let h = this._hdr(ref, "Sonos");
