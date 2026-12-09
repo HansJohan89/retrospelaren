@@ -329,6 +329,17 @@ const CSS = `
 .h3-mk.on svg{stroke:#1a1306}
 .h3-mk.play{border-color:#b388ff;box-shadow:0 0 0 4px rgba(10,16,28,.3),0 0 18px #8c5cff}.h3-mk.play svg{stroke:#d9c6ff}
 .h3-big .h3-mk{width:52px;height:52px}.h3-big .h3-mk svg{width:26px;height:26px}
+.h3-mk.dim{opacity:.5;transform:translate(-50%,-50%) scale(.72)}
+.hl-room{margin-bottom:12px}.hl-h{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 2px 6px}
+.hl-h b{font:800 11px/1 system-ui,sans-serif;letter-spacing:.18em;text-transform:uppercase;color:#8fa6c8;cursor:pointer}
+.hl-h button{font:600 12px system-ui,sans-serif;color:#cfe0f5;background:rgba(120,150,190,.14);border:1px solid rgba(140,170,210,.25);border-radius:999px;padding:5px 12px;cursor:pointer}
+.hl-l{display:flex;align-items:center;gap:10px;padding:9px 10px;margin:3px 0;border-radius:12px;background:rgba(120,150,190,.07);border:1px solid rgba(140,170,210,.12);cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:pan-y}
+.hl-l i{width:12px;height:12px;border-radius:50%;background:var(--c);flex:none;box-shadow:0 0 0 2px rgba(0,0,0,.25)}
+.hl-l.on{background:rgba(255,200,120,.1);border-color:rgba(255,200,120,.3)}.hl-l.on i{box-shadow:0 0 10px var(--c)}
+.hl-l span{flex:1;min-width:0;font:500 14px/1.2 system-ui,sans-serif;color:#dfe8f5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hl-l em{font:600 12px system-ui,sans-serif;font-style:normal;color:#8fa6c8}.hl-l.on em{color:#ffd9a0}
+.hl-big .hl-l{padding:13px 12px}.hl-big .hl-l span{font-size:17px}.hl-big .hl-h b{font-size:13px}.hl-big .hl-h button{font-size:14px;padding:8px 14px}
+.hl-empty{color:#7f93b0;font:14px system-ui,sans-serif;padding:8px}
 .h3-lines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
 .h3-tabs{position:absolute;left:50%;top:14px;transform:translateX(-50%);display:flex;gap:4px;padding:5px;border-radius:999px;background:rgba(12,20,34,.72);border:1px solid rgba(140,170,210,.22);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);max-width:calc(100% - 24px);overflow-x:auto;scrollbar-width:none;z-index:2}
 .h3-tabs button{border:0;background:none;color:#b9c8de;font:inherit;font-size:13.5px;font-weight:600;padding:7px 14px;border-radius:999px;white-space:nowrap;cursor:pointer}
@@ -693,7 +704,7 @@ class Hem3D {
   }
   applyCam(){
     if (!this.ok) return;
-    this._room = ""; this._th = null;
+    this._room = ""; this._th = null; this._list(); this._lk = null;
     const c = this.home && this.home.cam, t = this.bp.three;
     if (this.hus){   // fast vinkel snett ovanifrån, lite vridning, zoom
       const v = this._husView(), d = v.pos.distanceTo(v.target);
@@ -713,6 +724,7 @@ class Hem3D {
   update(){ this.refresh(false); }
   refresh(force){
     if (!this.ok) return;
+    this._list();
     const its = this.items(), d = this.data();
     const sig = JSON.stringify([its.length, its.filter(i => i.metadata.extra && i.metadata.extra.dev === "lamp").map(i => refsOf(i.metadata.extra).map(id => { const s = this.lampState(id); return [s.on, s.col, s.dim]; })),
       its.filter(i => i.metadata.extra && i.metadata.extra.ref && i.metadata.extra.dev !== "lamp").map(i => { const n = this.speakerNow(i.metadata.extra.ref); return [n.playing, n.title]; }), d.vals.screen, d.vals.jalusi, (this.home || {}).rooms]);
@@ -808,9 +820,11 @@ class Hem3D {
     // ikoner som svävar över enheterna, med en tunn linje ned till enheten
     const lines = [], W = this.gl.clientWidth, Hh = this.gl.clientHeight, lift = this.opt.big ? 55 : 45;
     this._marks = [];
-    this.items().forEach(it => {
+    const curR = this._room && this.rooms().find(r => r.getUuid() === this._room), curP = curR && curR.corners.map(c => ({ x: c.x, y: c.y }));
+    if (curR) this.items().forEach(it => {
       const ex = it.metadata.extra || {}, proj = /\/m-(duk|projektor)\.glb/.test(it.metadata.modelUrl || "");
       if (!proj && !["lamp", "speaker", "blaupunkt"].includes(ex.dev)) return;
+      if (!pip(it.position.x, it.position.z, curP)) return;
       const top = it.position.y + (it.halfSize ? it.halfSize.y : 20);
       const a = t.projectVector(new THREE.Vector3(it.position.x, top, it.position.z), true), m = t.projectVector(new THREE.Vector3(it.position.x, top + lift, it.position.z), true);
       if (m.x < -40 || m.y < -40 || m.x > W + 40 || m.y > Hh + 40) return;
@@ -823,8 +837,9 @@ class Hem3D {
       } else if (ex.dev === "speaker"){ icon = "note"; if (ex.ref && this.speakerNow(ex.ref).playing) cls = "play"; }
       else if (ex.dev === "blaupunkt"){ icon = "tv"; const v = this.data().vals; if (v.screen === "on") { cls = "on"; col = "#7fb6ff"; } else if (ex.ref && this.speakerNow(ex.ref).playing) cls = "play"; }
       else { icon = "proj"; }
+      if (!cls) cls = "dim";
       const i = this._marks.push(it) - 1;
-      lines.push(`<line x1="${m.x.toFixed(1)}" y1="${m.y.toFixed(1)}" x2="${a.x.toFixed(1)}" y2="${a.y.toFixed(1)}" stroke="${col || (this.dark ? "#7f97b8" : "#5a6472")}" stroke-width="1.3" stroke-opacity=".8"/><circle cx="${a.x.toFixed(1)}" cy="${a.y.toFixed(1)}" r="2.6" fill="${col || (this.dark ? "#9fb3cf" : "#5a6472")}"/>`);
+      if (cls !== "dim") lines.push(`<line x1="${m.x.toFixed(1)}" y1="${m.y.toFixed(1)}" x2="${a.x.toFixed(1)}" y2="${a.y.toFixed(1)}" stroke="${col || (this.dark ? "#7f97b8" : "#5a6472")}" stroke-width="1.3" stroke-opacity=".8"/><circle cx="${a.x.toFixed(1)}" cy="${a.y.toFixed(1)}" r="2.6" fill="${col || (this.dark ? "#9fb3cf" : "#5a6472")}"/>`);
       out.push(`<div class="h3-mk ${cls}" data-i="${i}" style="left:${m.x.toFixed(0)}px;top:${m.y.toFixed(0)}px${col ? ";--c:" + col : ""}"><svg viewBox="0 0 24 24"><path d="${ICONS[icon]}"/></svg></div>`);
     });
     const lh = lines.join(""); if (lh !== this._llh){ this._llh = lh; this.lines.innerHTML = lh; }
@@ -874,6 +889,26 @@ class Hem3D {
     const r = x != null && this.roomOfPoint(x, z);
     if (r) this.roomSheet(r);
   }
+  // listan med rum och lampor (Nest Hub till höger, /hem som kort): tryck = av/på, håll = ljusstyrka och färg
+  _list(){
+    const el = this.opt.listEl; if (!el || !this.ok) return;
+    if (!el._wired){ el._wired = true; el.classList.toggle("hl-big", !!this.opt.big); let lp = null, down = null;
+      el.addEventListener("pointerdown", e => { const l = e.target.closest(".hl-l"); if (!l) return; down = { id: l.dataset.id, x: e.clientX, y: e.clientY }; clearTimeout(lp);
+        lp = setTimeout(() => { if (down){ const id = down.id; down = null; this.lampSheet(id); } }, 550); });
+      el.addEventListener("pointermove", e => { if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 10){ down = null; clearTimeout(lp); } });
+      el.addEventListener("pointerup", e => { clearTimeout(lp); if (!down) return; const id = down.id; down = null; this.setLamps({ [id]: { on: !this.lampState(id).on } }); });
+      el.addEventListener("pointercancel", () => { clearTimeout(lp); down = null; });
+      el.addEventListener("click", e => { const b = e.target.closest("[data-rt]"); if (b){ const r = this.rooms().find(x => x.getUuid() === b.dataset.rt), ids = r ? this.lampIdsIn(r) : []; if (ids.length) this.setMany(ids, { on: !ids.some(id => this.lampState(id).on) }); return; }
+        const h = e.target.closest("[data-fly]"); if (h) this.flyTo(h.dataset.fly); });
+    }
+    const rs = this.rooms().filter(r => this.roomName(r) && (!this._room || r.getUuid() === this._room));
+    const html = rs.map(r => { const ids = this.lampIdsIn(r); if (!ids.length) return ""; const anyOn = ids.some(id => this.lampState(id).on);
+      return `<div class="hl-room"><div class="hl-h"><b data-fly="${esc(r.getUuid())}">${esc(this.roomName(r))}</b><button data-rt="${esc(r.getUuid())}">${anyOn ? "Släck" : "Tänd"}</button></div>` +
+        ids.map(id => { const L = this.lamp(id) || {}, st = this.lampState(id);
+          return `<div class="hl-l${st.on ? " on" : ""}" data-id="${esc(String(id))}" style="--c:${st.on ? st.col : "#3a4456"}"><i></i><span>${esc(L.name || "Lampa " + id)}</span><em>${st.on ? (st.dim ? Math.round(st.dim) + " %" : "på") : "av"}</em></div>`; }).join("") + `</div>`; }).join("");
+    const out = html || `<div class="hl-empty">Inga lampor ${this._room ? "i rummet" : "är kopplade i planen"}</div>`;
+    if (out !== this._lsh){ this._lsh = out; el.innerHTML = out; }
+  }
   // rumsknapparna överst: "Hela huset" och varje namngivet rum
   _tabs(){
     if (this.opt.tabs === false) return;
@@ -884,7 +919,7 @@ class Hem3D {
   // kameran glider in till ett rum (eller tillbaka till hela huset)
   flyTo(uuid){
     const t = this.bp.three, cam = t.camera, ctl = t.controls;
-    this._room = uuid || ""; this._th = null; this._tabs();
+    this._room = uuid || ""; this._th = null; this._tabs(); this._list(); this._lk = null;
     let tgt, pos;
     if (!uuid && this.hus){ const v = this._husView(); tgt = v.target; pos = v.pos; }
     else if (!uuid){

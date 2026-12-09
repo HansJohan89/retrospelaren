@@ -52,7 +52,8 @@ body.mini .view.withbar{bottom:96px}
 .pltop{position:absolute;left:0;right:0;top:0;height:64px;display:flex;align-items:center;gap:12px;padding:0 18px;z-index:2}
 .pltop b{font-size:24px}.pltop span{font-size:18px;color:var(--mut);font-weight:650;flex:1}
 .pltop button{height:52px;border-radius:16px;background:var(--card);font-size:18px;font-weight:750;padding:0 18px}
-#hpEl{position:absolute;left:8px;right:8px;top:60px;bottom:6px;border-radius:22px;background:#0b1322;overflow:hidden}
+#hpEl{position:absolute;left:8px;right:318px;top:60px;bottom:6px;border-radius:22px;background:#0b1322;overflow:hidden;width:auto;height:auto}
+#hpList{position:absolute;right:8px;width:302px;top:60px;bottom:6px;border-radius:22px;background:#0b1322;overflow-y:auto;padding:14px 12px;box-sizing:border-box;scrollbar-width:none}
 /* ---- Hem ---- */
 .home{display:grid;grid-template-columns:330px 1fr;gap:18px;height:100%}
 .clock{font-size:84px;font-weight:800;line-height:.95;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
@@ -268,7 +269,7 @@ body.night #idle .d,body.night #idle .s{color:#55534f}
   <nav id="rail"></nav>
   <div id="main">
     <section class="view" id="v-hem"></section>
-    <section class="view withbar" id="v-plan"><div class="pltop" id="plTop"></div><div id="hpEl"></div></section>
+    <section class="view withbar" id="v-plan"><div class="pltop" id="plTop"></div><div id="hpEl"></div><div id="hpList"></div></section>
     <section class="view withbar" id="v-musik"></section>
     <section class="view withbar" id="v-tv"></section>
     <section class="view withbar" id="v-ljus"></section>
@@ -405,9 +406,9 @@ function hpInit(){
   if (HP) return HP;
   if (!hpLoading){ hpLoading = true;
     window.HEM_LITE = true;   // förenklad 3D på Nest Hub: ingen kantutjämning, inga skuggor, enklare material
-    hpScript("/assets/hem/bp3d.js?v=10").then(() => hpScript("/assets/hem/hemhus.js?v=10")).then(() => hpScript("/assets/hem/hem3d.js?v=27")).then(() => {
+    hpScript("/assets/hem/bp3d.js?v=10").then(() => hpScript("/assets/hem/hemhus.js?v=10")).then(() => hpScript("/assets/hem/hem3d.js?v=28")).then(() => {
       nlog("Hemmet öppnas (3D, lätt läge)");
-      HP = new Hem3D($("#hpEl"), { big: true, lite: true, send, toast, onScreen: hpScreen, data: () => ({ st: D.st, rooms: D.rooms, vals: D.vals }) });
+      HP = new Hem3D($("#hpEl"), { big: true, lite: true, listEl: $("#hpList"), send, toast, onScreen: hpScreen, data: () => ({ st: D.st, rooms: D.rooms, vals: D.vals }) });
       try { const cv = HP.bp.three.renderer.domElement; cv.addEventListener("webglcontextlost", () => nlog("3D: grafiken tappades (webglcontextlost)")); } catch(e){}
       loadHome(); render(true);
       setTimeout(() => { try { const i = HP.bp.three.renderer.info; nlog("3D igång: " + i.render.calls + " ritanrop, " + i.memory.textures + " texturer, " + i.memory.geometries + " former"); } catch(e){} }, 15000);

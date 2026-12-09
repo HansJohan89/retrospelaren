@@ -136,7 +136,7 @@ body.m3d .cvhint{display:none}
   <div id="dash">
     <div class="col" id="colL"></div>
     <div id="viewWrap"><div id="view3d"></div></div>
-    <div class="col" id="colR"></div>
+    <div class="col" id="colR"><div class="gl"><h5>LAMPOR</h5><div id="lampList"></div></div><div id="colRc" style="display:flex;flex-direction:column;gap:14px"></div></div>
   </div>
   <div id="ed">
     <div id="pal"></div>
@@ -148,7 +148,7 @@ body.m3d .cvhint{display:none}
 <div id="scrModal" onclick="if(event.target===this)this.classList.remove('on')"><div class="sm-in"><div class="sm-h"><b>TV, filmer och sport</b><span id="scrNote"></span><button class="hb" onclick="$('#scrModal').classList.remove('on')">Stäng</button></div><div class="sm-body"><iframe id="scrFrame" title="TV"></iframe></div></div></div>
 <script src="/assets/hem/bp3d.js?v=10"></script>
 <script src="/assets/hem/hemhus.js?v=10"></script>
-<script src="/assets/hem/hem3d.js?v=27"></script>
+<script src="/assets/hem/hem3d.js?v=28"></script>
 <script>
 "use strict";
 const $ = s => document.querySelector(s);
@@ -161,7 +161,7 @@ const H = Hem3D, THREE = BP3D.THREE, A = H.A;
 
 const D = { st:{}, rooms:{}, vals:{}, deck:{}, S:{}, wx:null, home:{}, rev:-1 };
 const data = () => ({ st: D.st, rooms: D.rooms, vals: D.vals });
-const view = new Hem3D($("#view3d"), { send, data, toast, onScreen: openScreen });
+const view = new Hem3D($("#view3d"), { send, data, toast, onScreen: openScreen, listEl: $("#lampList") });
 // tryck på Blaupunkt eller projektorduken: välj vad som ska spelas (appens Skärm-flik: TV-kanaler, SVT Play, sport)
 // samma TV-meny som på Nest Hub (SVT, tablå, sport, Plex med filmer och serier), i Nest Hubs storlek men uppskalad
 function openScreen(w){
@@ -276,7 +276,7 @@ function paintCards(){
     pr.length ? `<div class="gl bad"><h5>ATT KOLLA</h5>${pr.map(x => `<div class="sub" style="color:#ffb3ad">${esc(x)}</div>`).join("")}</div>` : ""
   ].join("");
   if (L !== lastL){ lastL = L; $("#colL").innerHTML = L; }
-  if (R !== lastR){ lastR = R; $("#colR").innerHTML = R; }
+  if (R !== lastR){ lastR = R; $("#colRc").innerHTML = R; }
 }
 function sonos(room, action){ send("sonos:" + JSON.stringify({ room, action, value: null })); }
 function allLamps(on){ const m = {}; (D.st.lamps || []).filter(l => !l.outlet).forEach(l => m[String(l.id)] = { on }); view.setLamps(m); toast(on ? "Tänder allt" : "Släcker allt"); }
