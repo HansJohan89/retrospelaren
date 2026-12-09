@@ -249,6 +249,8 @@ function buildProxies(bp, old){
   sc.add(g);
   return g;
 }
+// Sonos-rummet en sak spelar i: högtalare, Blaupunkt, eller en lampa med inbyggd högtalare (Symfonisk-lampan)
+function spkOf(ex){ return !ex ? "" : ex.dev === "speaker" || ex.dev === "blaupunkt" ? ex.ref || "" : ex.dev === "lamp" ? ex.spk || "" : ""; }
 function refsOf(ex){ return ex ? (Array.isArray(ex.refs) ? Array.from(ex.refs, x => x == null || x === "" ? "" : String(x)) : ex.ref ? [String(ex.ref)] : []) : []; }
 
 function whiteCol(t){ t = (t == null ? 40 : t) / 100; const a = [255, 186, 104], b = [222, 234, 255];
@@ -338,7 +340,7 @@ const CSS = `
 .hl-l i{width:12px;height:12px;border-radius:50%;background:var(--c);flex:none;box-shadow:0 0 0 2px rgba(0,0,0,.25)}
 .hl-l.on{background:rgba(255,200,120,.1);border-color:rgba(255,200,120,.3)}.hl-l.on i{box-shadow:0 0 10px var(--c)}
 .hl-l span{flex:1;min-width:0;font:500 14px/1.2 system-ui,sans-serif;color:#dfe8f5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hl-l em{font:600 12px system-ui,sans-serif;font-style:normal;color:#8fa6c8}.hl-l.on em{color:#ffd9a0}
+.hl-l em{font:600 12px system-ui,sans-serif;font-style:normal;color:#8fa6c8}.hl-m em{max-width:45%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.hl-l.on em{color:#ffd9a0}
 .hl-big .hl-l{padding:13px 12px}.hl-big .hl-l span{font-size:17px}.hl-big .hl-h b{font-size:13px}.hl-big .hl-h button{font-size:14px;padding:8px 14px}
 .hl-empty{color:#7f93b0;font:14px system-ui,sans-serif;padding:8px}
 .h3-lines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
@@ -813,7 +815,7 @@ class Hem3D {
       const p = t.projectVector(new THREE.Vector3(x, 10, z), true);
       if (p.x < -50 || p.y < -50 || p.x > this.gl.clientWidth + 50 || p.y > this.gl.clientHeight + 50) continue;
       const ids = this.lampIdsIn(r), on = ids.filter(id => this.lampState(id).on).length;
-      const music = this.itemsIn(r).filter(i => i.metadata.extra && i.metadata.extra.ref && (i.metadata.extra.dev === "speaker" || i.metadata.extra.dev === "blaupunkt")).map(i => this.speakerNow(i.metadata.extra.ref)).find(n => n.playing);
+      const music = this.itemsIn(r).map(i => spkOf(i.metadata.extra)).filter(Boolean).map(ref => this.speakerNow(ref)).find(n => n.playing);
       let sub = ids.length ? (on ? on + " av " + ids.length + " tänd" + (on > 1 ? "a" : "") : "släckt") : "";
       if (music) sub = "♪ " + (music.title || "spelar") + (sub ? " · " + sub : "");
       out.push(`<div class="h3-l" style="left:${p.x.toFixed(0)}px;top:${p.y.toFixed(0)}px">${esc(name)}${sub ? `<small class="${on || music ? "on" : ""}">${esc(sub.length > 36 ? sub.slice(0, 35) + "…" : sub)}</small>` : ""}</div>`);
@@ -834,7 +836,7 @@ class Hem3D {
         const refs = [...new Set(refsOf(ex).filter(id => this.lamp(id)))], st = refs.map(id => this.lampState(id)), onS = st.find(x => x.on);
         const outlet = refs.length && refs.every(id => (this.lamp(id) || {}).outlet);
         icon = outlet ? "plug" : "bulb";
-        if (onS){ cls = "on"; col = outlet ? tintOf(ex) : onS.col; }
+        if (onS){ cls = "on"; col = outlet ? tintOf(ex) : onS.col; } else if (ex.spk && this.speakerNow(ex.spk).playing){ cls = "play"; icon = "note"; }
       } else if (ex.dev === "speaker"){ icon = "note"; if (ex.ref && this.speakerNow(ex.ref).playing) cls = "play"; }
       else if (ex.dev === "blaupunkt"){ icon = "tv"; const v = this.data().vals; if (v.screen === "on") { cls = "on"; col = "#7fb6ff"; } else if (ex.ref && this.speakerNow(ex.ref).playing) cls = "play"; }
       else { icon = "proj"; }
@@ -894,17 +896,18 @@ class Hem3D {
   _list(){
     const el = this.opt.listEl; if (!el || !this.ok) return;
     if (!el._wired){ el._wired = true; el.classList.toggle("hl-big", !!this.opt.big); let lp = null, down = null;
-      el.addEventListener("pointerdown", e => { const l = e.target.closest(".hl-l"); if (!l) return; down = { id: l.dataset.id, x: e.clientX, y: e.clientY }; clearTimeout(lp);
+      el.addEventListener("pointerdown", e => { const l = e.target.closest(".hl-l[data-id]"); if (!l) return; down = { id: l.dataset.id, x: e.clientX, y: e.clientY }; clearTimeout(lp);
         lp = setTimeout(() => { if (down){ const id = down.id; down = null; this.lampSheet(id); } }, 550); });
       el.addEventListener("pointermove", e => { if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 10){ down = null; clearTimeout(lp); } });
       el.addEventListener("pointerup", e => { clearTimeout(lp); if (!down) return; const id = down.id; down = null; this.setLamps({ [id]: { on: !this.lampState(id).on } }); });
       el.addEventListener("pointercancel", () => { clearTimeout(lp); down = null; });
       el.addEventListener("click", e => { const b = e.target.closest("[data-rt]"); if (b){ const r = this.rooms().find(x => x.getUuid() === b.dataset.rt), ids = r ? this.lampIdsIn(r) : []; if (ids.length) this.setMany(ids, { on: !ids.some(id => this.lampState(id).on) }); return; }
-        const h = e.target.closest("[data-fly]"); if (h) this.flyTo(h.dataset.fly); });
+        const h = e.target.closest("[data-fly]"); if (h) this.flyTo(h.dataset.fly); const mu = e.target.closest("[data-mu]"); if (mu) this.musicSheet(mu.dataset.mu); });
     }
     const rs = this.rooms().filter(r => this.roomName(r) && (!this._room || r.getUuid() === this._room));
-    const html = rs.map(r => { const ids = this.lampIdsIn(r); if (!ids.length) return ""; const anyOn = ids.some(id => this.lampState(id).on);
-      return `<div class="hl-room"><div class="hl-h"><b data-fly="${esc(r.getUuid())}">${esc(this.roomName(r))}</b><button data-rt="${esc(r.getUuid())}">${anyOn ? "Släck" : "Tänd"}</button></div>` +
+    const html = rs.map(r => { const ids = this.lampIdsIn(r), spk = [...new Set(this.itemsIn(r).map(i => spkOf(i.metadata.extra)).filter(Boolean))]; if (!ids.length && !spk.length) return ""; const anyOn = ids.some(id => this.lampState(id).on);
+      return `<div class="hl-room"><div class="hl-h"><b data-fly="${esc(r.getUuid())}">${esc(this.roomName(r))}</b>${ids.length ? `<button data-rt="${esc(r.getUuid())}">${anyOn ? "Släck" : "Tänd"}</button>` : ""}</div>` +
+        spk.map(ref => { const nw = this.speakerNow(ref); return `<div class="hl-l hl-m${nw.playing ? " on" : ""}" data-mu="${esc(ref)}" style="--c:${nw.playing ? "#f0a63a" : "#3a4456"}"><i></i><span>♪ ${esc(ref)}</span><em>${esc(nw.playing ? (nw.title || "spelar") : "tyst")}</em></div>`; }).join("") +
         ids.map(id => { const L = this.lamp(id) || {}, st = this.lampState(id);
           return `<div class="hl-l${st.on ? " on" : ""}" data-id="${esc(String(id))}" style="--c:${st.on ? st.col : "#3a4456"}"><i></i><span>${esc(L.name || "Lampa " + id)}</span><em>${st.on ? (st.dim ? Math.round(st.dim) + " %" : "på") : "av"}</em></div>`; }).join("") + `</div>`; }).join("");
     const out = html || `<div class="hl-empty">Inga lampor ${this._room ? "i rummet" : "är kopplade i planen"}</div>`;
@@ -1017,7 +1020,8 @@ class Hem3D {
   lampSheet(id, it, back){
     const L = this.lamp(id) || { name: "Lampa" };
     this._back = back || null;
-    this._open(this._hdr(L.name, [it && it.metadata.itemName, L.room].filter(Boolean).join(" · "), !!back) + this._controls([id]), () => this.lampSheet(id, it, back));
+    const spk = it && spkOf(it.metadata.extra);
+    this._open(this._hdr(L.name, [it && it.metadata.itemName, L.room].filter(Boolean).join(" · "), !!back) + this._controls([id]) + (spk ? `<div class="hp-sub" style="margin:18px 0 0;font-weight:800;color:#f0a63a">HÖGTALAREN</div>` + this._spkRow(spk) : ""), () => this.lampSheet(id, it, back));
   }
   // en armatur med flera lampor (t.ex. spotlist): alla tillsammans eller var för sig
   fixtureSheet(it, focus){
@@ -1031,9 +1035,11 @@ class Hem3D {
     for (let i = 0; i < Math.max(n, refs.length); i++){ const id = refs[i]; if (shown.has(id)) continue; shown.add(id); if (id && this.lamp(id)) h += this._lampRow(id, (n > 1 ? pointLabel(lampSpec(ex.sort), i, n) + " · " : "") + this.lamp(id).name); }
     this._open(h, () => this.fixtureSheet(it, focus));
   }
+  _spkRow(ref){ const nw = this.speakerNow(ref);
+    return `<div class="hp-l" data-a="mu|${esc(ref)}"><span class="hp-dot" style="background:${nw.playing ? "#f0a63a" : "#33363c"}"></span><b>${esc(ref)}</b><span style="color:#a3a6ad">${esc(nw.playing ? (nw.title || "spelar") : "tyst")} ›</span></div>`; }
   roomSheet(r){
     const ids = this.lampIdsIn(r), inR = this.itemsIn(r);
-    const refs = [...new Set(inR.filter(i => i.metadata.extra && i.metadata.extra.ref && (i.metadata.extra.dev === "speaker" || i.metadata.extra.dev === "blaupunkt")).map(i => i.metadata.extra.ref))];
+    const refs = [...new Set(inR.map(i => spkOf(i.metadata.extra)).filter(Boolean))];
     const on = ids.filter(i => this.lampState(i).on).length;
     this._back = null;
     let h = this._hdr(this.roomName(r) || "Rum", ids.length ? `${on} av ${ids.length} lampor tända` : "Inga lampor utplacerade här");
@@ -1041,8 +1047,7 @@ class Hem3D {
       h += `<div class="hp-sub" style="margin:4px 0 0;font-weight:800;color:#f0a63a">HELA RUMMET</div>` + this._controls(ids);
       h += `<div class="hp-sub" style="margin:18px 0 0;font-weight:800;color:#f0a63a">LAMPORNA</div>` + ids.map(i => this._lampRow(i)).join("");
     }
-    refs.forEach(ref => { const nw = this.speakerNow(ref);
-      h += `<div class="hp-l" data-a="mu|${esc(ref)}"><span class="hp-dot" style="background:${nw.playing ? "#f0a63a" : "#33363c"}"></span><b>${esc(ref)}</b><span style="color:#a3a6ad">${esc(nw.playing ? (nw.title || "spelar") : "tyst")} ›</span></div>`; });
+    refs.forEach(ref => { h += this._spkRow(ref); });
     if (inR.some(i => i.metadata.extra && i.metadata.extra.dev === "blaupunkt")) h += `<div class="hp-row"><button class="hp-b" data-a="scr">Blaupunkt-skärmen på/av</button></div>`;
     this._open(h, () => this.roomSheet(r));
   }

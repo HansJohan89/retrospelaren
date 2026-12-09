@@ -148,7 +148,7 @@ body.m3d .cvhint{display:none}
 <div id="scrModal" onclick="if(event.target===this)this.classList.remove('on')"><div class="sm-in"><div class="sm-h"><b>TV, filmer och sport</b><span id="scrNote"></span><button class="hb" onclick="$('#scrModal').classList.remove('on')">Stäng</button></div><div class="sm-body"><iframe id="scrFrame" title="TV"></iframe></div></div></div>
 <script src="/assets/hem/bp3d.js?v=10"></script>
 <script src="/assets/hem/hemhus.js?v=10"></script>
-<script src="/assets/hem/hem3d.js?v=29"></script>
+<script src="/assets/hem/hem3d.js?v=30"></script>
 <script>
 "use strict";
 const $ = s => document.querySelector(s);
@@ -492,6 +492,7 @@ function drawProps(){
       if (/^skylt-/.test(ex.sort)) s += `<div class="fl"><label>Text på skylten (upp till 3 rader)</label><textarea rows="2" style="border-radius:9px;border:1px solid var(--line);background:var(--card);padding:8px 10px;resize:vertical" oninput="setSignText(this.value)">${esc(ex.text || "")}</textarea></div>`;
       const outlet = refs.some(id => { const L = (D.st.lamps || []).find(l => String(l.id) === String(id)); return L && L.outlet; });
       if (outlet || /^skylt-|jordglob/.test(ex.sort)) s += `<div class="fl"><label>Ljusets färg${outlet ? " (uttaget tänder bara av/på)" : ""}</label><input type="color" value="${esc(H.tintOf(ex))}" oninput="setExtra('tint',this.value,true)"></div>`;
+      if (ex.spk || /symfonisk/.test(ex.sort || "")) s += `<div class="fl"><label>Högtalare i lampan (Sonos-rum)</label><select onchange="setExtra('spk',this.value)"><option value="">–</option>${(D.st.speakers || []).map(x => `<option${ex.spk === x ? " selected" : ""}>${esc(x)}</option>`).join("")}</select></div>`;
     }
     if (ex.dev === "speaker" || ex.dev === "blaupunkt")
       s += `<div class="fl"><label>${ex.dev === "blaupunkt" ? "Musiken spelas i (Sonos-rum)" : "Sonos-rum"}</label><select onchange="setExtra('ref',this.value)"><option value="">–</option>${(D.st.speakers || []).map(x => `<option${ex.ref === x ? " selected" : ""}>${esc(x)}</option>`).join("")}</select></div>`;
