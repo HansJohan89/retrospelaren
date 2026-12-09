@@ -134,6 +134,10 @@ for (const [c, r] of [[1, 1], [2, 2], [1, 4], [4, 1], [2, 4], [4, 2], [2, 5], [5
   sph(g, .17, 0, .33, 0, mat('Jordglob', 0xe8c27a, { roughness: .4 }));
   const ring = add(g, new THREE.TorusGeometry(.19, .006, 6, 40, Math.PI * 1.2), b, 0, .33, 0); ring.rotation.z = -Math.PI * .1;
   await save('b-jordglob', g, [[0, .33, 0]]); }
+// högtalarlampa (Symfonisk-typ): tygklädd högtalarfot med glaskupa ovanpå
+{ const g = new THREE.Group(), t = mat('Tyg', 0x3b3c3f, { roughness: .95 }); cyl(g, .085, .085, .22, 0, .11, 0, t, 40); cyl(g, .086, .086, .012, 0, .006, 0, mat('Fot', 0x1c1c1e)); cyl(g, .07, .07, .01, 0, .225, 0, mat('Fot', 0x1c1c1e), 32);
+  const k = sph(g, .15, 0, .23, 0, mat('Ljus', 0xf4f1ea, { roughness: .25, side: THREE.DoubleSide }), true); k.scale.y = .85;
+  await save('b-symfonisk', g, [[0, .3, 0]]); }
 // ljusskyltar: framsidan (material "Skylt") får text och lyser i vald färg
 { const g = new THREE.Group(), k = mat('Kant', 0x1d1e21); const c = new THREE.Mesh(new THREE.CylinderGeometry(.22, .22, .06, 48), [k, mat('Skylt', 0x2a2b2f), k]); c.rotation.x = Math.PI / 2; g.add(c); await save('skylt-rund', g, [[0, 0, .1]]); }
 { const g = new THREE.Group(), k = mat('Kant', 0x1d1e21); g.add(new THREE.Mesh(new THREE.BoxGeometry(.6, .3, .06), [k, k, k, k, mat('Skylt', 0x2a2b2f), k])); await save('skylt-rekt', g, [[0, 0, .1]]); }

@@ -112,6 +112,7 @@ const LAMPS = {
   ...Object.fromEntries([[2, 2], [1, 4], [4, 1], [2, 4], [4, 2], [2, 5], [5, 2], [4, 4], [5, 5], [1, 1]].map(([c, r]) => [`kallax-${c}x${r}-spot`, [`Kubhylla ${c}×${r} med spottar`, `kallax-${c}x${r}-spot`, 9, "s", 1, "Kubhyllor (Kallax) med spottar"]])),
   // jordglob och ljusskyltar (ofta på ett uttag: välj ljusets färg i redigeraren)
   "b-jordglob": ["Jordglob (70-tal)", "b-jordglob", 1, "s", 1, "Bordslampor"],
+  "b-symfonisk": ["Högtalarlampa (Symfonisk)", "b-symfonisk", 1, "s", 1, "Bordslampor"],
   "skylt-rund": ["Ljusskylt, rund (vägg)", "skylt-rund", 2, "s", 1, "Ljusskyltar"], "skylt-rekt": ["Ljusskylt, rektangulär (vägg)", "skylt-rekt", 2, "s", 1, "Ljusskyltar"],
   "skylt-fot": ["Ljusskylt, rund på fot", "skylt-fot", 1, "s", 1, "Ljusskyltar"], "skylt-fot-rekt": ["Ljusskylt, rektangulär på fot", "skylt-fot-rekt", 1, "s", 1, "Ljusskyltar"],
   // list
@@ -914,7 +915,7 @@ class Hem3D {
     if (this.opt.tabs === false) return;
     const rs = this.rooms().map(r => [r.getUuid(), this.roomName(r)]).filter(x => x[1]);
     const html = rs.length ? (this.house ? `<button data-r="__hus" class="${this._room === "__hus" ? "on" : ""}">Huset</button>` : "") + `<button data-r="" class="${!this._room ? "on" : ""}">${this.hus ? "Hela lägenheten" : "Hela huset"}</button>` + rs.map(([u, n]) => `<button data-r="${esc(u)}" class="${this._room === u ? "on" : ""}">${esc(n)}</button>`).join("") : "";
-    if (html !== this._th){ this._th = html; this.tabs.innerHTML = html; this.tabs.style.display = html ? "" : "none"; }
+    if (html !== this._th){ this._th = html; this.tabs.innerHTML = html; this.tabs.style.display = html ? "" : "none"; const on = this.tabs.querySelector(".on"); if (on){ const t = this.tabs; t.scrollLeft = Math.max(0, on.offsetLeft - (t.clientWidth - on.offsetWidth) / 2); } }
   }
   // kameran glider in till ett rum (eller tillbaka till hela huset)
   flyTo(uuid){

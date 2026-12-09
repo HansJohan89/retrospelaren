@@ -406,7 +406,7 @@ function hpInit(){
   if (HP) return HP;
   if (!hpLoading){ hpLoading = true;
     window.HEM_LITE = true;   // förenklad 3D på Nest Hub: ingen kantutjämning, inga skuggor, enklare material
-    hpScript("/assets/hem/bp3d.js?v=10").then(() => hpScript("/assets/hem/hemhus.js?v=10")).then(() => hpScript("/assets/hem/hem3d.js?v=28")).then(() => {
+    hpScript("/assets/hem/bp3d.js?v=10").then(() => hpScript("/assets/hem/hemhus.js?v=10")).then(() => hpScript("/assets/hem/hem3d.js?v=29")).then(() => {
       nlog("Hemmet öppnas (3D, lätt läge)");
       HP = new Hem3D($("#hpEl"), { big: true, lite: true, listEl: $("#hpList"), send, toast, onScreen: hpScreen, data: () => ({ st: D.st, rooms: D.rooms, vals: D.vals }) });
       try { const cv = HP.bp.three.renderer.domElement; cv.addEventListener("webglcontextlost", () => nlog("3D: grafiken tappades (webglcontextlost)")); } catch(e){}
