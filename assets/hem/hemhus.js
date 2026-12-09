@@ -318,7 +318,7 @@ function build(hem, cfg){
   { const p = add(new THREE.PlaneGeometry(W + 400, 160), M.concrete, null, false); p.rotation.x = -Math.PI / 2; p.position.set(-W / 2 + 100, yg + 3, TH + 80); p.geometry.attributes.uv.array.forEach((v, i, arr) => { arr[i] = i % 2 ? v * 160 : v * (W + 400); }); }
   // ===== balkonger: din, den under din, grannens bredvid (och under den) =====
   const balcony = (cx, y, mine) => {
-    const x0 = cx - 150, x1 = cx + 150, z0 = TH, z1 = TH + 145;
+    const x0 = cx - 150, x1 = cx + 150, z0 = cfg.facade === false ? -1 : TH, z1 = z0 + 145;
     box(M.concrete, x0, x1, y - 20, y, z0, z1); box(M.concrete, x0, x1, y - 23, y - 20, z1 - 4, z1);
     for (const bx of [x0 + 20, x1 - 20]) box(M.metal, bx - 2, bx + 2, y - 40, y - 20, z0, z0 + 80);
     box(M.wood, x0, x1, y + 98, y + 106, z1 - 8, z1); box(M.wood, x0, x0 + 8, y + 98, y + 106, z0, z1); box(M.wood, x1 - 8, x1, y + 98, y + 106, z0, z1);

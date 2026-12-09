@@ -656,7 +656,7 @@ class Hem3D {
   // utseendet på väggar och golv: verklig puts och golv när huset visas, annars röntgenstilen
   _husTheme(on){
     const sc = this.bp.model.scene.getScene();
-    if (on){ const T = window.HemHus.textures(); sc.userData.hemTheme = { pbr: true, raise: true, wall: 0xf1ede6, wallN: T.plasterN, filler: 0xddd7cd, side: 0xc9c1b5, base: 0x1a1a1a, floor: 0xffffff, extTex: T.brick, extColor: 0xffffff }; }
+    if (on){ const T = window.HemHus.textures(); sc.userData.hemTheme = { pbr: true, wall: 0xf1ede6, wallN: T.plasterN, filler: 0xddd7cd, side: 0xc9c1b5, base: 0x1a1a1a, floor: 0xffffff, extTex: T.brick, extColor: 0xffffff }; }
     else if (this.dark) sc.userData.hemTheme = { wall: 0x8892a2, wallEmissive: 0x0e1522, wallEI: .55, filler: 0xa9c2e0, side: 0x2c3646, base: 0x0b111c, floor: 0xb4b0a8 };
     else sc.userData.hemTheme = {};
     if (!on){ const r = this.bp.three.renderer; r.toneMapping = THREE.NoToneMapping; sc.environment = null; }
@@ -670,13 +670,13 @@ class Hem3D {
     const inside = (x, z) => rooms.some(r => pip(x, z, r.corners.map(c => ({ x: c.x, y: c.y })))) || [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dz]) => segHit(x, z, dx, dz));
     let ch = false;
     walls.forEach(w => { const sx = w.getStartX(), sz = w.getStartY(), ex = w.getEndX(), ez = w.getEndY(), len = Math.hypot(ex - sx, ez - sz) || 1, nx = (ez - sz) / len, nz = -(ex - sx) / len, mx = (sx + ex) / 2, mz = (sz + ez) / 2;
-      const outer = inside(mx + nx * 30, mz + nz * 30) !== inside(mx - nx * 30, mz - nz * 30), h = low;
-      if (w.hemOuter !== outer){ w.hemOuter = outer; w.hemKeep = outer; ch = true; }
+      const outer = inside(mx + nx * 30, mz + nz * 30) !== inside(mx - nx * 30, mz - nz * 30), front = outer && hs.isFront(w), h = outer && !front ? 250 : low;
+      if (w.hemOuter !== outer || w.hemKeep !== front){ w.hemOuter = outer; w.hemKeep = front; ch = true; }
       if (w.height !== h){ w.height = h; ch = true; } });
     if (ch) fp.update();
     this._hideOnWalls();
   }
-  _hideOnWalls(){ this.bp.model.floorplan.getWalls().forEach(w => (w.items || []).forEach(it => { it.hemHidden = false; it.visible = true; })); this.bp.three.needsUpdate(); }
+  _hideOnWalls(){ this.items().forEach(it => { const t = it.metadata.itemType; if (t === 3 || t === 7){ it.hemHidden = true; it.visible = false; } }); this.bp.three.needsUpdate(); }   // dörrar och fönster syns bara som urtag i väggen
   _husView(){ const size = this.bp.model.floorplan.getSize(); return this.hus.view(Math.max(size.x, size.z, 500) * 1.7); }
   // huset tonas fram när man zoomar ut och bort när man är nära lägenheten
   // huset är massivt, men blir genomskinligt när det skymmer lägenheten från kamerans håll
