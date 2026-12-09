@@ -107,7 +107,33 @@ function textures(){
     g.fillStyle = lit ? "rgba(120,60,20,.35)" : "rgba(255,255,255,.05)"; g.fillRect(0, 0, 22 + R() * 14, 128); g.fillRect(128 - 22 - R() * 14, 0, 40, 128);
     T[k] = new THREE.CanvasTexture(c); T[k].colorSpace = THREE.SRGBColorSpace;
   }
+  // vävt tyg (normal map) och träådring (gråskala, färgas av möbelns färg)
+  { const R = rng(81), c = cnv(256, 256), g = c.getContext("2d"); g.fillStyle = "#808080"; g.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 256; y += 4) for (let x = 0; x < 256; x += 4){ const v = ((x / 4 + y / 4) % 2 ? 150 : 100) + R() * 30 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, y, 4, 4); }
+    T.fabricN = tex(normalFrom(c, 2.2), false, 1, 1);
+    const f = cnv(256, 256), fg = f.getContext("2d"); fg.fillStyle = "#fff"; fg.fillRect(0, 0, 256, 256); speck(fg, R, 0, 0, 256, 256, 9000, "0,0,0", "255,255,255", .08); T.fabric = tex(f, true, 1, 1); }
+  { const R = rng(82), c = cnv(512, 512), g = c.getContext("2d"), hc = cnv(512, 512), h = hc.getContext("2d");
+    for (let x = 0; x < 512; x++){ const w = Math.sin(x * .09 + Math.sin(x * .013) * 4) * .5 + .5, v = 170 + w * 60 + R() * 10 | 0; g.fillStyle = `rgb(${v},${v - 4},${v - 10})`; g.fillRect(x, 0, 1, 512); h.fillStyle = `rgb(${110 + w * 60 | 0},0,0)`; h.fillRect(x, 0, 1, 512); }
+    for (let k = 0; k < 12; k++){ const x = R() * 512, y = R() * 512, gr = g.createRadialGradient(x, y, 2, x, y, 14 + R() * 10); gr.addColorStop(0, "rgba(60,40,20,.35)"); gr.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = gr; g.fillRect(x - 30, y - 30, 60, 60); }
+    T.wood2 = tex(c, true, 1, 1); T.wood2N = tex(normalFrom(hc, 1.5), false, 1, 1); }
   return (_T = T);
+}
+// riktiga material på möblerna, efter materialets namn; färgen behålls
+function detailMats(it){
+  const T = textures(), ms = Array.isArray(it.material) ? it.material : [it.material];
+  const out = ms.map(m => {
+    if (!m || m.userData.hemDetail || m.emissive && /^(Ljus\d*|lamp|Jordglob|Skylt)$/.test(m.name || "")) return m;
+    const n = (m.name || "").toLowerCase(), col = m.color ? m.color.clone() : new THREE.Color(0xffffff);
+    let q = null;
+    if (/tyg|fabric|carpet|cushion|textile|kudd|matta/.test(n)) q = new THREE.MeshStandardMaterial({ color: col, map: m.map || T.fabric, normalMap: T.fabricN, normalScale: new THREE.Vector2(.6, .6), roughness: .96, metalness: 0 });
+    else if (/wood|trä|tra|ek|bok|plank|furu/.test(n)) q = new THREE.MeshStandardMaterial({ color: col, map: m.map || T.wood2, normalMap: T.wood2N, normalScale: new THREE.Vector2(.4, .4), roughness: .55, metalness: 0 });
+    else if (/metal|metall|stål|steel|chrome|krom|black/.test(n)) q = new THREE.MeshStandardMaterial({ color: col, map: m.map || null, roughness: .32, metalness: .75 });
+    else if (/glass|glas/.test(n)) q = new THREE.MeshPhysicalMaterial({ color: col, roughness: .04, metalness: 0, transmission: .0, transparent: true, opacity: .35, envMapIntensity: 1.4 });
+    else if (/porslin|ceramic|toilet|sink|bath|white|vit/.test(n)) q = new THREE.MeshStandardMaterial({ color: col, map: m.map || null, roughness: .18, metalness: 0, envMapIntensity: 1.2 });
+    if (!q) return m;
+    q.name = m.name; q.userData.hemDetail = true; if (m.map && m.map.repeat){ q.map = m.map; } return q;
+  });
+  it.material = Array.isArray(it.material) ? out : out[0];
 }
 
 // ---------- himmel som miljöljus ----------
@@ -429,5 +455,5 @@ function baseboards(hem, old){
   }
   sc.add(g); return g;
 }
-window.HemHus = { build, textures, frame, sunPos, baseboards };
+window.HemHus = { build, textures, frame, sunPos, baseboards, detailMats };
 })();

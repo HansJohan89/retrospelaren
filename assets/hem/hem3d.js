@@ -549,12 +549,10 @@ function buildHouse(hem){
 }
 const PH_CACHE = {};
 const PH_MAP = [
-  [/^m-divansoffa$/, "sofa_03"], [/^(m-soffa3|k-loungeSofa.*|k-loungeDesignSofa.*)$/, "sofa_02"],
-  [/^(m-fatolj|k-loungeChair.*|k-loungeDesignChair.*)$/, "modern_arm_chair_01"], [/^m-puff$/, "Ottoman_01"],
-  [/^k-tableCoffee.*$/, "modern_coffee_table_01"], [/^k-tableRound.*$/, "round_wooden_table_01"], [/^k-table(Glass|Cross|Cloth)?$/, "dining_table"],
-  [/^k-chair.*$/, "dining_chair_02"], [/^(k-cabinetTelevision.*|m-tv-fot)$/, "modern_wooden_cabinet"], [/^k-sideTable.*$/, "side_table_01"],
-  [/^(k-pottedPlant|m-fikus)$/, "potted_plant_01"], [/^(m-monstera|k-plantSmall.*)$/, "potted_plant_02"],
-  [/^k-cabinetBed.*$/, "painted_wooden_nightstand"], [/^k-televisionModern$/, "television_02"],
+  [/^(m-soffa3|k-loungeSofa.*|k-loungeDesignSofa.*)$/, "glam-sofa", 0x6d7178],
+  [/^(m-fatolj|k-loungeDesignChair.*)$/, "modern_arm_chair_01"], [/^k-loungeChair.*$/, "mid_century_lounge_chair"], [/^m-puff$/, "Ottoman_01"],
+  [/^k-tableCoffee.*$/, "modern_coffee_table_01"], [/^(k-cabinetTelevision.*|m-tv-fot)$/, "modern_wooden_cabinet"], [/^k-sideTable.*$/, "side_table_01"],
+  [/^(k-pottedPlant|m-fikus)$/, "potted_plant_01"], [/^(m-monstera|k-plantSmall.*)$/, "potted_plant_02"], [/^k-cabinetBed.*$/, "painted_wooden_nightstand"],
 ];
 class Hem3D {
   constructor(el, opt){
@@ -600,15 +598,16 @@ class Hem3D {
   // detaljerade möbler (Poly Haven, CC0) läggs i stället för de enkla modellerna, i samma storlek och plats
   _detail(it){
     const stem = ((it.metadata.modelUrl || "").split("/").pop() || "").replace(/\.glb$/, ""), hit = PH_MAP.find(([re]) => re.test(stem));
-    if (!hit || it._ph) return; it._ph = true; const pid = hit[1];
-    (PH_CACHE[pid] = PH_CACHE[pid] || new Promise((res, rej) => new B.GLTFLoader().load(`/assets/ph/${pid}/${pid}_1k.gltf`, g => res(g.scene), undefined, rej)))
+    if (this.hus && window.HemHus && !(it.metadata.extra && it.metadata.extra.dev)) window.HemHus.detailMats(it);
+    if (!hit || it._ph) return; it._ph = true; const pid = hit[1], url = /^glam/.test(pid) ? A + pid + ".glb" : `/assets/ph/${pid}/${pid}_1k.gltf`;
+    (PH_CACHE[pid] = PH_CACHE[pid] || new Promise((res, rej) => new B.GLTFLoader().load(url, g => res(g.scene), undefined, rej)))
       .then(scene => {
         if (!it.parent) return;
         const src = scene.clone(true), bb = new THREE.Box3().setFromObject(src), sz = bb.getSize(new THREE.Vector3()), c = bb.getCenter(new THREE.Vector3());
         it.geometry.computeBoundingBox(); const ib = it.geometry.boundingBox, isz = ib.getSize(new THREE.Vector3()), ic = ib.getCenter(new THREE.Vector3());
         const wrap = new THREE.Group(); src.position.sub(c); wrap.add(src); wrap.position.copy(ic);
         wrap.scale.set(isz.x / (sz.x || 1), isz.y / (sz.y || 1), isz.z / (sz.z || 1));
-        src.traverse(o => { if (o.isMesh){ o.castShadow = o.receiveShadow = true; o.raycast = () => {}; } });
+        src.traverse(o => { if (o.isMesh){ o.castShadow = o.receiveShadow = true; o.raycast = () => {}; if (hit[2] && o.material && o.material.color){ o.material = o.material.clone(); o.material.color.set(hit[2]); } } });
         it.add(wrap);
         const ms = Array.isArray(it.material) ? it.material : [it.material], hid = ms.map(m => { const q = m.clone(); q.visible = false; return q; });
         it.material = Array.isArray(it.material) ? hid : hid[0];
