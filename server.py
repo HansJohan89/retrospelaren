@@ -496,6 +496,130 @@ def get_home():
     return {"home": HOME["home"], "rev": HOME["rev"]}
 
 
+# ---------- signeringsnyckeln för telefonappen ----------
+# Appen byggs av GitHub Actions (repot är publikt). Nyckeln som signerar appen ligger bara här på
+# servern (volymen) och lämnas bara ut till ett bygge från main i det här repot, som visar en
+# OIDC-token från GitHub (RS256-signerad; kontrolleras här utan extra paket).
+APK_KEY_FILE = os.path.join(DATA_DIR, "apk-key.json")
+_JWKS = {"at": 0, "keys": {}}
+
+
+def _b64u(s):
+    import base64
+    return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
+
+
+def gh_oidc_ok(tok, aud="retrospelaren-apk"):
+    try:
+        h64, p64, s64 = tok.split(".")
+        head, claims, sig = json.loads(_b64u(h64)), json.loads(_b64u(p64)), _b64u(s64)
+        if head.get("alg") != "RS256":
+            return False
+        kid = head.get("kid")
+        if kid not in _JWKS["keys"] or time.time() - _JWKS["at"] > 3600:
+            with urllib.request.urlopen("https://token.actions.githubusercontent.com/.well-known/jwks", timeout=10) as r:
+                ks = json.loads(r.read())["keys"]
+            _JWKS["keys"] = {k["kid"]: (int.from_bytes(_b64u(k["n"]), "big"), int.from_bytes(_b64u(k["e"]), "big")) for k in ks if k.get("kty") == "RSA"}
+            _JWKS["at"] = time.time()
+        n, e = _JWKS["keys"][kid]
+        k = (n.bit_length() + 7) // 8
+        m = pow(int.from_bytes(sig, "big"), e, n).to_bytes(k, "big")
+        di = bytes.fromhex("3031300d060960864801650304020105000420") + hashlib.sha256((h64 + "." + p64).encode()).digest()
+        if not hmac.compare_digest(m, b"\x00\x01" + b"\xff" * (k - len(di) - 3) + b"\x00" + di):
+            return False
+        now = time.time()
+        return (claims.get("iss") == "https://token.actions.githubusercontent.com" and claims.get("aud") == aud
+                and claims.get("repository") == "HansJohan89/retrospelaren" and claims.get("ref") == "refs/heads/main"
+                and claims.get("exp", 0) > now and claims.get("nbf", 0) <= now + 60)
+    except Exception:
+        return False
+
+
+# ---------- widget för telefonen (Android-appen i mappen android/) ----------
+def _room_polys(bp):
+    """Rummen i ritningen som (namn, hörn i ordning). Rummens nycklar är hörn-id:n; ordningen tas från väggarna."""
+    fp = bp.get("floorplan") or {}
+    C = fp.get("corners") or {}
+    walls = [(w.get("corner1"), w.get("corner2")) for w in fp.get("walls") or []]
+    out = []
+    for key, r in ((get_home()["home"] or {}).get("rooms") or {}).items():
+        ids = [i for i in key.split(",") if i in C]
+        if len(ids) < 3:
+            continue
+        S = set(ids)
+        nb = {i: [] for i in ids}
+        for a, b in walls:
+            if a in S and b in S:
+                nb[a].append(b); nb[b].append(a)
+        order, prev, cur = [ids[0]], None, ids[0]
+        while True:
+            nx = [n for n in nb[cur] if n != prev and n not in order[1:]]
+            if not nx or nx[0] == ids[0]:
+                break
+            prev, cur = cur, nx[0]
+            order.append(cur)
+        if len(order) != len(ids):          # väggarna gick inte att följa: sortera runt mitten
+            import math
+            cx = sum(C[i]["x"] for i in ids) / len(ids); cy = sum(C[i]["y"] for i in ids) / len(ids)
+            order = sorted(ids, key=lambda i: math.atan2(C[i]["y"] - cy, C[i]["x"] - cx))
+        out.append(((r or {}).get("name") or "", [(C[i]["x"], C[i]["y"]) for i in order]))
+    return out
+
+
+def _pip(x, y, poly):
+    ins, j = False, len(poly) - 1
+    for i in range(len(poly)):
+        xi, yi = poly[i]; xj, yj = poly[j]
+        if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / ((yj - yi) or 1e-9) + xi:
+            ins = not ins
+        j = i
+    return ins
+
+
+def get_widget():
+    """Kort läge för telefonens widget: rummen med sina lampor (som i Hemmet) och musiken."""
+    h = get_home()["home"] or {}
+    try:
+        bp = json.loads(h["bp"]) if isinstance(h.get("bp"), str) else (h.get("bp") or {})
+    except Exception:
+        bp = {}
+    st = get_tradfri_list() or {}
+    states = st.get("states") or {}
+    known = {str(l.get("id")) for l in st.get("lamps") or []}
+    rooms, seen = [], set()
+    polys = _room_polys(bp)
+    for name, poly in polys:
+        ids, spk = [], []
+        for it in bp.get("items") or []:
+            ex = it.get("extra") or {}
+            if not _pip(it.get("xpos", 0), it.get("zpos", 0), poly):
+                continue
+            if ex.get("dev") == "lamp":
+                for i in ex.get("refs") or []:
+                    if i and str(i) in known and str(i) not in ids:
+                        ids.append(str(i))
+                if ex.get("spk"):
+                    spk.append(ex["spk"])
+            elif ex.get("dev") in ("speaker", "blaupunkt") and ex.get("ref"):
+                spk.append(ex["ref"])
+        if not ids and not spk:
+            continue
+        on = [i for i in ids if (states.get(i) or {}).get("on")]
+        seen.update(ids)
+        rooms.append({"name": name, "ids": ids, "on": len(on), "total": len(ids), "spk": sorted(set(spk))})
+    order = ["Hall", "Vardagsrum", "Kök", "Sovrum", "Badrum"]
+    rooms.sort(key=lambda r: order.index(r["name"]) if r["name"] in order else 99)
+    allon = sum(1 for i in seen if (states.get(i) or {}).get("on"))
+    son = appapi.rooms_get() or {}
+    spks = st.get("speakers") or sorted(son)
+    music = []
+    for name in spks:
+        r = son.get(name) or {}
+        music.append({"room": name, "playing": bool(r.get("playing")), "title": r.get("title") or "", "artist": r.get("artist") or "",
+                      "art": r.get("art") or "", "vol": r.get("vol")})
+    return {"at": time.time(), "lamps": {"on": allon, "total": len(seen), "ids": sorted(seen)}, "rooms": rooms, "music": music}
+
+
 def save_home(data):
     h = data.get("home")
     if not isinstance(h, dict) or len(json.dumps(h)) > 400000:
@@ -2030,6 +2154,20 @@ class Handler(SimpleHTTPRequestHandler):
                     return self._json(plex_lib((q.get("plex") or [""])[0] or None, (q.get("sort") or ["titleSort"])[0], int((q.get("start") or ["0"])[0] or 0)))
                 except Exception as e:
                     return self._json({"error": str(e)}, 200)
+            if path == "/api/apk-key":
+                auth = self.headers.get("Authorization") or ""
+                if not (auth.startswith("Bearer ") and gh_oidc_ok(auth[7:].strip())):
+                    return self._json({"error": "nej"}, 403)
+                d = _read_json(APK_KEY_FILE, {})
+                return self._json(d) if d.get("ks") else self._json({"error": "ingen nyckel"}, 404)
+            if path == "/api/widget":
+                return self._json(get_widget())
+            if path == "/app.apk":
+                # telefonappen med widgetar (byggs av GitHub Actions från mappen android/)
+                self.send_response(302)
+                self.send_header("Location", "https://github.com/HansJohan89/retrospelaren/releases/download/hemmet-app/hemmet.apk")
+                self.end_headers()
+                return
             if path == "/api/tradfri-list":
                 return self._json(get_tradfri_list())
             if path in ("/api/hubfiles", "/api/hubfile"):
@@ -2139,6 +2277,19 @@ class Handler(SimpleHTTPRequestHandler):
             except Exception as e:
                 code, data = 502, {"error": str(e)}
             return self._json({"status": code, "data": data})
+        if path == "/api/apk-key":
+            # lägg in signeringsnyckeln en gång (inloggad); skrivs aldrig över
+            n = int(self.headers.get("Content-Length") or 0)
+            if not self.authed():
+                return self._json({"error": "inloggning krävs"}, 401)
+            d = json.loads(self.rfile.read(n) or b"{}") if 0 < n < 65536 else {}
+            if _read_json(APK_KEY_FILE, {}).get("ks"):
+                return self._json({"error": "finns redan"}, 409)
+            if not (isinstance(d.get("ks"), str) and isinstance(d.get("pw"), str)):
+                return self._json({"error": "ogiltig"}, 400)
+            os.makedirs(DATA_DIR, exist_ok=True)
+            _write_json(APK_KEY_FILE, {"ks": d["ks"], "pw": d["pw"], "alias": d.get("alias") or "hemmet"})
+            return self._json({"ok": True})
         if path == "/api/home-bg":
             # planritningens bakgrundsbild (en inskannad ritning att rita av), redan förminskad i webbläsaren
             n = int(self.headers.get("Content-Length") or 0)
