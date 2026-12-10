@@ -2278,10 +2278,11 @@ class Handler(SimpleHTTPRequestHandler):
                 code, data = 502, {"error": str(e)}
             return self._json({"status": code, "data": data})
         if path == "/api/apk-key":
-            # lägg in signeringsnyckeln en gång (inloggad); skrivs aldrig över
+            # första bygget skapar nyckeln och lämnar den här (samma OIDC-kontroll); skrivs aldrig över
             n = int(self.headers.get("Content-Length") or 0)
-            if not self.authed():
-                return self._json({"error": "inloggning krävs"}, 401)
+            auth = self.headers.get("Authorization") or ""
+            if not (auth.startswith("Bearer ") and gh_oidc_ok(auth[7:].strip())):
+                return self._json({"error": "nej"}, 403)
             d = json.loads(self.rfile.read(n) or b"{}") if 0 < n < 65536 else {}
             if _read_json(APK_KEY_FILE, {}).get("ks"):
                 return self._json({"error": "finns redan"}, 409)
