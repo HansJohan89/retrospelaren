@@ -1,0 +1,33 @@
+plugins { id "com.android.application" }
+
+// Signeringsnyckeln hämtas av GitHub Actions från servern (se .github/workflows/android.yml)
+def ks = file(System.getenv("HEMMET_KS") ?: "none")
+
+android {
+    namespace "nu.retrospelaren.hemmet"
+    compileSdk 35
+    defaultConfig {
+        applicationId "nu.retrospelaren.hemmet"
+        minSdk 31
+        targetSdk 35
+        versionCode((System.getenv("GITHUB_RUN_NUMBER") ?: "1") as int)
+        versionName "1." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
+    }
+    signingConfigs {
+        rel {
+            if (ks.exists()) {
+                storeFile ks
+                storePassword System.getenv("HEMMET_KS_PW")
+                keyAlias System.getenv("HEMMET_KS_ALIAS") ?: "hemmet"
+                keyPassword System.getenv("HEMMET_KS_PW")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (ks.exists()) signingConfig signingConfigs.rel
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}

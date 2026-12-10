@@ -4,3 +4,7 @@ _test.wav
 resrobot.key
 highlightly.key
 data/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties

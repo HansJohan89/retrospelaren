@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="14dp" android:background="@drawable/bg">
+    <LinearLayout android:id="@+id/h" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingBottom="8dp">
+        <TextView android:id="@+id/h_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="LAMPOR" android:textColor="@color/w_accent" android:textSize="12sp" android:textStyle="bold" android:letterSpacing="0.12" />
+        
+        <TextView android:id="@+id/h_sub" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:gravity="end" android:maxLines="1" android:ellipsize="end" android:textColor="@color/w_sub" android:textSize="13sp" android:paddingStart="8dp" android:paddingEnd="8dp" />
+        <ImageView android:id="@+id/h_ref" android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/i_ref" android:contentDescription="Uppdatera" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical" android:gravity="center_vertical">
+        <TextView android:id="@+id/big" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/w_text" android:textSize="34sp" android:textStyle="bold" android:text="–" />
+        <TextView android:id="@+id/small" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/w_sub" android:textSize="13sp" android:text="tända" />
+    </LinearLayout>
+    <TextView android:id="@+id/b_off" android:layout_width="match_parent" android:layout_height="42dp" android:gravity="center" android:background="@drawable/cell" android:textColor="@color/w_text" android:textStyle="bold" android:textSize="15sp" android:text="Släck allt" />
+</LinearLayout>

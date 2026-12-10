@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Telefonens egna färger (Material You). Ljust tema här, mörkt i values-night. -->
+<resources>
+    <color name="w_bg">@android:color/system_neutral1_50</color>
+    <color name="w_text">@android:color/system_neutral1_900</color>
+    <color name="w_sub">@android:color/system_neutral2_700</color>
+    <color name="w_accent">@android:color/system_accent1_600</color>
+    <color name="w_cell">@android:color/system_neutral2_100</color>
+    <color name="w_on_bg">@android:color/system_accent1_100</color>
+    <color name="w_on_text">@android:color/system_accent1_900</color>
+    <color name="w_on_sub">@android:color/system_accent1_700</color>
+    <color name="w_pri">@android:color/system_accent1_600</color>
+    <color name="w_on_pri">@android:color/system_accent1_0</color>
+    <color name="w_warn_bg">@android:color/system_accent3_100</color>
+    <color name="w_warn_text">@android:color/system_accent3_900</color>
+    <color name="ic_bg">#F0A63A</color>
+</resources>

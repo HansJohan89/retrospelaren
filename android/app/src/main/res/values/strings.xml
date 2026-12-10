@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="d_rooms">Rummen: tryck för att tända eller släcka</string>
+    <string name="d_music">Vad som spelas, med spela/pausa och volym</string>
+    <string name="d_lamps">Antal tända lampor och Släck allt</string>
+</resources>
