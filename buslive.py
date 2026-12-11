@@ -280,6 +280,7 @@ class BusLive:
         self.busy = False; self.err = ""
         self.rt = (0.0, {}); self.rt_err = ""; self.rt_lock = threading.Lock()
         self.watch_until = 0.0
+        self.rt_raw = b""
         self.calls_file = os.path.join(self.dir, "rtcalls.json")
 
     # --- tidtabellen ---
@@ -370,9 +371,11 @@ class BusLive:
             try:
                 with self.open(RT_URL % (OP, k), {"Accept-Encoding": "gzip"}, 10) as r:
                     b = r.read()
+                    self.rt_hdr = {h: r.headers.get(h) for h in ("Date", "Last-Modified", "ETag", "Age", "Cache-Control", "Content-Length")}
                     if r.headers.get("Content-Encoding") == "gzip" or b[:2] == b"\x1f\x8b":
                         b = gzip.decompress(b)
                 self._calls(1)
+                self.rt_raw = b
                 v = parse_vehicles(b); self.rt_err = ""
             except Exception as e:
                 self._calls(1)
@@ -414,7 +417,15 @@ class BusLive:
                 tr = trips[k]; x = v[k]
                 ours.append({"trip": k, "line": tr["line"], "dep": tr["stops"][tr["our"]][2], "start_date": x.get("start_date"), "age": round(now - (x.get("ts") or 0)),
                              "lat": x["lat"], "lon": x["lon"], "seq": x.get("seq"), "our_seq": tr["seq"]})
-        return {"vehicles": len(v), "ours": ours[:6], "newest_age": round(now - ts[-1]) if ts else None, "oldest_age": round(now - ts[0]) if ts else None,
+        hts = None
+        try:
+            for f, w, hdr in _fields(self.rt_raw or b""):
+                if f == 1 and w == 2:
+                    for f2, w2, x in _fields(hdr):
+                        if f2 == 3 and w2 == 0: hts = x
+        except Exception:
+            pass
+        return {"header_age": round(now - hts) if hts else None, "http": getattr(self, "rt_hdr", None), "vehicles": len(v), "ours": ours[:6], "newest_age": round(now - ts[-1]) if ts else None, "oldest_age": round(now - ts[0]) if ts else None,
                 "err": self.rt_err, "calls": self._calls()}
 
     def _area(self, t):
