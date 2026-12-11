@@ -330,7 +330,7 @@ body.night #idle .d,body.night #idle .s{color:#55534f}
 <div id="learn"><div class="st" id="lnSt"></div><div class="q" id="lnQ"></div><div class="got" id="lnGot"></div><div class="sum" id="lnSum"></div>
   <div class="row" id="lnBtns"></div></div>
 
-<script src="/assets/buslive.js?v=2"></script>
+<script src="/assets/buslive.js?v=3"></script>
 <script>
 "use strict";
 // Blaupunkt på bordet: appen för Google Nest Hub (castad hit av hubben, se hub/nestcast.py och
@@ -590,11 +590,12 @@ function bInfo(){
     const km = L.dist == null ? "" : L.dist < 1000 ? Math.round(L.dist / 10) * 10 + " m bort" : (L.dist / 1000).toFixed(1).replace(".", ",") + " km bort";
     el.innerHTML = `<div class="k">BUSSEN KOMMER<span class="live">● LIVE</span></div><div class="m">${m}</div>
       <div class="s">Linje ${esc(L.line)} mot ${esc(bStop(L.dest))}</div>
-      <div class="s">${L.gps ? `${esc(km)} · <b>${esc(bLate(L.delay))}</b>` : "Bussen syns inte på kartan än (ingen GPS)"}</div>`;
+      <div class="s">${esc(km)} · <b>${esc(bLate(L.delay))}</b></div>
+      <div class="s" style="color:#a3a6ad;font-size:13px">GPS-position ${L.age == null ? "" : L.age < 60 ? L.age + " s" : Math.round(L.age / 60) + " min"} sedan</div>`;
   } else {
     const n = L.next;
-    el.innerHTML = n ? `<div class="k">NÄSTA BUSS</div><div class="s">Linje ${esc(n.line)} kl ${bhm(new Date(n.eta * 1000))} · om ${Math.max(1, Math.round((n.eta * 1000 - Date.now()) / 60e3))} min</div>
-      <div class="s" style="color:#a3a6ad">Bussen syns på kartan 5 min före avgång</div>` : `<div class="s">${esc(L.why || "")}</div>`;
+    el.innerHTML = n ? `<div class="k">NÄSTA BUSS</div><div class="s">Linje ${esc(n.line)} kl ${bhm(new Date(n.eta * 1000))} · om ${Math.max(1, Math.round((n.eta * 1000 - Date.now()) / 60e3))} min${n.gps && n.delay != null ? ` · <b>${esc(bLate(n.delay))}</b>` : ""}</div>
+      <div class="s" style="color:#a3a6ad">Bussen visas på kartan när dess GPS säger att den är i området</div>` : `<div class="s">${esc(L.why || "")}</div>`;
   }
 }
 if (window.BusLive) BusLive.on(d => { BUS.live = d; if (BUS.map) BUS.map.update(d); if (VIEW === "buss") render(); });

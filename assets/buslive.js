@@ -34,7 +34,7 @@
       const b = d.bus ? [d.bus.lat, d.bus.lon] : null;
       if (b){
         if (!this.pos || prevTrip !== d.line + d.sched){ this.pos = b; this.from = b; this.to = b; }
-        else { this.from = this.pos.slice(); this.to = b; this.t0 = performance.now(); this.dur = Math.max(2000, Math.min(20000, (d.poll || 10) * 1000)); }
+        else { this.from = this.pos.slice(); this.to = b; this.t0 = performance.now(); this.dur = 1200; }   // flyttas till den senaste riktiga positionen (ingen gissning framåt)
       } else { this.pos = null; }
       this.nb.style.display = b || !d.active ? "none" : "";
       this.nb.textContent = b || !d.active ? "" : "Bussen syns inte på kartan än";

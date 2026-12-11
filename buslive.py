@@ -23,8 +23,8 @@ from datetime import datetime, timedelta, timezone, date
 OP = "dt"                       # Dalatrafik
 STATIC_URL = "https://opendata.samtrafiken.se/gtfs/%s/%s.zip?key=%s"
 RT_URL = "https://opendata.samtrafiken.se/gtfs-rt/%s/VehiclePositions.pb?key=%s"
-SHOW_BEFORE = 5 * 60            # kartan visas från 5 min före avgång
-WATCH_BEFORE = 8 * 60           # positioner hämtas från 8 min före (så att förseningar syns i tid)
+AREA_M = 3500                   # bussen visas när dess GPS-position är på de sista 3,5 km före hållplatsen (Slätta–Herrhagen)
+WATCH_BEFORE = 10 * 60          # positioner hämtas från 10 min före avgång enligt tidtabellen
 MONTH_BUDGET = int(os.environ.get("GTFS_RT_BUDGET", "28000"))
 
 
@@ -353,7 +353,7 @@ class BusLive:
         used = self._calls()
         if used >= MONTH_BUDGET: return 1e9
         if used > MONTH_BUDGET * share * 1.05: return 40
-        return 15
+        return 20
 
     def vehicles(self):
         at, v = self.rt
@@ -442,7 +442,8 @@ class BusLive:
                 if -20 * 60 < ts - now < 30 * 60:
                     cands.append((ts, t, mid, ds))
         cands.sort()
-        need_rt = any(ts - now < WATCH_BEFORE for ts, _, _, _ in cands) or now < self.watch_until
+        nxt = None
+        need_rt = any(-6 * 60 < ts - now < WATCH_BEFORE for ts, _, _, _ in cands) or now < self.watch_until
         veh = self.vehicles() if need_rt and self.key_rt() else {}
         for ts, t, mid, ds in cands:
             tr = g["trips"][t]
@@ -455,7 +456,7 @@ class BusLive:
                    "stop": {"lat": stop[0], "lon": stop[1], "name": stop[2]} if stop else None, "bus": None, "path": [], "dist": None}
             ln, sd = self._line(t)
             our_d = sd[tr["our"]]
-            departed = False
+            departed, in_area = False, False
             if v:
                 bd, off = ln.project((v["lat"], v["lon"]), max(0.0, our_d - 15000), our_d + 3000)
                 # försening: var bussen är nu jämfört med tidtabellen (tiden mellan hållplatserna räknas jämnt)
@@ -467,30 +468,35 @@ class BusLive:
                             f = 0 if sd[i + 1] == sd[i] else (bd - sd[i]) / (sd[i + 1] - sd[i])
                             sched_here = mid + a + f * (b - a)
                         break
-                delay = max(-300, min(3600, now - sched_here)) if sched_here else 0
-                if v.get("ts") and sched_here: delay = max(-300, min(3600, v["ts"] - sched_here))
+                when = v.get("ts") or now
+                delay = max(-300, min(3600, when - sched_here)) if sched_here else 0
                 out["delay"] = round(delay)
                 out["eta"] = ts + max(0, delay) if bd < our_d else ts
                 out["dist"] = round(max(0.0, our_d - bd))
                 out["bus"] = {"lat": round(v["lat"], 6), "lon": round(v["lon"], 6), "bearing": v.get("bearing"), "speed": v.get("speed"), "ts": v.get("ts"), "off": round(off)}
                 departed = bd > our_d + 35 or (v.get("seq") is not None and v["seq"] > tr["seq"] and v.get("status") != 1 and bd > our_d - 20)
+                in_area = not departed and off < 400 and our_d - AREA_M <= bd
                 out["path"] = ln.cut(min(bd, our_d) - 400, our_d + 250)
-            else:
-                out["path"] = ln.cut(our_d - 2500, our_d + 250)
-                departed = now > ts + 90 and now > out["eta"] + 90       # ingen GPS: räknas som gången strax efter tiden
+                self.watch_until = max(self.watch_until, now + 60)      # följ bussen så länge den syns i flödet
+            elif now > ts + 120:
+                departed = True     # ingen GPS och tiden har passerat: hoppa till nästa avgång (visas aldrig på kartan)
             if departed:
                 continue
-            left = out["eta"] - now
-            if left > SHOW_BEFORE:
-                r = {"active": False, "next": {k: out[k] for k in ("line", "dest", "eta", "delay")}, "rt": bool(veh), "why": "nästa buss om %d min" % round(left / 60)}
-                r.update(self._area(t))
-                if v:                                   # bussen syns redan, fast det är mer än 5 min kvar
-                    r["bus"] = out["bus"]; r["dist"] = out["dist"]; r["gps"] = True
-                return r
-            self.watch_until = max(self.watch_until, now + 60)
+            if not in_area:
+                # bussen är inte i området (eller har ingen GPS-position): inget på kartan, bara nästa avgång
+                if nxt is None:
+                    nxt = {"line": out["line"], "dest": out["dest"], "eta": out["eta"], "delay": out["delay"] if v else None, "gps": bool(v),
+                           "dist": out["dist"], "t": t}
+                continue
             out.update(self._area(t))
-            out.update({"active": True, "now": now, "poll": max(5, min(20, self.interval())), "gps": bool(v), "rterr": self.rt_err})
+            out.update({"active": True, "now": now, "poll": max(5, min(20, self.interval())), "gps": True, "rterr": self.rt_err,
+                        "age": round(now - v["ts"]) if v.get("ts") else None})
             return out
+        if nxt:
+            t = nxt.pop("t")
+            r = {"active": False, "next": nxt, "rt": bool(veh), "why": "nästa buss om %d min" % max(0, round((nxt["eta"] - now) / 60))}
+            r.update(self._area(t))
+            return r
         nx = {"line": upcoming[1], "dest": upcoming[2], "eta": upcoming[0]} if upcoming else None
         r = {"active": False, "why": "inga bussar den närmaste halvtimmen", "next": nx, "trips": len(g["trips"])}
         if upcoming:
