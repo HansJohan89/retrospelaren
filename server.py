@@ -2220,6 +2220,12 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/buslive":
                 try:
                     bus = (load_state().get("settings") or {}).get("bus") or {}
+                    if q.get("feed"):
+                        # felsökning: hur färskt ett av Samtrafikens flöden för Dalatrafik är
+                        fn = q["feed"][0] if q["feed"][0] in ("TripUpdates", "ServiceAlerts", "VehiclePositions") else "TripUpdates"
+                        with open_url("https://opendata.samtrafiken.se/gtfs-rt/dt/%s.pb?key=%s" % (fn, secret("GTFS_RT_KEY")), {"Accept-Encoding": "gzip"}, 10) as r:
+                            b = r.read()
+                            return self._json({"feed": fn, "bytes": len(b), "Last-Modified": r.headers.get("Last-Modified"), "Date": r.headers.get("Date")})
                     if q.get("probe"):
                         buslive().state(bus)
                         return self._json(buslive().probe())
