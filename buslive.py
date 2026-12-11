@@ -407,6 +407,15 @@ class BusLive:
         trips = (self.g or {}).get("trips") or {}
         return {"vehicles": len(v), "ours": [k for k in v if k in trips][:5], "sample": list(v)[:3], "err": self.rt_err, "calls": self._calls()}
 
+    def _area(self, t):
+        """Hållplatsen och vägen dit (de sista ~3,5 km), för kartan när ingen buss är nära."""
+        tr = self.g["trips"][t]
+        ln, sd = self._line(t)
+        our_d = sd[tr["our"]]
+        st = self.g["stops"].get(tr["stops"][tr["our"]][0])
+        via = [self.g["stops"][s][2] for (s, _, _), d in zip(tr["stops"], sd) if our_d - 3500 <= d <= our_d and s in self.g["stops"]]
+        return {"stop": {"lat": st[0], "lon": st[1], "name": st[2]} if st else None, "area": ln.cut(our_d - 3500, our_d + 400), "via": via}
+
     def state(self, bus):
         now = time.time()
         stop_ext, to_ext, name = (bus or {}).get("id"), (bus or {}).get("to"), (bus or {}).get("name", "")
@@ -429,7 +438,7 @@ class BusLive:
                 if dep is None: continue
                 ts = mid + dep
                 if ts > now and (upcoming is None or ts < upcoming[0]):
-                    upcoming = (ts, tr["line"], tr["head"] or (g["stops"].get(tr["stops"][-1][0]) or ["", "", ""])[2])
+                    upcoming = (ts, tr["line"], tr["head"] or (g["stops"].get(tr["stops"][-1][0]) or ["", "", ""])[2], t)
                 if -20 * 60 < ts - now < 30 * 60:
                     cands.append((ts, t, mid, ds))
         cands.sort()
@@ -473,9 +482,17 @@ class BusLive:
                 continue
             left = out["eta"] - now
             if left > SHOW_BEFORE:
-                return {"active": False, "next": {k: out[k] for k in ("line", "dest", "eta")}, "rt": bool(veh), "why": "nästa buss om %d min" % round(left / 60)}
+                r = {"active": False, "next": {k: out[k] for k in ("line", "dest", "eta", "delay")}, "rt": bool(veh), "why": "nästa buss om %d min" % round(left / 60)}
+                r.update(self._area(t))
+                if v:                                   # bussen syns redan, fast det är mer än 5 min kvar
+                    r["bus"] = out["bus"]; r["dist"] = out["dist"]; r["gps"] = True
+                return r
             self.watch_until = max(self.watch_until, now + 60)
+            out.update(self._area(t))
             out.update({"active": True, "now": now, "poll": max(5, min(20, self.interval())), "gps": bool(v), "rterr": self.rt_err})
             return out
         nx = {"line": upcoming[1], "dest": upcoming[2], "eta": upcoming[0]} if upcoming else None
-        return {"active": False, "why": "inga bussar den närmaste halvtimmen", "next": nx, "trips": len(g["trips"])}
+        r = {"active": False, "why": "inga bussar den närmaste halvtimmen", "next": nx, "trips": len(g["trips"])}
+        if upcoming:
+            r.update(self._area(upcoming[3]))
+        return r

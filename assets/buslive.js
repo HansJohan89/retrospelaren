@@ -27,7 +27,8 @@
       this.raf = 0; this.loop = this.loop.bind(this);
     }
     update(d){
-      if (!d || !d.active){ this.d = null; return; }
+      // area-läge (Nest Hubs bussida): kartan över området visas alltid, bussen bara när den syns
+      if (!d || (!d.active && !(this.opt.area && d.stop))){ this.d = null; return; }
       const prevTrip = this.d && (this.d.line + this.d.sched);
       this.d = d;
       const b = d.bus ? [d.bus.lat, d.bus.lon] : null;
@@ -35,8 +36,8 @@
         if (!this.pos || prevTrip !== d.line + d.sched){ this.pos = b; this.from = b; this.to = b; }
         else { this.from = this.pos.slice(); this.to = b; this.t0 = performance.now(); this.dur = Math.max(2000, Math.min(20000, (d.poll || 10) * 1000)); }
       } else { this.pos = null; }
-      this.nb.style.display = b ? "none" : "";
-      this.nb.textContent = b ? "" : "Bussen syns inte på kartan än";
+      this.nb.style.display = b || !d.active ? "none" : "";
+      this.nb.textContent = b || !d.active ? "" : "Bussen syns inte på kartan än";
       this.fit(true);
       if (!this.raf) this.raf = requestAnimationFrame(this.loop);
     }
@@ -44,8 +45,9 @@
     fit(maybe){
       const d = this.d; if (!d || !d.stop) return;
       const W = this.host.clientWidth || 600, H = this.host.clientHeight || 400;
-      const pts = [[d.stop.lat, d.stop.lon]]; if (this.to) pts.push(this.to);
-      if (!this.to && d.path && d.path.length) pts.push(d.path[0]);
+      const pts = [[d.stop.lat, d.stop.lon]]; if (this.to && d.bus) pts.push(this.to);
+      if (this.opt.area && d.area && d.area.length){ const a = d.area; [a[0], a[a.length >> 1], a[a.length - 1]].forEach(p => pts.push(p)); }
+      else if (!this.to && d.path && d.path.length) pts.push(d.path[0]);
       let z = 17;
       for (; z > 12; z--){
         const P = pts.map(p => px(p[0], p[1], z));
@@ -93,12 +95,14 @@
     draw(){
       const d = this.d, bp = this.opt.theme === "bp", v = this.view; if (!v) return;
       const ink = bp ? "#f1f3f1" : "#f0a63a", bg = bp ? "#0b0c0b" : "#1b1206";
-      const path = (d.path || []).map(p => this.xy(p).map(n => n.toFixed(1)).join(",")).join(" ");
+      const pl = a => (a || []).map(p => this.xy(p).map(n => n.toFixed(1)).join(",")).join(" ");
+      const path = d.active || d.bus ? pl(d.path) : "", area = this.opt.area ? pl(d.area) : "";
       const s = d.stop ? this.xy([d.stop.lat, d.stop.lon]) : null;
       const b = this.pos ? this.xy(this.pos) : null;
       const sc = Math.max(.7, Math.min(1.4, Math.min(v.W, v.H) / 520));
       const label = String(d.line || "").slice(0, 4);
       let h = "";
+      if (area) h += `<polyline points="${area}" fill="none" stroke="${ink}" stroke-opacity=".38" stroke-width="${5 * sc}" stroke-dasharray="${2 * sc} ${10 * sc}" stroke-linejoin="round" stroke-linecap="round"/>`;
       if (path) h += `<polyline points="${path}" fill="none" stroke="${bp ? "#000" : "#000"}" stroke-opacity=".55" stroke-width="${11 * sc}" stroke-linejoin="round" stroke-linecap="round"/><polyline points="${path}" fill="none" stroke="${ink}" stroke-width="${6 * sc}" stroke-linejoin="round" stroke-linecap="round"/>`;
       if (s){
         const r = 17 * sc;

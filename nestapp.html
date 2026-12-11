@@ -16,7 +16,7 @@ svg.ic{width:1em;height:1em;flex:none}
 #app{position:absolute;inset:0;display:flex}
 /* vänsterlisten */
 #rail{width:112px;flex:none;display:flex;flex-direction:column;gap:6px;padding:12px 10px;background:#121315;border-right:1px solid var(--line)}
-.rb{height:72px;border-radius:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--mut);font-size:15px;font-weight:700;position:relative}
+.rb{height:62px;border-radius:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--mut);font-size:15px;font-weight:700;position:relative}
 .rb svg{font-size:30px}
 .rb.on{background:var(--acc);color:var(--ink)}
 .rb.alert::after{content:"";position:absolute;top:12px;right:22px;width:14px;height:14px;border-radius:50%;background:var(--bad)}
@@ -189,21 +189,30 @@ body.mbox #mboxBg{display:block}
 body.mbox #mini{z-index:32}
 body.mbox #v-musik{display:block;z-index:31;left:70px;right:70px;top:26px;bottom:110px;border-radius:26px;background:#141518;box-shadow:0 20px 60px rgba(0,0,0,.6);padding:16px 20px}
 .mbh{display:flex;align-items:center;gap:12px;margin:0 0 12px}.mbh b{font-size:24px;flex:1}.mbh button{width:52px;height:52px;border-radius:50%;border:0;background:#26282d;color:#fff;font-size:22px}
-/* Bussen kommer: ruta med livekarta när bussen är inom 5 minuter (assets/buslive.js) */
-#bbox{position:absolute;inset:0;z-index:33;background:rgba(0,0,0,.6);display:none}
-#bbox.on{display:block}
-#bbox .in{position:absolute;left:40px;right:40px;top:24px;bottom:24px;border-radius:26px;background:#141518;box-shadow:0 20px 60px rgba(0,0,0,.6);display:grid;grid-template-columns:1.25fr 1fr;overflow:hidden}
-#bbox .map{position:relative;border-radius:26px 0 0 26px}
-#bbox .inf{padding:26px 26px 22px;display:flex;flex-direction:column;gap:6px;min-width:0}
-#bbox .inf .k{font-size:15px;font-weight:800;letter-spacing:.14em;color:#f0a63a}
-#bbox .inf .m{font-size:86px;font-weight:800;line-height:1}
-#bbox .inf .m small{font-size:30px;color:#a3a6ad;margin-left:6px}
-#bbox .inf .l{display:flex;align-items:center;gap:12px;margin-top:8px;font-size:22px;font-weight:700}
-#bbox .inf .l b{background:#f0a63a;color:#1b1206;border-radius:10px;padding:4px 12px;font-size:24px}
-#bbox .inf .s{font-size:19px;color:#c9ccd2}
-#bbox .inf .live{margin-top:auto;font-size:15px;font-weight:800;letter-spacing:.14em;color:#7be08f}
-#bbox .inf .live:before{content:"";display:inline-block;width:11px;height:11px;border-radius:50%;background:#7be08f;margin-right:9px}
-#bbox .x{position:absolute;right:14px;top:14px;width:52px;height:52px;border-radius:50%;border:0;background:#26282d;color:#fff;font-size:22px}
+/* Buss: avgångar och karta över området, bussen syns på kartan när den är nära (assets/buslive.js) */
+#v-buss{padding:0}
+.bwrap{position:absolute;inset:0 0 0 0;display:grid;grid-template-columns:360px 1fr;gap:12px;padding:12px}
+body.mini .bwrap{bottom:0}
+.bdeps{overflow-y:auto;scrollbar-width:none;display:flex;flex-direction:column;gap:8px}
+.bdeps h3{margin:4px 4px 2px;font-size:15px;letter-spacing:.12em;color:var(--acc,#f0a63a)}
+.bdeps .sub{margin:0 4px 6px;color:#a3a6ad;font-size:15px}
+.bdep{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;background:#1a1c20;border-radius:18px;padding:12px 14px}
+.bdep.live{background:#2a1f0d;outline:2px solid #f0a63a}
+.bdep .ln{min-width:48px;text-align:center;background:#f0a63a;color:#1b1206;font-weight:900;font-size:22px;border-radius:10px;padding:4px 8px}
+.bdep .ds{font-weight:700;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bdep .ds small{display:block;font-weight:600;font-size:14px;color:#a3a6ad;margin-top:2px}
+.bdep .ds small.late{color:#f0a63a}
+.bdep .tm{font-size:26px;font-weight:800;text-align:right;white-space:nowrap}
+.bdep .tm small{font-size:15px;color:#a3a6ad;margin-left:2px}
+.bmapw{position:relative;border-radius:22px;overflow:hidden;background:#0b0c0b}
+#bMap{position:absolute;inset:0}
+.binfo{position:absolute;left:14px;top:14px;max-width:62%;background:rgba(14,15,18,.88);border-radius:18px;padding:14px 18px;pointer-events:none}
+.binfo .k{font-size:13px;font-weight:800;letter-spacing:.14em;color:#f0a63a}
+.binfo .m{font-size:52px;font-weight:800;line-height:1.05}
+.binfo .m small{font-size:22px;color:#a3a6ad;margin-left:4px}
+.binfo .s{font-size:16px;color:#d6d8dc;margin-top:2px}
+.binfo .s b{color:#f0a63a}
+.binfo .live{display:inline-block;margin-left:8px;font-size:12px;font-weight:800;letter-spacing:.14em;color:#7be08f}
 #sheet{position:absolute;inset:0;background:rgba(0,0,0,.6);z-index:40;display:none;align-items:flex-end;justify-content:center}
 #sheet.on{display:flex}
 #sheet .in{width:100%;max-width:900px;background:#17181b;border-radius:28px 28px 0 0;padding:22px 24px 26px;max-height:92%;overflow-y:auto}
@@ -269,6 +278,7 @@ body.night #idle .d,body.night #idle .s{color:#55534f}
   <symbol id="i-next" viewBox="0 0 24 24" fill="currentColor"><path d="M5 5v14l10-7zM17 5h2.5v14H17z"/></symbol>
   <symbol id="i-prev" viewBox="0 0 24 24" fill="currentColor"><path d="M19 5v14L9 12zM4.5 5H7v14H4.5z"/></symbol>
   <symbol id="i-speaker" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="2.5" width="13" height="19" rx="2.5"/><circle cx="12" cy="14.5" r="3.5"/><path d="M12 6.5h.01"/></symbol>
+  <symbol id="i-bus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="3.5" width="15" height="14" rx="2.5"/><path d="M4.5 11h15M7 17.5v2.5M17 17.5v2.5"/><circle cx="8" cy="14.3" r=".6" fill="currentColor"/><circle cx="16" cy="14.3" r=".6" fill="currentColor"/></symbol>
   <symbol id="i-tv" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 20h8M12 17v3"/></symbol>
   <symbol id="i-film" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 8h4M3 12h4M3 16h4M17 8h4M17 12h4M17 16h4"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></symbol>
@@ -291,13 +301,11 @@ body.night #idle .d,body.night #idle .s{color:#55534f}
     <section class="view" id="v-hem"></section>
     <section class="view withbar" id="v-plan"><div class="pltop" id="plTop"></div><div id="hpEl"></div><div id="hpList"></div></section>
     <div id="mboxBg" data-tap="closeMbox()"></div>
-    <div id="bbox"><div class="in"><div class="map" id="bbMap"></div><div class="inf"><span class="k">BUSSEN KOMMER</span><div class="m" id="bbMin"></div>
-      <div class="l"><b id="bbLine"></b><span id="bbDest"></span></div><div class="s" id="bbSub"></div><div class="live">LIVE</div></div></div>
-      <button class="x press" data-tap="busClose()">✕</button></div>
     <section class="view withbar" id="v-musik"></section>
     <section class="view withbar" id="v-tv"></section>
     <section class="view withbar" id="v-ljus"></section>
     <section class="view withbar" id="v-scener"></section>
+    <section class="view withbar" id="v-buss"><div class="bwrap"><div class="bdeps" id="bDeps"></div><div class="bmapw"><div id="bMap"></div><div class="binfo" id="bInfo"></div></div></div></section>
     <section class="view withbar" id="v-larm"></section>
   </div>
 </div>
@@ -322,7 +330,7 @@ body.night #idle .d,body.night #idle .s{color:#55534f}
 <div id="learn"><div class="st" id="lnSt"></div><div class="q" id="lnQ"></div><div class="got" id="lnGot"></div><div class="sum" id="lnSum"></div>
   <div class="row" id="lnBtns"></div></div>
 
-<script src="/assets/buslive.js?v=1"></script>
+<script src="/assets/buslive.js?v=2"></script>
 <script>
 "use strict";
 // Blaupunkt på bordet: appen för Google Nest Hub (castad hit av hubben, se hub/nestcast.py och
@@ -360,7 +368,7 @@ const hold = (k, v, ms) => { HOLD[k] = { v, until: Date.now() + (ms || 4000) }; 
 const held = (k, real) => (HOLD[k] && Date.now() < HOLD[k].until) ? HOLD[k].v : real;
 
 // ---------- vänsterlisten ----------
-const VIEWS = [["hem","Hem","home"],["plan","Hemmet","map"],["musik","Musik","music"],["tv","TV","tv"],["ljus","Ljus","bulb"],["scener","Scener","spark"],["larm","Larm","alarm"]];
+const VIEWS = [["hem","Hem","home"],["plan","Hemmet","map"],["musik","Musik","music"],["tv","TV","tv"],["ljus","Ljus","bulb"],["scener","Scener","spark"],["buss","Buss","bus"],["larm","Larm","alarm"]];
 $("#rail").innerHTML = VIEWS.map(([k, t, i]) => `<button class="rb press" data-v="${k}" data-tap="go('${k}')">${ic(i)}<span>${t}</span></button>`).join("");
 function go(v){
   document.body.classList.remove("mbox");
@@ -417,7 +425,7 @@ document.addEventListener("pointermove", e => { const b = e.target.closest("[dat
 function render(force){
   paintPlayer(); paintRing();
   if (!force && (touching || Date.now() - lastTouch < 450)){ pendingRender = true; return; }
-  const f = { hem: rHem, plan: rPlan, musik: rMusik, tv: rTv, ljus: rLjus, scener: rScener, larm: rLarm }[VIEW];
+  const f = { hem: rHem, plan: rPlan, musik: rMusik, tv: rTv, ljus: rLjus, scener: rScener, buss: rBuss, larm: rLarm }[VIEW];
   const s = f.sig ? f.sig() : "";
   if (!force && sig[VIEW] === s) return;
   if (document.querySelector(".bar") && document.querySelector(".bar")._drag) return;
@@ -536,23 +544,62 @@ const MBOX = () => document.body.classList.contains("mbox");
 function mbh(){ return MBOX() ? `<div class="mbh"><b>♪ ${esc(room())}</b><button class="press" data-tap="closeMbox()">✕</button></div>` : ""; }
 function openMbox(r){ if (r){ ROOM = r; store.set("room", r); send("sonos-focus:" + r); } closeSheet(); document.body.classList.add("mbox"); $("#v-musik").classList.add("on"); $("#v-musik").scrollTop = 0; rMusik(); paintPlayer(); }
 function closeMbox(){ document.body.classList.remove("mbox"); if (VIEW !== "musik") $("#v-musik").classList.remove("on"); render(true); }
-// ---------- Bussen kommer ----------
-const BB = { d: null, map: null, closed: store.get("bbClosed", "") };
-const bbKey = d => d ? d.line + "@" + Math.round(d.sched || 0) : "";
-function busClose(){ BB.closed = bbKey(BB.d); store.set("bbClosed", BB.closed); busPaint(); }
-function busPaint(){
-  const d = BB.d, on = !!(d && d.active && bbKey(d) !== BB.closed && !EMBED);
-  $("#bbox").classList.toggle("on", on);
-  if (!on) return;
-  if (!BB.map){ BB.map = new BusMap($("#bbMap"), { theme: "nest", fps: 12 }); }
-  const l = BusLive.left(d);
-  $("#bbMin").innerHTML = l == null ? "" : l < 30e3 ? "Nu" : Math.ceil(l / 60e3) + "<small>min</small>";
-  $("#bbLine").textContent = d.line || ""; $("#bbDest").textContent = (d.dest || "").replace(/\s*\(.*\)$/, "");
-  const km = d.dist == null ? "" : d.dist < 1000 ? Math.round(d.dist / 10) * 10 + " m bort" : (d.dist / 1000).toFixed(1).replace(".", ",") + " km bort";
-  $("#bbSub").textContent = [(d.stop && d.stop.name) ? "till " + d.stop.name : "", d.gps ? km + (d.delay >= 120 ? " · " + Math.round(d.delay / 60) + " min sen" : "") : "ingen GPS än"].filter(Boolean).join(" · ");
+// ---------- Buss: avgångarna från hållplatsen på Blaupunkt-skärmen, karta över området och bussen live ----------
+const BUS = { cfg: null, deps: [], at: 0, err: "", live: null, map: null };
+async function busCfg(){
+  try { const j = await (await fetch("/api/state", { cache: "no-store" })).json(); BUS.cfg = (j.settings || {}).bus || {}; } catch(e){}
 }
-if (window.BusLive) BusLive.on(d => { BB.d = d; if (BB.map) BB.map.update(d.active ? d : null); busPaint(); if (BB.map && d.active) BB.map.update(d); });
-setInterval(() => { if (BB.d && BB.d.active) busPaint(); }, 1000);
+async function busDeps(){
+  if (!BUS.cfg) await busCfg();
+  const b = BUS.cfg || {};
+  if (!b.id){ BUS.err = "Ingen hållplats vald (välj den i Blaupunkt-appen)"; render(true); return; }
+  try {
+    const u = b.to ? `/api/trip?from=${encodeURIComponent(b.id)}&to=${encodeURIComponent(b.to)}` : "/api/departures?id=" + encodeURIComponent(b.id);
+    const j = await (await fetch(u, { cache: "no-store" })).json();
+    if (Array.isArray(j)){ BUS.deps = j; BUS.err = ""; } else BUS.err = j.error || "Kunde inte hämta avgångar";
+  } catch(e){ BUS.err = "Kunde inte hämta avgångar"; }
+  BUS.at = Date.now(); if (VIEW === "buss") render(true);
+}
+const bhm = d => pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+const bStop = n => String(n || "").replace(/\s*\([^)]*\)\s*$/, "");
+const bTime = s => { const d = new Date(s); return d; };
+function bLate(sec){ return sec >= 60 ? Math.round(sec / 60) + " min sen" : sec <= -60 ? Math.round(-sec / 60) + " min tidig" : "i tid"; }
+function bIsLive(x){ const L = BUS.live; return !!(L && L.active && String(L.line) === String(x.line) && Math.abs(new Date(x.sched).getTime() / 1000 - L.sched) < 120); }
+function rBuss(){
+  if (!BUS.map){ BUS.map = new BusMap($("#bMap"), { theme: "nest", area: true, fps: 12 }); if (BUS.live) BUS.map.update(BUS.live); }
+  if (Date.now() - BUS.at > 55e3) busDeps();
+  const b = BUS.cfg || {}, now = Date.now();
+  const rows = BUS.deps.filter(x => bTime(x.rt || x.sched).getTime() > now - 60e3).slice(0, 7).map(x => {
+    const live = bIsLive(x), L = BUS.live;
+    const t = live ? new Date(L.eta * 1000) : bTime(x.rt || x.sched), min = live ? Math.ceil((t - now) / 60e3) : Math.round((t - now) / 60e3);
+    const when = x.canceled ? "Inställd" : min <= 0 ? "Nu" : min <= 30 ? `${min}<small>min</small>` : bhm(t);
+    const lateS = live ? (L.gps ? L.delay : null) : x.rt ? (new Date(x.rt) - new Date(x.sched)) / 1000 : null;
+    const sub = x.canceled ? "" : `${bhm(bTime(x.sched))}${lateS == null ? "" : " · " + bLate(lateS)}${live ? " · på kartan" : ""}`;
+    return `<div class="bdep${live ? " live" : ""}"><span class="ln">${esc(x.line)}</span><span class="ds">${esc(bStop(b.to ? b.toName : x.dest))}<small class="${lateS >= 60 ? "late" : ""}">${esc(sub)}</small></span><span class="tm">${when}</span></div>`;
+  });
+  $("#bDeps").innerHTML = `<h3>BUSS</h3><div class="sub">${esc(bStop(b.name))}${b.to ? " → " + esc(bStop(b.toName)) : ""}</div>` +
+    (BUS.err ? `<div class="empty">${esc(BUS.err)}</div>` : rows.join("") || `<div class="empty">${BUS.at ? "Inga avgångar de närmaste timmarna." : "Hämtar…"}</div>`);
+  bInfo();
+}
+rBuss.sig = () => JSON.stringify([BUS.at, BUS.err, BUS.live && [BUS.live.active, BUS.live.sched, BUS.live.delay, BUS.live.gps], Math.floor(Date.now() / 30e3)]);
+function bInfo(){
+  const L = BUS.live, el = $("#bInfo"); if (!el) return;
+  if (!L){ el.innerHTML = `<div class="s">Hämtar…</div>`; return; }
+  if (L.active){
+    const l = BusLive.left(L), m = l == null ? "" : l < 30e3 ? "Nu" : Math.ceil(l / 60e3) + "<small>min</small>";
+    const km = L.dist == null ? "" : L.dist < 1000 ? Math.round(L.dist / 10) * 10 + " m bort" : (L.dist / 1000).toFixed(1).replace(".", ",") + " km bort";
+    el.innerHTML = `<div class="k">BUSSEN KOMMER<span class="live">● LIVE</span></div><div class="m">${m}</div>
+      <div class="s">Linje ${esc(L.line)} mot ${esc(bStop(L.dest))}</div>
+      <div class="s">${L.gps ? `${esc(km)} · <b>${esc(bLate(L.delay))}</b>` : "Bussen syns inte på kartan än (ingen GPS)"}</div>`;
+  } else {
+    const n = L.next;
+    el.innerHTML = n ? `<div class="k">NÄSTA BUSS</div><div class="s">Linje ${esc(n.line)} kl ${bhm(new Date(n.eta * 1000))} · om ${Math.max(1, Math.round((n.eta * 1000 - Date.now()) / 60e3))} min</div>
+      <div class="s" style="color:#a3a6ad">Bussen syns på kartan 5 min före avgång</div>` : `<div class="s">${esc(L.why || "")}</div>`;
+  }
+}
+if (window.BusLive) BusLive.on(d => { BUS.live = d; if (BUS.map) BUS.map.update(d); if (VIEW === "buss") render(); });
+setInterval(() => { if (VIEW === "buss") bInfo(); }, 1000);
+setInterval(busCfg, 3600e3);
 
 function rMusik(){
   const favs = (D.st.sonos || {}).favs || [];
