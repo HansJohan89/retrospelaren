@@ -413,14 +413,16 @@ class BusLive:
         if g.get("error"):
             return {"active": False, "why": g["error"]}
         today = se_today(now)
-        cands = []
-        for d in (today - timedelta(days=1), today):
+        cands, upcoming = [], None
+        for d in (today - timedelta(days=1), today, today + timedelta(days=1)):
             ds, mid = d.strftime("%Y%m%d"), se_midnight(d)
             for t, tr in g["trips"].items():
                 if ds not in (g["days"].get(tr["svc"]) or ()): continue
                 dep = tr["stops"][tr["our"]][2]
                 if dep is None: continue
                 ts = mid + dep
+                if ts > now and (upcoming is None or ts < upcoming[0]):
+                    upcoming = (ts, tr["line"], tr["head"])
                 if -20 * 60 < ts - now < 30 * 60:
                     cands.append((ts, t, mid, ds))
         cands.sort()
@@ -467,4 +469,5 @@ class BusLive:
             self.watch_until = max(self.watch_until, now + 60)
             out.update({"active": True, "now": now, "poll": max(5, min(20, self.interval())), "gps": bool(v), "rterr": self.rt_err})
             return out
-        return {"active": False, "why": "inga bussar den närmaste halvtimmen"}
+        nx = {"line": upcoming[1], "dest": upcoming[2], "eta": upcoming[0]} if upcoming else None
+        return {"active": False, "why": "inga bussar den närmaste halvtimmen", "next": nx, "trips": len(g["trips"])}
