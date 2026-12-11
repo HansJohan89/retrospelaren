@@ -2220,6 +2220,16 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/buslive":
                 try:
                     bus = (load_state().get("settings") or {}).get("bus") or {}
+                    if q.get("se"):
+                        # felsökning: GTFS Sweden 3 (samma bussar, annat flöde hos Samtrafiken)
+                        import buslive as _bl, gzip as _gz
+                        with open_url("https://opendata.samtrafiken.se/gtfs-rt-sweden/dt/VehiclePositionsSweden.pb?key=%s" % secret("GTFS_SE_RT_KEY"), {"Accept-Encoding": "gzip"}, 15) as r:
+                            b = r.read(); lm = r.headers.get("Last-Modified")
+                        if b[:2] == b"\x1f\x8b": b = _gz.decompress(b)
+                        v = _bl.parse_vehicles(b)
+                        ts = sorted(x.get("ts") or 0 for x in v.values())
+                        return self._json({"bytes": len(b), "Last-Modified": lm, "vehicles": len(v), "newest_age": round(time.time() - ts[-1]) if ts else None,
+                                           "sample": [{"trip": k, "lat": x["lat"], "lon": x["lon"], "age": round(time.time() - (x.get("ts") or 0))} for k, x in list(v.items())[:3]]})
                     if q.get("feed"):
                         # felsökning: hur färskt ett av Samtrafikens flöden för Dalatrafik är
                         fn = q["feed"][0] if q["feed"][0] in ("TripUpdates", "ServiceAlerts", "VehiclePositions") else "TripUpdates"
