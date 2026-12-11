@@ -1,15 +1,16 @@
 /* Bussen kommer – kartan (Blaupunkt-skärmen och Nest Hub).
    Data från /api/buslive (servern läser Dalatrafiks GPS-positioner, se buslive.py).
-   Kartbilderna kommer från CARTO (OpenStreetMap-data), mörk variant; på Blaupunkt görs de svartvita. */
+   Kartbilderna är OpenStreetMaps vanliga karta (via servern, sparas där), mörkad med filter; på Blaupunkt svartvit. */
 (function(){
-  const TILE = "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png";
+  const TILE = "/api/tile/{z}/{x}/{y}.png";   // OpenStreetMap via servern (ingen nyckel), görs mörk här nedan
   const px = (lat, lon, z) => { const n = 256 * Math.pow(2, z), s = Math.sin(lat * Math.PI / 180);
     return [(lon + 180) / 360 * n, (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n]; };
   const css = `
 .blm{position:relative;overflow:hidden;background:#0b0c0b}
 .blm .tl{position:absolute;inset:0}
 .blm .tl img{position:absolute;width:256px;height:256px;user-select:none;pointer-events:none}
-.blm.bp .tl{filter:grayscale(1) brightness(1.25) contrast(1.15)}
+.blm .tl{filter:invert(1) hue-rotate(180deg) brightness(.78) contrast(.92) saturate(.45)}
+.blm.bp .tl{filter:grayscale(1) invert(1) brightness(.72) contrast(1.25)}
 .blm svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .blm .att{position:absolute;right:6px;bottom:4px;font:10px/1 Arial,sans-serif;color:rgba(255,255,255,.45)}
 .blm .nobus{position:absolute;left:0;right:0;bottom:14%;text-align:center;font:600 18px/1.3 system-ui,sans-serif;color:rgba(255,255,255,.7)}
@@ -21,7 +22,7 @@
       this.host = host; this.opt = Object.assign({ theme: "nest", fps: 30 }, opt || {});
       if (!styled){ const s = document.createElement("style"); s.textContent = css; document.head.append(s); styled = true; }
       host.classList.add("blm", this.opt.theme);
-      host.innerHTML = `<div class="tl"></div><svg></svg><div class="att">© OpenStreetMap © CARTO</div><div class="nobus" style="display:none"></div>`;
+      host.innerHTML = `<div class="tl"></div><svg></svg><div class="att">© OpenStreetMap</div><div class="nobus" style="display:none"></div>`;
       this.tl = host.querySelector(".tl"); this.svg = host.querySelector("svg"); this.nb = host.querySelector(".nobus");
       this.view = null; this.d = null; this.pos = null; this.from = null; this.to = null; this.t0 = 0; this.dur = 1;
       this.raf = 0; this.loop = this.loop.bind(this);
@@ -71,7 +72,7 @@
       for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++){
         if (y < 0 || y >= n) continue;
         const im = new Image(); im.decoding = "async"; im.alt = ""; im.onerror = () => { im.style.visibility = "hidden"; };
-        im.src = TILE.replace("{s}", "abcd"[(x + y) & 3]).replace("{z}", z).replace("{x}", ((x % n) + n) % n).replace("{y}", y);
+        im.src = TILE.replace("{z}", z).replace("{x}", ((x % n) + n) % n).replace("{y}", y);
         im.style.left = (x * 256 - cx + W / 2) + "px"; im.style.top = (y * 256 - cy + H / 2) + "px";
         frag.append(im);
       }

@@ -2277,6 +2277,8 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/logo":
                 f = next((n for n in ("dalatrafik-logo.svg", "dalatrafik-logo.png") if os.path.isfile(os.path.join(ROOT, "assets", n))), None)
                 return self._json({"url": "/assets/" + f if f else ""})
+            if path.startswith("/api/tile/"):
+                return self.map_tile(path[len("/api/tile/"):])
             if path.startswith("/assets/ph/"):
                 return self.ph_asset(path[len("/assets/ph/"):])
             if path.startswith("/assets/"):
@@ -2285,6 +2287,39 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json({"error": "hittades inte"}, 404)
         except (BrokenPipeError, ConnectionResetError):
             pass
+
+    def map_tile(self, rest):
+        """Kartbilder till bussidan: OpenStreetMaps vanliga karta (ingen nyckel), via servern och sparade
+        på volymen, så att varje bild bara hämtas en gång från OSM (enligt deras regler för användning)."""
+        m = re.fullmatch(r"(\d{1,2})/(\d{1,7})/(\d{1,7})\.png", rest)
+        if not m or not (5 <= int(m.group(1)) <= 18):
+            return self._json({"error": "ogiltig"}, 400)
+        z, x, y = m.groups()
+        fp = os.path.join(DATA_DIR, "tiles", z, x, y + ".png")
+        data = None
+        if os.path.isfile(fp) and time.time() - os.path.getmtime(fp) < 60 * 86400:
+            with open(fp, "rb") as f:
+                data = f.read()
+        if data is None:
+            try:
+                with open_url("https://tile.openstreetmap.org/%s/%s/%s.png" % (z, x, y), {"User-Agent": "Retrospelaren-hemskarm/1.0 (privat, Falun)"}, 15) as r:
+                    data = r.read()
+                os.makedirs(os.path.dirname(fp), exist_ok=True)
+                with open(fp + ".tmp", "wb") as f:
+                    f.write(data)
+                os.replace(fp + ".tmp", fp)
+            except Exception as e:
+                if os.path.isfile(fp):
+                    with open(fp, "rb") as f:
+                        data = f.read()
+                else:
+                    return self._json({"error": "kartbilden kunde inte hämtas: %s" % e}, 502)
+        self.send_response(200)
+        self.send_header("Content-Type", "image/png")
+        self.send_header("Cache-Control", "public, max-age=604800")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
 
     def do_POST(self):
         path = urllib.parse.urlparse(self.path).path
