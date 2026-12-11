@@ -130,8 +130,7 @@
       if (d.home){
         const hp = this.xy([d.home.lat, d.home.lon]), r = 15 * sc, hx = hp[0], hy = hp[1];
         h += `<circle cx="${hx}" cy="${hy}" r="${r + 4 * sc}" fill="${bp ? "#0b0c0b" : "#11151f"}" stroke="${bp ? "#f1f3f1" : "#f0a63a"}" stroke-width="${2.5 * sc}"/>` +
-             `<path d="M${hx - 8 * sc} ${hy + 7 * sc}V${hy - 1 * sc}L${hx} ${hy - 8 * sc}L${hx + 8 * sc} ${hy - 1 * sc}V${hy + 7 * sc}Z" fill="${bp ? "#f1f3f1" : "#f0a63a"}"/>` +
-             `<text x="${hx}" y="${hy + r + 20 * sc}" text-anchor="middle" font-family="${bp ? "Courier New,monospace" : "system-ui,sans-serif"}" font-weight="800" font-size="${14 * sc}" fill="${bp ? "#f1f3f1" : "#f0a63a"}" stroke="${bp ? "#0b0c0b" : "#11151f"}" stroke-width="${4 * sc}" paint-order="stroke">HEMMA</text>`;
+             `<path d="M${hx - 8 * sc} ${hy + 7 * sc}V${hy - 1 * sc}L${hx} ${hy - 8 * sc}L${hx + 8 * sc} ${hy - 1 * sc}V${hy + 7 * sc}Z" fill="${bp ? "#f1f3f1" : "#f0a63a"}"/>`;
       }
       if (s){
         const r = 17 * sc;
