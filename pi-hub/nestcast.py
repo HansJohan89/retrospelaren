@@ -63,8 +63,19 @@ class NestCast:
             self.force = rest in ("now", "on")
             self.kick.set()
 
+    def _drop(self, casts):
+        """Stäng gamla anslutningar. Lämnades de öppna blev de fler för varje nytt sökvarv, och till
+        slut svarade Nest Hub inte på nya anslutningar alls ("svarar inte" trots att den fungerade)."""
+        for c in casts or []:
+            try:
+                c.disconnect(timeout=2)
+            except Exception:
+                pass
+
     def _find(self):
         import pychromecast
+        self._drop(self.casts)
+        self.casts = []
         name = self.cfg.get("name")
         try:
             if name:
@@ -95,6 +106,7 @@ class NestCast:
                 self.log('  Nest Hub: ansluten till "%s" (%s)' % (c.cast_info.friendly_name, c.cast_info.host))
             except Exception as e:
                 self.log('(varning: Nest Hub: "%s" svarar inte: %s)' % (c.cast_info.friendly_name, e))
+                self._drop([c])
         return ok
 
     def _cast(self, c):
