@@ -188,6 +188,25 @@ body.hidecursor,body.hidecursor *{cursor:none!important}
 #pgWx .wxB.wxBN .sign{height:100%;max-height:100%;font-size:calc(2vh * var(--sgS,1));flex:none;align-self:stretch}
 #pgWx .wxB.wxBN .artWide{height:100%;min-height:0;display:flex}
 #pgWx .wxB.wxBN .artWide .art{grid-template-columns:.62fr 1fr}
+/* Bussen kommer: kartan läggs i #blLayer ovanpå hålet (.blHole), så att sidbytena inte rör den */
+.blHole{position:relative;border:max(1px,.2vh) solid var(--dim);border-radius:1.4vh;min-height:0;height:100%}
+.blHole .blCap{position:absolute;left:2.2vh;top:2vh;z-index:2;pointer-events:none;text-shadow:0 0 1vh #000,0 0 .4vh #000}
+.blCap .k{font-size:.8em;letter-spacing:.3em;color:var(--mid)}
+.blCap .m{font-family:var(--fT),serif;font-size:3.4em;line-height:1;margin:.5vh 0 .3vh;text-shadow:0 0 1.6vh color-mix(in srgb,var(--ink) 35%,transparent)}
+.blCap .s{font-size:.95em;color:var(--ink)}
+.blLive{letter-spacing:.3em;font-size:.8em}
+.blLive::before{content:"";display:inline-block;width:.7em;height:.7em;border-radius:50%;background:var(--ink);margin-right:.8em;box-shadow:0 0 1vh var(--ink);animation:blP 1.6s ease-in-out infinite}
+@keyframes blP{50%{opacity:.35}}
+.blHole .blLive{position:absolute;right:2.2vh;top:2.2vh;z-index:2}
+#blLayer{position:absolute;inset:0;z-index:2;pointer-events:none}
+#blLayer .blm{position:absolute;border-radius:1.3vh}
+#board #pgBus.on{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:4vh}
+#pgBus .blHole .blCap{display:none}
+#pgBus .side{display:flex;flex-direction:column;min-height:0;gap:2.4vh}
+#pgBus .side .k{font-size:.9em;letter-spacing:.3em;color:var(--mid)}
+#pgBus .side .m{font-family:var(--fT),serif;font-size:7em;line-height:.95;text-shadow:0 0 2vh color-mix(in srgb,var(--ink) 35%,transparent)}
+#pgBus .side .s{font-size:1.15em;line-height:1.6}
+#pgBus .side .bus.sign{flex:1 1 auto;min-height:0;font-size:calc(1.6vh * var(--sgS,1))}
 #pgWx .wxRow,#pgWx .kick{flex:none}
 /* Hållplatsskylt i Dalatrafiks stil: rött namnfält, vita rader med röda linjer, rött fält med webb och telefon */
 .tile.tsign .sign{font-size:calc(1em * var(--sgS,1))}
@@ -515,7 +534,8 @@ select{font:inherit;font-size:14px;padding:6px 8px;border:1.5px solid var(--pane
       <div id="queue"></div>
       <div id="dial"><canvas id="dialC"></canvas></div>
       <div id="photo"></div>
-      <div id="board"><div class="pg" id="pgWx"></div><div class="pg" id="pgNews"></div><div class="pg" id="pgFb"></div><div class="pg" id="pgHk"></div><div class="pg" id="pgHome"></div><div class="pg" id="pgPlex"></div></div>
+      <div id="blLayer"></div>
+      <div id="board"><div class="pg" id="pgWx"></div><div class="pg" id="pgNews"></div><div class="pg" id="pgFb"></div><div class="pg" id="pgHk"></div><div class="pg" id="pgHome"></div><div class="pg" id="pgPlex"></div><div class="pg" id="pgBus"></div></div>
       <div id="hl"></div>
       <div id="osd"></div>
     </div></div>
@@ -798,6 +818,7 @@ select{font:inherit;font-size:14px;padding:6px 8px;border:1.5px solid var(--pane
   </div>
 </aside>
 
+<script src="/assets/buslive.js?v=1"></script>
 <script>
 "use strict";
 // Spotify-inloggning som appen (/app) startade: tillbaka till appen med koden
@@ -2035,6 +2056,7 @@ function idlePages(){
   if (S.idle.fb && FOOT.ok) p.push("fotboll");
   if (S.idle.fb && HOCKEY.ok) p.push("hockey");
   if (S.idle.plex && PLEX.items.length) p.push("plex");
+  if (blOn() && S.idle.busLive !== false) p.push("buss");
   if (S.idle.test || !p.length) p.push("test");
   return p;
 }
@@ -2137,6 +2159,53 @@ function busBadge(mode){
   return red ? `<span class="bdg"><svg viewBox="0 0 48 48" style="color:#e00034"><rect x="3" y="3" width="42" height="42" rx="10" fill="#e00034"/>${BUS_PICTO}</svg></span>`
              : `<span class="bdg"><svg viewBox="0 0 48 48" style="color:#2e9b48"><g fill="#2e9b48"><circle cx="24" cy="24" r="17"/>${bump}</g>${BUS_PICTO}</svg></span>`;
 }
+// ---------- Bussen kommer (Dalatrafiks GPS, se assets/buslive.js och buslive.py) ----------
+const BL = { d:null, map:null, jump:false, was:false };
+const blOn = () => !!(S.bus && S.bus.on !== false && S.bus.id && BL.d && BL.d.active);
+function blMin(){ const l = BusLive.left(BL.d); if (l == null) return ""; return l < 30e3 ? "Nu" : Math.ceil(l / 60e3) + " min"; }
+function blSub(){
+  const d = BL.d || {}, km = d.dist == null ? "" : d.dist < 1000 ? Math.round(d.dist / 10) * 10 + " m bort" : (d.dist / 1000).toFixed(1).replace(".", ",") + " km bort";
+  const late = d.delay >= 120 ? ` · ${Math.round(d.delay / 60)} min sen` : "";
+  return [d.line, d.gps ? km + late : "ingen GPS än"].filter(Boolean).join(" · ");
+}
+function blHoleHtml(cap){
+  return `<div class="blHole" data-blh="1">${cap ? `<div class="blCap"><div class="k">BUSSEN KOMMER</div><div class="m blMinT">${esc(blMin())}</div><div class="s blSubT">${esc(blSub())}</div></div><div class="blLive">LIVE</div>` : ""}</div>`;
+}
+function renderBusLivePage(){
+  const d = BL.d || {};
+  return `${blHoleHtml(false)}<div class="side"><div class="k">BUSSEN KOMMER</div><div class="m blMinT">${esc(blMin())}</div>
+    <div class="s">Linje ${esc(d.line || "")}<br>mot ${esc(stopName(d.dest || S.bus.toName || ""))}<br><span class="blSubT">${esc(blSub())}</span></div>
+    <div class="blLive">LIVE</div>${renderBus(3)}</div>`;
+}
+function blUpdate(d){
+  BL.d = d;
+  const on = blOn();
+  if (on && !BL.was) BL.jump = true;            // bussen har just kommit inom 5 minuter: visa bussvyn
+  if (on !== BL.was){ BL.was = on; document.querySelectorAll("#board .pg").forEach(el => { el._h = ""; }); renderBoard(); }
+  if (BL.map) BL.map.update(on ? d : null);
+}
+// kartan följer hålet på den sida som syns; texterna räknas ner varje sekund
+function blFrame(){
+  const lay = $("#blLayer"); if (!lay) return;
+  const pg = BOARD.page === "buss" ? $("#pgBus") : BOARD.page === "wx" ? $("#pgWx") : null;
+  const hole = blOn() && pg && pg.classList.contains("on") ? pg.querySelector(".blHole") : null;
+  if (!hole){ lay.style.display = "none"; return; }
+  if (!BL.map){ const h = document.createElement("div"); lay.append(h); BL.map = new BusMap(h, { theme:"bp" }); BL.map.update(BL.d); }
+  const P = lay.getBoundingClientRect(), R = hole.getBoundingClientRect(), k = lay.offsetWidth ? P.width / lay.offsetWidth : 1;
+  const m = BL.map.host;
+  m.style.left = (R.left - P.left) / k + "px"; m.style.top = (R.top - P.top) / k + "px";
+  m.style.width = R.width / k + "px"; m.style.height = R.height / k + "px";
+  lay.style.display = ""; lay.style.opacity = getComputedStyle(pg).opacity;
+}
+setInterval(() => {
+  if (!blOn()) return;
+  const mt = blMin(), st = blSub();
+  document.querySelectorAll(".blMinT").forEach(e => { if (e.textContent !== mt) e.textContent = mt; });
+  document.querySelectorAll(".blSubT").forEach(e => { if (e.textContent !== st) e.textContent = st; });
+}, 1000);
+(function blLoop(){ try { blFrame(); } catch(e){} requestAnimationFrame(blLoop); })();
+if (window.BusLive && !PANEL) BusLive.on(blUpdate);
+
 function renderBus(max){
   const b = S.bus;
   if (max == null) max = (S.bus.sz && S.bus.sz.rows) || 4;
@@ -2183,7 +2252,7 @@ function renderWxPage(){
   }
   const sr = D2.sunrise?.[0] ? hhmm(new Date(D2.sunrise[0])) : "–", ss = D2.sunset?.[0] ? hhmm(new Date(D2.sunset[0])) : "–";
   const bus = S.bus.on;
-  const art = renderWxNews();
+  const art = blOn() ? blHoleHtml(true) : renderWxNews();
   const bottom = bus ? `<div class="wxB wxBN">${art}${renderBus()}</div>` : `<div class="wxB wxBN noSign">${art}</div>`;
   return `<div class="wxA"><div class="wxL">
       <div class="wxNow">${wxIcon(W2.c, W2.day)}<span class="tmp">${Math.round(W2.t)}°</span>
@@ -2739,6 +2808,9 @@ function renderBoard(){
   const fb = $("#pgFb"), hk = $("#pgHk");
   if (BOARD.page === "fotboll") setPage(fb, renderFbPage());
   if (BOARD.page === "hockey") setPage(hk, renderHkPage());
+  const bs = $("#pgBus");
+  if (BOARD.page === "buss") setPage(bs, renderBusLivePage());
+  pageOn(bs, BOARD.page === "buss");
   const px = $("#pgPlex");
   if (BOARD.page === "plex") setPage(px, renderPlexPage());
   pageOn(px, BOARD.page === "plex");
@@ -2750,12 +2822,13 @@ function renderBoard(){
   $("#photo").classList.toggle("on", BOARD.page === "foto");
   $("#photo").classList.toggle("orig", !!S.photo.orig);
   pageOn(wx, BOARD.page === "wx"); pageOn(nw, BOARD.page === "news");
-  $("#board").classList.toggle("on", ["wx", "news", "fotboll", "hockey", "hem", "plex"].includes(BOARD.page));
+  $("#board").classList.toggle("on", ["wx", "news", "fotboll", "hockey", "hem", "plex", "buss"].includes(BOARD.page));
 }
 // körs varje bildruta; returnerar vilken sida som ska visas just nu ("" när musik spelar)
 function boardStep(idle, now){
   if (!idle){ if (BOARD.page){ BOARD.page = ""; BOARD.idx = -1; renderBoard(); renderEdges(); } return ""; }
   const pages = idlePages();
+  if (BL.jump && pages.includes("buss")){ BL.jump = false; BOARD.idx = pages.indexOf("buss") - 1; BOARD.until = 0; }
   if (!BOARD.page || now > BOARD.until || !pages.includes(BOARD.page)){
     BOARD.idx = (BOARD.idx + 1) % pages.length;
     const next = pages[BOARD.idx];

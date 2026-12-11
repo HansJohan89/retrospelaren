@@ -189,6 +189,21 @@ body.mbox #mboxBg{display:block}
 body.mbox #mini{z-index:32}
 body.mbox #v-musik{display:block;z-index:31;left:70px;right:70px;top:26px;bottom:110px;border-radius:26px;background:#141518;box-shadow:0 20px 60px rgba(0,0,0,.6);padding:16px 20px}
 .mbh{display:flex;align-items:center;gap:12px;margin:0 0 12px}.mbh b{font-size:24px;flex:1}.mbh button{width:52px;height:52px;border-radius:50%;border:0;background:#26282d;color:#fff;font-size:22px}
+/* Bussen kommer: ruta med livekarta när bussen är inom 5 minuter (assets/buslive.js) */
+#bbox{position:absolute;inset:0;z-index:33;background:rgba(0,0,0,.6);display:none}
+#bbox.on{display:block}
+#bbox .in{position:absolute;left:40px;right:40px;top:24px;bottom:24px;border-radius:26px;background:#141518;box-shadow:0 20px 60px rgba(0,0,0,.6);display:grid;grid-template-columns:1.25fr 1fr;overflow:hidden}
+#bbox .map{position:relative;border-radius:26px 0 0 26px}
+#bbox .inf{padding:26px 26px 22px;display:flex;flex-direction:column;gap:6px;min-width:0}
+#bbox .inf .k{font-size:15px;font-weight:800;letter-spacing:.14em;color:#f0a63a}
+#bbox .inf .m{font-size:86px;font-weight:800;line-height:1}
+#bbox .inf .m small{font-size:30px;color:#a3a6ad;margin-left:6px}
+#bbox .inf .l{display:flex;align-items:center;gap:12px;margin-top:8px;font-size:22px;font-weight:700}
+#bbox .inf .l b{background:#f0a63a;color:#1b1206;border-radius:10px;padding:4px 12px;font-size:24px}
+#bbox .inf .s{font-size:19px;color:#c9ccd2}
+#bbox .inf .live{margin-top:auto;font-size:15px;font-weight:800;letter-spacing:.14em;color:#7be08f}
+#bbox .inf .live:before{content:"";display:inline-block;width:11px;height:11px;border-radius:50%;background:#7be08f;margin-right:9px}
+#bbox .x{position:absolute;right:14px;top:14px;width:52px;height:52px;border-radius:50%;border:0;background:#26282d;color:#fff;font-size:22px}
 #sheet{position:absolute;inset:0;background:rgba(0,0,0,.6);z-index:40;display:none;align-items:flex-end;justify-content:center}
 #sheet.on{display:flex}
 #sheet .in{width:100%;max-width:900px;background:#17181b;border-radius:28px 28px 0 0;padding:22px 24px 26px;max-height:92%;overflow-y:auto}
@@ -276,6 +291,9 @@ body.night #idle .d,body.night #idle .s{color:#55534f}
     <section class="view" id="v-hem"></section>
     <section class="view withbar" id="v-plan"><div class="pltop" id="plTop"></div><div id="hpEl"></div><div id="hpList"></div></section>
     <div id="mboxBg" data-tap="closeMbox()"></div>
+    <div id="bbox"><div class="in"><div class="map" id="bbMap"></div><div class="inf"><span class="k">BUSSEN KOMMER</span><div class="m" id="bbMin"></div>
+      <div class="l"><b id="bbLine"></b><span id="bbDest"></span></div><div class="s" id="bbSub"></div><div class="live">LIVE</div></div></div>
+      <button class="x press" data-tap="busClose()">✕</button></div>
     <section class="view withbar" id="v-musik"></section>
     <section class="view withbar" id="v-tv"></section>
     <section class="view withbar" id="v-ljus"></section>
@@ -304,6 +322,7 @@ body.night #idle .d,body.night #idle .s{color:#55534f}
 <div id="learn"><div class="st" id="lnSt"></div><div class="q" id="lnQ"></div><div class="got" id="lnGot"></div><div class="sum" id="lnSum"></div>
   <div class="row" id="lnBtns"></div></div>
 
+<script src="/assets/buslive.js?v=1"></script>
 <script>
 "use strict";
 // Blaupunkt på bordet: appen för Google Nest Hub (castad hit av hubben, se hub/nestcast.py och
@@ -517,6 +536,24 @@ const MBOX = () => document.body.classList.contains("mbox");
 function mbh(){ return MBOX() ? `<div class="mbh"><b>♪ ${esc(room())}</b><button class="press" data-tap="closeMbox()">✕</button></div>` : ""; }
 function openMbox(r){ if (r){ ROOM = r; store.set("room", r); send("sonos-focus:" + r); } closeSheet(); document.body.classList.add("mbox"); $("#v-musik").classList.add("on"); $("#v-musik").scrollTop = 0; rMusik(); paintPlayer(); }
 function closeMbox(){ document.body.classList.remove("mbox"); if (VIEW !== "musik") $("#v-musik").classList.remove("on"); render(true); }
+// ---------- Bussen kommer ----------
+const BB = { d: null, map: null, closed: store.get("bbClosed", "") };
+const bbKey = d => d ? d.line + "@" + Math.round(d.sched || 0) : "";
+function busClose(){ BB.closed = bbKey(BB.d); store.set("bbClosed", BB.closed); busPaint(); }
+function busPaint(){
+  const d = BB.d, on = !!(d && d.active && bbKey(d) !== BB.closed && !EMBED);
+  $("#bbox").classList.toggle("on", on);
+  if (!on) return;
+  if (!BB.map){ BB.map = new BusMap($("#bbMap"), { theme: "nest", fps: 12 }); }
+  const l = BusLive.left(d);
+  $("#bbMin").innerHTML = l == null ? "" : l < 30e3 ? "Nu" : Math.ceil(l / 60e3) + "<small>min</small>";
+  $("#bbLine").textContent = d.line || ""; $("#bbDest").textContent = (d.dest || "").replace(/\s*\(.*\)$/, "");
+  const km = d.dist == null ? "" : d.dist < 1000 ? Math.round(d.dist / 10) * 10 + " m bort" : (d.dist / 1000).toFixed(1).replace(".", ",") + " km bort";
+  $("#bbSub").textContent = [(d.stop && d.stop.name) ? "till " + d.stop.name : "", d.gps ? km + (d.delay >= 120 ? " · " + Math.round(d.delay / 60) + " min sen" : "") : "ingen GPS än"].filter(Boolean).join(" · ");
+}
+if (window.BusLive) BusLive.on(d => { BB.d = d; if (BB.map) BB.map.update(d.active ? d : null); busPaint(); if (BB.map && d.active) BB.map.update(d); });
+setInterval(() => { if (BB.d && BB.d.active) busPaint(); }, 1000);
+
 function rMusik(){
   const favs = (D.st.sonos || {}).favs || [];
   let body = "";

@@ -1173,6 +1173,19 @@ def secret(name):
     return k
 
 
+_BUSLIVE = None
+
+
+def buslive():
+    """Bussen kommer (buslive.py): Dalatrafiks bussar live, från GTFS Regional hos Trafiklab."""
+    global _BUSLIVE
+    if _BUSLIVE is None:
+        import buslive as _bl
+        _BUSLIVE = _bl.BusLive(DATA_DIR, lambda: secret("GTFS_STATIC_KEY"), lambda: secret("GTFS_RT_KEY"),
+                               lambda u, h, t: open_url(u, h, t), log=lambda m: HUB_LOG.append("server: %s %s" % (time.strftime("%H:%M:%S"), m)))
+    return _BUSLIVE
+
+
 def resrobot_key():
     """ResRobot-nyckeln (samma som e-ink-tavlan): RESROBOT_API_KEY eller filen resrobot.key."""
     return secret("RESROBOT_API_KEY")
@@ -2160,6 +2173,12 @@ class Handler(SimpleHTTPRequestHandler):
                     return self._json({"error": "nej"}, 403)
                 d = _read_json(APK_KEY_FILE, {})
                 return self._json(d) if d.get("ks") else self._json({"error": "ingen nyckel"}, 404)
+            if path == "/api/buslive":
+                try:
+                    bus = (load_state().get("settings") or {}).get("bus") or {}
+                    return self._json(buslive().state(bus))
+                except Exception as e:
+                    return self._json({"active": False, "why": "fel: %s" % e})
             if path == "/api/widget":
                 return self._json(get_widget())
             if path == "/app.apk":
