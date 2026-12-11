@@ -400,6 +400,13 @@ class BusLive:
             self.lines[key] = (ln, ds)
         return self.lines[key]
 
+    def probe(self):
+        """Felsökning: hur många av bussarna i GPS-flödet som går på turer i den inlästa tidtabellen."""
+        self.rt = (0.0, {})
+        v = self.vehicles()
+        trips = (self.g or {}).get("trips") or {}
+        return {"vehicles": len(v), "ours": [k for k in v if k in trips][:5], "sample": list(v)[:3], "err": self.rt_err, "calls": self._calls()}
+
     def state(self, bus):
         now = time.time()
         stop_ext, to_ext, name = (bus or {}).get("id"), (bus or {}).get("to"), (bus or {}).get("name", "")
@@ -422,7 +429,7 @@ class BusLive:
                 if dep is None: continue
                 ts = mid + dep
                 if ts > now and (upcoming is None or ts < upcoming[0]):
-                    upcoming = (ts, tr["line"], tr["head"])
+                    upcoming = (ts, tr["line"], tr["head"] or (g["stops"].get(tr["stops"][-1][0]) or ["", "", ""])[2])
                 if -20 * 60 < ts - now < 30 * 60:
                     cands.append((ts, t, mid, ds))
         cands.sort()
@@ -434,7 +441,8 @@ class BusLive:
             if v and v.get("start_date") and v["start_date"] != ds:
                 v = None
             stop = g["stops"].get(tr["stops"][tr["our"]][0])
-            out = {"line": tr["line"], "dest": tr["head"], "sched": ts, "eta": ts, "delay": 0,
+            last = g["stops"].get(tr["stops"][-1][0])
+            out = {"line": tr["line"], "dest": tr["head"] or (last[2] if last else ""), "sched": ts, "eta": ts, "delay": 0,
                    "stop": {"lat": stop[0], "lon": stop[1], "name": stop[2]} if stop else None, "bus": None, "path": [], "dist": None}
             ln, sd = self._line(t)
             our_d = sd[tr["our"]]

@@ -2176,6 +2176,9 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/buslive":
                 try:
                     bus = (load_state().get("settings") or {}).get("bus") or {}
+                    if q.get("probe"):
+                        buslive().state(bus)
+                        return self._json(buslive().probe())
                     return self._json(buslive().state(bus))
                 except Exception as e:
                     return self._json({"active": False, "why": "fel: %s" % e})
