@@ -47,19 +47,27 @@
       const W = this.host.clientWidth || 600, H = this.host.clientHeight || 400;
       const pts = [[d.stop.lat, d.stop.lon]]; if (this.to && d.bus) pts.push(this.to);
       if (this.opt.area && d.area && d.area.length){ const a = d.area; [a[0], a[a.length >> 1], a[a.length - 1]].forEach(p => pts.push(p)); }
-      if (this.opt.area && d.home) pts.push([d.home.lat, d.home.lon]);
       else if (!this.to && d.path && d.path.length) pts.push(d.path[0]);
+      if (this.opt.area && d.home) pts.push([d.home.lat, d.home.lon]);
       // zoomnivå (med decimaler) så att allt fyller ~88 % (området) eller ~62 % (bara buss och hållplats)
-      const fr = this.opt.area ? 0.88 : 0.62, P0 = pts.map(p => px(p[0], p[1], 0));
+      const fr = this.opt.area ? (this.opt.fill || 0.88) : 0.62, P0 = pts.map(p => px(p[0], p[1], 0));
       const w0 = Math.max(...P0.map(p => p[0])) - Math.min(...P0.map(p => p[0])) || 1e-9, h0 = Math.max(...P0.map(p => p[1])) - Math.min(...P0.map(p => p[1])) || 1e-9;
       const [pt, pr, pb, pl0] = this.opt.pad || [0, 0, 0, 0], Wa = W - pl0 - pr, Ha = H - pt - pb;   // plats som rutor ligger över
-      const z = Math.max(12, Math.min(17.5, Math.log2(Math.min(Wa * fr / w0, Ha * fr / h0))));
-      const P = pts.map(p => px(p[0], p[1], z));
-      const cx = (Math.max(...P.map(p => p[0])) + Math.min(...P.map(p => p[0]))) / 2 - (pl0 + Wa / 2 - W / 2), cy = (Math.max(...P.map(p => p[1])) + Math.min(...P.map(p => p[1]))) / 2 - (pt + Ha / 2 - H / 2);
+      let z = Math.max(12, Math.min(17.5, Math.log2(Math.min(Wa * fr / w0, Ha * fr / h0))));
+      const [sx, sy] = this.opt.shift || [0, 0];       // flytta vyn (andel av bredd/höjd), t.ex. snett ned åt vänster
+      // hållplatsen, huset och bussen ska alltid synas: zooma ut lite i taget tills de får plats
+      const key = [[d.stop.lat, d.stop.lon]]; if (d.home) key.push([d.home.lat, d.home.lon]); if (this.to && d.bus) key.push(this.to);
+      let P, cx, cy;
+      for (let k = 0; k < 40; k++, z -= 0.1){
+        P = pts.map(p => px(p[0], p[1], z));
+        cx = (Math.max(...P.map(p => p[0])) + Math.min(...P.map(p => p[0]))) / 2 - (pl0 + Wa / 2 - W / 2) + sx * W;
+        cy = (Math.max(...P.map(p => p[1])) + Math.min(...P.map(p => p[1]))) / 2 - (pt + Ha / 2 - H / 2) + sy * H;
+        if (z <= 12 || key.every(p => { const q = px(p[0], p[1], z), x = q[0] - cx + W / 2, y = q[1] - cy + H / 2; return x > W * .08 && x < W * .92 && y > H * .1 && y < H * .9; })) break;
+      }
       const v = this.view;
       if (maybe && v && v.W === W && v.H === H){
-        const inside = pts.every(p => { const q = px(p[0], p[1], v.z); const x = q[0] - v.cx + W / 2, y = q[1] - v.cy + H / 2; return x > pl0 + Wa * .1 && x < pl0 + Wa * .9 && y > pt + Ha * .1 && y < pt + Ha * .9; });
-        if (inside && z <= v.z + 0.3) return;
+        const inside = key.every(p => { const q = px(p[0], p[1], v.z); const x = q[0] - v.cx + W / 2, y = q[1] - v.cy + H / 2; return x > pl0 + Wa * .1 && x < pl0 + Wa * .9 && y > pt + Ha * .1 && y < pt + Ha * .9; });
+        if (inside && Math.abs(z - v.z) < 0.3) return;
       }
       this.view = { z, cx, cy, W, H };
       this.tiles();

@@ -330,7 +330,7 @@ body.night #idle .d,body.night #idle .s{color:#55534f}
 <div id="learn"><div class="st" id="lnSt"></div><div class="q" id="lnQ"></div><div class="got" id="lnGot"></div><div class="sum" id="lnSum"></div>
   <div class="row" id="lnBtns"></div></div>
 
-<script src="/assets/buslive.js?v=5"></script>
+<script src="/assets/buslive.js?v=6"></script>
 <script>
 "use strict";
 // Blaupunkt på bordet: appen för Google Nest Hub (castad hit av hubben, se hub/nestcast.py och
@@ -566,7 +566,7 @@ const bTime = s => { const d = new Date(s); return d; };
 function bLate(sec){ return sec >= 60 ? Math.round(sec / 60) + " min sen" : sec <= -60 ? Math.round(-sec / 60) + " min tidig" : "i tid"; }
 function bIsLive(x){ const L = BUS.live; return !!(L && L.active && String(L.line) === String(x.line) && Math.abs(new Date(x.sched).getTime() / 1000 - L.sched) < 120); }
 function rBuss(){
-  if (!BUS.map){ BUS.map = new BusMap($("#bMap"), { theme: "nest", area: true, fps: 12, pad: [150, 10, 10, 10] }); if (BUS.live) BUS.map.update(BUS.live);
+  if (!BUS.map){ BUS.map = new BusMap($("#bMap"), { theme: "nest", area: true, fps: 12, fill: 1.2, shift: [-0.12, 0.1] }); if (BUS.live) BUS.map.update(BUS.live);
     // tryck länge på kartan: där är mitt hus
     const el = $("#bMap"); let t = 0, sx = 0, sy = 0;
     el.addEventListener("pointerdown", e => { sx = e.clientX; sy = e.clientY; clearTimeout(t);
@@ -587,25 +587,20 @@ function rBuss(){
     return `<div class="bdep${live ? " live" : ""}"><span class="ln">${esc(x.line)}</span><span class="ds">${esc(bStop(b.to ? b.toName : x.dest))}<small class="${lateS >= 60 ? "late" : ""}">${esc(sub)}</small></span><span class="tm">${when}</span></div>`;
   });
   $("#bDeps").innerHTML = `<h3>BUSS</h3><div class="sub">${esc(bStop(b.name))}${b.to ? " → " + esc(bStop(b.toName)) : ""}</div>` +
-    (BUS.err ? `<div class="empty">${esc(BUS.err)}</div>` : rows.join("") || `<div class="empty">${BUS.at ? "Inga avgångar de närmaste timmarna." : "Hämtar…"}</div>`);
+    (BUS.err ? `<div class="empty">${esc(BUS.err)}</div>` : rows.join("") || `<div class="empty">${BUS.at ? "Inga avgångar de närmaste timmarna." : "Hämtar…"}</div>`) +
+    (BUS.live && BUS.live.stop && !BUS.live.home ? `<div class="sub" style="margin-top:6px;font-size:13px">Tryck länge på kartan där du bor för att markera ditt hus.</div>` : "");
   bInfo();
 }
 rBuss.sig = () => JSON.stringify([BUS.at, BUS.err, BUS.live && [BUS.live.active, BUS.live.sched, BUS.live.delay, BUS.live.gps], Math.floor(Date.now() / 30e3)]);
 function bInfo(){
+  // rutan på kartan visas bara när bussen är sen (enligt dess GPS-position jämfört med tidtabellen)
   const L = BUS.live, el = $("#bInfo"); if (!el) return;
-  if (!L){ el.innerHTML = `<div class="s">Hämtar…</div>`; return; }
-  if (L.active){
-    const l = BusLive.left(L), m = l == null ? "" : l < 30e3 ? "Nu" : Math.ceil(l / 60e3) + "<small>min</small>";
-    const km = L.dist == null ? "" : L.dist < 1000 ? Math.round(L.dist / 10) * 10 + " m bort" : (L.dist / 1000).toFixed(1).replace(".", ",") + " km bort";
-    el.innerHTML = `<div class="k">BUSSEN KOMMER<span class="live">● LIVE</span></div><div class="m">${m}</div>
-      <div class="s">Linje ${esc(L.line)} mot ${esc(bStop(L.dest))}</div>
-      <div class="s">${esc(km)} · <b>${esc(bLate(L.delay))}</b></div>
-      <div class="s" style="color:#a3a6ad;font-size:13px">${L.age == null ? "" : "GPS-position " + (L.age < 60 ? L.age + " s" : Math.round(L.age / 60) + " min") + " sedan"}</div>`;
-  } else {
-    const n = L.next;
-    el.innerHTML = n ? `<div class="k">NÄSTA BUSS</div><div class="s">Linje ${esc(n.line)} kl ${bhm(new Date(n.eta * 1000))} · om ${Math.max(1, Math.round((n.eta * 1000 - Date.now()) / 60e3))} min${n.gps && n.delay != null ? ` · <b>${esc(bLate(n.delay))}</b>` : ""}</div>
-      <div class="s" style="color:#a3a6ad">Bussen visas på kartan när dess GPS säger att den är i området</div>${L.home ? "" : `<div class="s" style="color:#a3a6ad;font-size:13px">Tryck länge på kartan där du bor för att markera ditt hus</div>`}` : `<div class="s">${esc(L.why || "")}</div>`;
-  }
+  const cur = L && L.active ? L : L && L.next && L.next.gps ? Object.assign({ line: L.next.line, dest: L.next.dest }, L.next) : null;
+  const late = cur && cur.delay != null && cur.delay >= 60;
+  el.style.display = late ? "" : "none";
+  if (!late) return;
+  el.innerHTML = `<div class="k">LINJE ${esc(cur.line)} ÄR SEN</div><div class="m">${Math.round(cur.delay / 60)}<small>min</small></div>
+    <div class="s">Väntas kl ${bhm(new Date(cur.eta * 1000))}${cur.dist != null ? " · " + (cur.dist < 1000 ? Math.round(cur.dist / 10) * 10 + " m bort" : (cur.dist / 1000).toFixed(1).replace(".", ",") + " km bort") : ""}</div>`;
 }
 if (window.BusLive) BusLive.on(d => { BUS.live = d; if (BUS.map) BUS.map.update(d); if (VIEW === "buss") render(); });
 setInterval(() => { if (VIEW === "buss") bInfo(); }, 1000);
