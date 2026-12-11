@@ -24,6 +24,7 @@ OP = "dt"                       # Dalatrafik
 STATIC_URL = "https://opendata.samtrafiken.se/gtfs/%s/%s.zip?key=%s"
 RT_URL = "https://opendata.samtrafiken.se/gtfs-rt/%s/VehiclePositions.pb?key=%s"
 AREA_M = 3500                   # bussen visas när dess GPS-position är på de sista 3,5 km före hållplatsen (Slätta–Herrhagen)
+MAX_AGE = 120                   # äldre GPS-positioner än 2 min räknas inte
 WATCH_BEFORE = 10 * 60          # positioner hämtas från 10 min före avgång enligt tidtabellen
 MONTH_BUDGET = int(os.environ.get("GTFS_RT_BUDGET", "28000"))
 
@@ -454,11 +455,15 @@ class BusLive:
         nxt = None
         need_rt = any(-6 * 60 < ts - now < WATCH_BEFORE for ts, _, _, _ in cands) or now < self.watch_until
         veh = self.vehicles() if need_rt and self.key_rt() else {}
+        newest = max((x.get("ts") or 0 for x in veh.values()), default=0)
+        feed = {"stale": bool(veh) and now - newest > MAX_AGE, "newest": newest} if veh else None
         for ts, t, mid, ds in cands:
             tr = g["trips"][t]
             v = veh.get(t)
             if v and v.get("start_date") and v["start_date"] != ds:
                 v = None
+            if v and v.get("ts") and now - v["ts"] > MAX_AGE:
+                v = None            # gammal position (flödet står still): visas aldrig
             stop = g["stops"].get(tr["stops"][tr["our"]][0])
             last = g["stops"].get(tr["stops"][-1][0])
             out = {"line": tr["line"], "dest": tr["head"] or (last[2] if last else ""), "sched": ts, "eta": ts, "delay": 0,
@@ -503,7 +508,7 @@ class BusLive:
             return out
         if nxt:
             t = nxt.pop("t")
-            r = {"active": False, "next": nxt, "rt": bool(veh), "why": "nästa buss om %d min" % max(0, round((nxt["eta"] - now) / 60))}
+            r = {"active": False, "next": nxt, "rt": bool(veh), "feed": feed, "why": "nästa buss om %d min" % max(0, round((nxt["eta"] - now) / 60))}
             r.update(self._area(t))
             return r
         nx = {"line": upcoming[1], "dest": upcoming[2], "eta": upcoming[0]} if upcoming else None
