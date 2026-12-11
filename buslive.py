@@ -405,7 +405,16 @@ class BusLive:
         self.rt = (0.0, {})
         v = self.vehicles()
         trips = (self.g or {}).get("trips") or {}
-        return {"vehicles": len(v), "ours": [k for k in v if k in trips][:5], "sample": list(v)[:3], "err": self.rt_err, "calls": self._calls()}
+        now = time.time()
+        ts = sorted(x.get("ts") or 0 for x in v.values())
+        ours = []
+        for k in v:
+            if k in trips:
+                tr = trips[k]; x = v[k]
+                ours.append({"trip": k, "line": tr["line"], "dep": tr["stops"][tr["our"]][2], "start_date": x.get("start_date"), "age": round(now - (x.get("ts") or 0)),
+                             "lat": x["lat"], "lon": x["lon"], "seq": x.get("seq"), "our_seq": tr["seq"]})
+        return {"vehicles": len(v), "ours": ours[:6], "newest_age": round(now - ts[-1]) if ts else None, "oldest_age": round(now - ts[0]) if ts else None,
+                "err": self.rt_err, "calls": self._calls()}
 
     def _area(self, t):
         """Hållplatsen och vägen dit (de sista ~3,5 km), för kartan när ingen buss är nära."""
