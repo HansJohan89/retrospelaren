@@ -330,7 +330,7 @@ body.night #idle .d,body.night #idle .s{color:#55534f}
 <div id="learn"><div class="st" id="lnSt"></div><div class="q" id="lnQ"></div><div class="got" id="lnGot"></div><div class="sum" id="lnSum"></div>
   <div class="row" id="lnBtns"></div></div>
 
-<script src="/assets/buslive.js?v=4"></script>
+<script src="/assets/buslive.js?v=5"></script>
 <script>
 "use strict";
 // Blaupunkt på bordet: appen för Google Nest Hub (castad hit av hubben, se hub/nestcast.py och
@@ -566,7 +566,16 @@ const bTime = s => { const d = new Date(s); return d; };
 function bLate(sec){ return sec >= 60 ? Math.round(sec / 60) + " min sen" : sec <= -60 ? Math.round(-sec / 60) + " min tidig" : "i tid"; }
 function bIsLive(x){ const L = BUS.live; return !!(L && L.active && String(L.line) === String(x.line) && Math.abs(new Date(x.sched).getTime() / 1000 - L.sched) < 120); }
 function rBuss(){
-  if (!BUS.map){ BUS.map = new BusMap($("#bMap"), { theme: "nest", area: true, fps: 12 }); if (BUS.live) BUS.map.update(BUS.live); }
+  if (!BUS.map){ BUS.map = new BusMap($("#bMap"), { theme: "nest", area: true, fps: 12, pad: [150, 10, 10, 10] }); if (BUS.live) BUS.map.update(BUS.live);
+    // tryck länge på kartan: där är mitt hus
+    const el = $("#bMap"); let t = 0, sx = 0, sy = 0;
+    el.addEventListener("pointerdown", e => { sx = e.clientX; sy = e.clientY; clearTimeout(t);
+      t = setTimeout(async () => { const r = el.getBoundingClientRect(), p = BUS.map.ll(sx - r.left, sy - r.top); if (!p) return;
+        try { await fetch("/api/bushome", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lat: p[0], lon: p[1] }) });
+          if (BUS.live){ BUS.live.home = { lat: p[0], lon: p[1] }; BUS.map.update(BUS.live); } toast("Ditt hus är markerat på kartan"); } catch(err){ toast("Kunde inte spara"); } }, 800); });
+    const stop = () => clearTimeout(t);
+    el.addEventListener("pointerup", stop); el.addEventListener("pointercancel", stop);
+    el.addEventListener("pointermove", e => { if (Math.abs(e.clientX - sx) > 12 || Math.abs(e.clientY - sy) > 12) stop(); }); }
   if (Date.now() - BUS.at > 55e3) busDeps();
   const b = BUS.cfg || {}, now = Date.now();
   const rows = BUS.deps.filter(x => bTime(x.rt || x.sched).getTime() > now - 60e3).slice(0, 7).map(x => {
@@ -591,11 +600,11 @@ function bInfo(){
     el.innerHTML = `<div class="k">BUSSEN KOMMER<span class="live">● LIVE</span></div><div class="m">${m}</div>
       <div class="s">Linje ${esc(L.line)} mot ${esc(bStop(L.dest))}</div>
       <div class="s">${esc(km)} · <b>${esc(bLate(L.delay))}</b></div>
-      <div class="s" style="color:#a3a6ad;font-size:13px">GPS-position ${L.age == null ? "" : L.age < 60 ? L.age + " s" : Math.round(L.age / 60) + " min"} sedan</div>`;
+      <div class="s" style="color:#a3a6ad;font-size:13px">${L.age == null ? "" : "GPS-position " + (L.age < 60 ? L.age + " s" : Math.round(L.age / 60) + " min") + " sedan"}</div>`;
   } else {
     const n = L.next;
     el.innerHTML = n ? `<div class="k">NÄSTA BUSS</div><div class="s">Linje ${esc(n.line)} kl ${bhm(new Date(n.eta * 1000))} · om ${Math.max(1, Math.round((n.eta * 1000 - Date.now()) / 60e3))} min${n.gps && n.delay != null ? ` · <b>${esc(bLate(n.delay))}</b>` : ""}</div>
-      <div class="s" style="color:#a3a6ad">Bussen visas på kartan när dess GPS säger att den är i området</div>` : `<div class="s">${esc(L.why || "")}</div>`;
+      <div class="s" style="color:#a3a6ad">Bussen visas på kartan när dess GPS säger att den är i området</div>${L.home ? "" : `<div class="s" style="color:#a3a6ad;font-size:13px">Tryck länge på kartan där du bor för att markera ditt hus</div>`}` : `<div class="s">${esc(L.why || "")}</div>`;
   }
 }
 if (window.BusLive) BusLive.on(d => { BUS.live = d; if (BUS.map) BUS.map.update(d); if (VIEW === "buss") render(); });

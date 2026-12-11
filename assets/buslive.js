@@ -1,16 +1,15 @@
 /* Bussen kommer – kartan (Blaupunkt-skärmen och Nest Hub).
    Data från /api/buslive (servern läser Dalatrafiks GPS-positioner, se buslive.py).
-   Kartbilderna är OpenStreetMaps vanliga karta (via servern, sparas där), mörkad med filter; på Blaupunkt svartvit. */
+   Kartbilderna är OpenStreetMaps vanliga karta, omfärgad av servern till appens stil (nest) eller svartvit (bp). */
 (function(){
-  const TILE = "/api/tile/{z}/{x}/{y}.png";   // OpenStreetMap via servern (ingen nyckel), görs mörk här nedan
+  const TILE = "/api/tile/{t}/{z}/{x}/{y}.png";   // OpenStreetMap via servern (ingen nyckel), färgad där
   const px = (lat, lon, z) => { const n = 256 * Math.pow(2, z), s = Math.sin(lat * Math.PI / 180);
     return [(lon + 180) / 360 * n, (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n]; };
   const css = `
 .blm{position:relative;overflow:hidden;background:#0b0c0b}
 .blm .tl{position:absolute;inset:0}
-.blm .tl img{position:absolute;width:256px;height:256px;user-select:none;pointer-events:none}
-.blm .tl{filter:invert(1) hue-rotate(180deg) brightness(.78) contrast(.92) saturate(.45)}
-.blm.bp .tl{filter:grayscale(1) invert(1) brightness(.72) contrast(1.25)}
+.blm .tl img{position:absolute;user-select:none;pointer-events:none}
+.blm.nest{background:#11151f}
 .blm svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .blm .att{position:absolute;right:6px;bottom:4px;font:10px/1 Arial,sans-serif;color:rgba(255,255,255,.45)}
 .blm .nobus{position:absolute;left:0;right:0;bottom:14%;text-align:center;font:600 18px/1.3 system-ui,sans-serif;color:rgba(255,255,255,.7)}
@@ -48,37 +47,41 @@
       const W = this.host.clientWidth || 600, H = this.host.clientHeight || 400;
       const pts = [[d.stop.lat, d.stop.lon]]; if (this.to && d.bus) pts.push(this.to);
       if (this.opt.area && d.area && d.area.length){ const a = d.area; [a[0], a[a.length >> 1], a[a.length - 1]].forEach(p => pts.push(p)); }
+      if (this.opt.area && d.home) pts.push([d.home.lat, d.home.lon]);
       else if (!this.to && d.path && d.path.length) pts.push(d.path[0]);
-      let z = 17;
-      for (; z > 12; z--){
-        const P = pts.map(p => px(p[0], p[1], z));
-        const w = Math.max(...P.map(p => p[0])) - Math.min(...P.map(p => p[0])), h = Math.max(...P.map(p => p[1])) - Math.min(...P.map(p => p[1]));
-        if (w < W * 0.62 && h < H * 0.62) break;
-      }
+      // zoomnivå (med decimaler) så att allt fyller ~88 % (området) eller ~62 % (bara buss och hållplats)
+      const fr = this.opt.area ? 0.88 : 0.62, P0 = pts.map(p => px(p[0], p[1], 0));
+      const w0 = Math.max(...P0.map(p => p[0])) - Math.min(...P0.map(p => p[0])) || 1e-9, h0 = Math.max(...P0.map(p => p[1])) - Math.min(...P0.map(p => p[1])) || 1e-9;
+      const [pt, pr, pb, pl0] = this.opt.pad || [0, 0, 0, 0], Wa = W - pl0 - pr, Ha = H - pt - pb;   // plats som rutor ligger över
+      const z = Math.max(12, Math.min(17.5, Math.log2(Math.min(Wa * fr / w0, Ha * fr / h0))));
       const P = pts.map(p => px(p[0], p[1], z));
-      const cx = (Math.max(...P.map(p => p[0])) + Math.min(...P.map(p => p[0]))) / 2, cy = (Math.max(...P.map(p => p[1])) + Math.min(...P.map(p => p[1]))) / 2;
+      const cx = (Math.max(...P.map(p => p[0])) + Math.min(...P.map(p => p[0]))) / 2 - (pl0 + Wa / 2 - W / 2), cy = (Math.max(...P.map(p => p[1])) + Math.min(...P.map(p => p[1]))) / 2 - (pt + Ha / 2 - H / 2);
       const v = this.view;
       if (maybe && v && v.W === W && v.H === H){
-        const inside = pts.every(p => { const q = px(p[0], p[1], v.z); const x = q[0] - v.cx + W / 2, y = q[1] - v.cy + H / 2; return x > W * .12 && x < W * .88 && y > H * .12 && y < H * .88; });
-        if (inside && z <= v.z) return;
+        const inside = pts.every(p => { const q = px(p[0], p[1], v.z); const x = q[0] - v.cx + W / 2, y = q[1] - v.cy + H / 2; return x > pl0 + Wa * .1 && x < pl0 + Wa * .9 && y > pt + Ha * .1 && y < pt + Ha * .9; });
+        if (inside && z <= v.z + 0.3) return;
       }
       this.view = { z, cx, cy, W, H };
       this.tiles();
     }
     tiles(){
-      const { z, cx, cy, W, H } = this.view, n = Math.pow(2, z);
-      const x0 = Math.floor((cx - W / 2) / 256), x1 = Math.floor((cx + W / 2) / 256), y0 = Math.floor((cy - H / 2) / 256), y1 = Math.floor((cy + H / 2) / 256);
+      const { z, cx, cy, W, H } = this.view, zt = Math.min(18, Math.ceil(z - 0.05)), n = Math.pow(2, zt), k = Math.pow(2, z - zt), T = 256 * k;
+      const tx = cx / k, ty = cy / k;     // mitten i bildrutornas egen zoomnivå
+      const x0 = Math.floor((tx - W / 2 / k) / 256), x1 = Math.floor((tx + W / 2 / k) / 256), y0 = Math.floor((ty - H / 2 / k) / 256), y1 = Math.floor((ty + H / 2 / k) / 256);
       const frag = document.createDocumentFragment();
       for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++){
         if (y < 0 || y >= n) continue;
         const im = new Image(); im.decoding = "async"; im.alt = ""; im.onerror = () => { im.style.visibility = "hidden"; };
-        im.src = TILE.replace("{z}", z).replace("{x}", ((x % n) + n) % n).replace("{y}", y);
-        im.style.left = (x * 256 - cx + W / 2) + "px"; im.style.top = (y * 256 - cy + H / 2) + "px";
+        im.src = TILE.replace("{t}", this.opt.theme === "bp" ? "bp" : "nest").replace("{z}", zt).replace("{x}", ((x % n) + n) % n).replace("{y}", y);
+        im.style.left = (x * T - cx + W / 2) + "px"; im.style.top = (y * T - cy + H / 2) + "px"; im.style.width = im.style.height = (T + 0.5) + "px";
         frag.append(im);
       }
       this.tl.replaceChildren(frag);
     }
     xy(p){ const v = this.view, q = px(p[0], p[1], v.z); return [q[0] - v.cx + v.W / 2, q[1] - v.cy + v.H / 2]; }
+    // skärmpunkt (i kartan) -> [lat, lon]
+    ll(x, y){ const v = this.view; if (!v) return null; const n = 256 * Math.pow(2, v.z), X = x + v.cx - v.W / 2, Y = y + v.cy - v.H / 2;
+      const lon = X / n * 360 - 180, lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * Y / n))) * 180 / Math.PI; return [lat, lon]; }
     loop(now){
       this.raf = 0;
       if (!this.d || !this.host.isConnected) return;
@@ -97,14 +100,31 @@
       const d = this.d, bp = this.opt.theme === "bp", v = this.view; if (!v) return;
       const ink = bp ? "#f1f3f1" : "#f0a63a", bg = bp ? "#0b0c0b" : "#1b1206";
       const pl = a => (a || []).map(p => this.xy(p).map(n => n.toFixed(1)).join(",")).join(" ");
-      const path = d.active || d.bus ? pl(d.path) : "", area = this.opt.area ? pl(d.area) : "";
+      let path = d.active || d.bus ? pl(d.path) : "", area = this.opt.area ? pl(d.area) : "", done = "";
+      if (this.opt.area && d.area && d.area.length && this.pos){
+        // bussen i området: vägen den har kört är heldragen och svag, vägen kvar till hållplatsen heldragen och stark
+        let bi = 0, bd = 1e18;
+        d.area.forEach((p, i) => { const q = (p[0] - this.pos[0]) ** 2 + ((p[1] - this.pos[1]) * 0.49) ** 2; if (q < bd){ bd = q; bi = i; } });
+        let si = d.area.length - 1, sd2 = 1e18;
+        d.area.forEach((p, i) => { const q = (p[0] - d.stop.lat) ** 2 + ((p[1] - d.stop.lon) * 0.49) ** 2; if (q < sd2){ sd2 = q; si = i; } });
+        done = pl(d.area.slice(0, bi + 1).concat([this.pos]));
+        path = pl([this.pos].concat(d.area.slice(bi + 1, Math.max(bi + 1, si) + 1)));
+        area = pl(d.area.slice(si));
+      }
       const s = d.stop ? this.xy([d.stop.lat, d.stop.lon]) : null;
       const b = this.pos ? this.xy(this.pos) : null;
       const sc = Math.max(.7, Math.min(1.4, Math.min(v.W, v.H) / 520));
       const label = String(d.line || "").slice(0, 4);
       let h = "";
       if (area) h += `<polyline points="${area}" fill="none" stroke="${ink}" stroke-opacity=".38" stroke-width="${5 * sc}" stroke-dasharray="${2 * sc} ${10 * sc}" stroke-linejoin="round" stroke-linecap="round"/>`;
+      if (done) h += `<polyline points="${done}" fill="none" stroke="${ink}" stroke-opacity=".45" stroke-width="${5 * sc}" stroke-linejoin="round" stroke-linecap="round"/>`;
       if (path) h += `<polyline points="${path}" fill="none" stroke="${bp ? "#000" : "#000"}" stroke-opacity=".55" stroke-width="${11 * sc}" stroke-linejoin="round" stroke-linecap="round"/><polyline points="${path}" fill="none" stroke="${ink}" stroke-width="${6 * sc}" stroke-linejoin="round" stroke-linecap="round"/>`;
+      if (d.home){
+        const hp = this.xy([d.home.lat, d.home.lon]), r = 15 * sc, hx = hp[0], hy = hp[1];
+        h += `<circle cx="${hx}" cy="${hy}" r="${r + 4 * sc}" fill="${bp ? "#0b0c0b" : "#11151f"}" stroke="${bp ? "#f1f3f1" : "#f0a63a"}" stroke-width="${2.5 * sc}"/>` +
+             `<path d="M${hx - 8 * sc} ${hy + 7 * sc}V${hy - 1 * sc}L${hx} ${hy - 8 * sc}L${hx + 8 * sc} ${hy - 1 * sc}V${hy + 7 * sc}Z" fill="${bp ? "#f1f3f1" : "#f0a63a"}"/>` +
+             `<text x="${hx}" y="${hy + r + 20 * sc}" text-anchor="middle" font-family="${bp ? "Courier New,monospace" : "system-ui,sans-serif"}" font-weight="800" font-size="${14 * sc}" fill="${bp ? "#f1f3f1" : "#f0a63a"}" stroke="${bp ? "#0b0c0b" : "#11151f"}" stroke-width="${4 * sc}" paint-order="stroke">HEMMA</text>`;
+      }
       if (s){
         const r = 17 * sc;
         h += bp ? `<rect x="${s[0] - r}" y="${s[1] - r}" width="${2 * r}" height="${2 * r}" rx="${4 * sc}" fill="#f1f3f1" stroke="#000" stroke-width="${3 * sc}"/><text x="${s[0]}" y="${s[1] + 8 * sc}" text-anchor="middle" font-family="Arial,sans-serif" font-weight="900" font-size="${23 * sc}" fill="#0b0c0b">H</text>`

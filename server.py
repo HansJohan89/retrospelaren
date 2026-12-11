@@ -1186,6 +1186,50 @@ def buslive():
     return _BUSLIVE
 
 
+# Kartans färger per tema: bakgrund, hus, gata, större väg, vatten, grönområde, text
+TILE_THEMES = {
+    "nest": [(17, 21, 31), (29, 35, 49), (58, 66, 84), (98, 76, 44), (14, 34, 56), (19, 36, 32), (170, 178, 194)],
+    "bp":   [(11, 12, 11), (24, 26, 24), (60, 63, 60), (92, 95, 92), (26, 28, 26), (17, 19, 17), (186, 190, 186)],
+}
+TILE_STYLE_AT = 1797030000     # ändras när färgerna ändras, så att sparade bilder görs om
+
+
+def stylize_tile(png, theme):
+    """Färgar om en OSM-kartbild efter vad pixeln är (land, hus, gata, väg, vatten, park, text)."""
+    from PIL import Image
+    import io
+    bg, bld, road, major, water, green, text = TILE_THEMES[theme]
+    im = Image.open(io.BytesIO(png)).convert("RGB")
+    lut = {}
+    out = []
+    for px in im.getdata():
+        c = lut.get(px)
+        if c is None:
+            r, g, b = px
+            L = (r * 299 + g * 587 + b * 114) // 1000
+            mx, mn = max(px), min(px)
+            if b > r + 25 and b >= g:
+                c = water
+            elif g > r + 12 and g > b + 4:
+                c = green
+            elif L < 150:
+                c = text
+            elif mx - mn > 55 and r > b:
+                c = major if g >= 165 else bld      # gula/orange vägar; laxröda gångstigar tonas ned
+            elif L >= 249:
+                c = road
+            elif L >= 226:
+                c = bg
+            else:
+                c = bld
+            lut[px] = c
+        out.append(c)
+    im.putdata(out)
+    buf = io.BytesIO()
+    im.save(buf, "PNG", optimize=True)
+    return buf.getvalue()
+
+
 def resrobot_key():
     """ResRobot-nyckeln (samma som e-ink-tavlan): RESROBOT_API_KEY eller filen resrobot.key."""
     return secret("RESROBOT_API_KEY")
@@ -2179,7 +2223,11 @@ class Handler(SimpleHTTPRequestHandler):
                     if q.get("probe"):
                         buslive().state(bus)
                         return self._json(buslive().probe())
-                    return self._json(buslive().state(bus))
+                    r = buslive().state(bus)
+                    hm = _read_json(os.path.join(DATA_DIR, "bushome.json"), {})
+                    if hm.get("lat"):
+                        r["home"] = hm
+                    return self._json(r)
                 except Exception as e:
                     return self._json({"active": False, "why": "fel: %s" % e})
             if path == "/api/widget":
@@ -2290,11 +2338,12 @@ class Handler(SimpleHTTPRequestHandler):
 
     def map_tile(self, rest):
         """Kartbilder till bussidan: OpenStreetMaps vanliga karta (ingen nyckel), via servern och sparade
-        på volymen, så att varje bild bara hämtas en gång från OSM (enligt deras regler för användning)."""
-        m = re.fullmatch(r"(\d{1,2})/(\d{1,7})/(\d{1,7})\.png", rest)
-        if not m or not (5 <= int(m.group(1)) <= 18):
+        på volymen, så att varje bild bara hämtas en gång från OSM (enligt deras regler för användning).
+        Med tema (nest/bp) färgas bilden om här till appens stil, så att Nest Hub slipper filter."""
+        m = re.fullmatch(r"(?:(nest|bp)/)?(\d{1,2})/(\d{1,7})/(\d{1,7})\.png", rest)
+        if not m or not (5 <= int(m.group(2)) <= 18):
             return self._json({"error": "ogiltig"}, 400)
-        z, x, y = m.groups()
+        theme, z, x, y = m.groups()
         fp = os.path.join(DATA_DIR, "tiles", z, x, y + ".png")
         data = None
         if os.path.isfile(fp) and time.time() - os.path.getmtime(fp) < 60 * 86400:
@@ -2308,12 +2357,28 @@ class Handler(SimpleHTTPRequestHandler):
                 with open(fp + ".tmp", "wb") as f:
                     f.write(data)
                 os.replace(fp + ".tmp", fp)
+                for t in ("nest", "bp"):            # gamla omfärgade kopior gäller inte längre
+                    try: os.remove(fp[:-4] + "." + t + ".png")
+                    except OSError: pass
             except Exception as e:
                 if os.path.isfile(fp):
                     with open(fp, "rb") as f:
                         data = f.read()
                 else:
                     return self._json({"error": "kartbilden kunde inte hämtas: %s" % e}, 502)
+        if theme:
+            sp = fp[:-4] + "." + theme + ".png"
+            if os.path.isfile(sp) and os.path.getmtime(sp) >= os.path.getmtime(fp) and os.path.getmtime(sp) >= TILE_STYLE_AT:
+                with open(sp, "rb") as f:
+                    data = f.read()
+            else:
+                try:
+                    data = stylize_tile(data, theme)
+                    with open(sp + ".tmp", "wb") as f:
+                        f.write(data)
+                    os.replace(sp + ".tmp", sp)
+                except Exception as e:
+                    print("kartbild: kunde inte färga om: %s" % e)
         self.send_response(200)
         self.send_header("Content-Type", "image/png")
         self.send_header("Cache-Control", "public, max-age=604800")
@@ -2334,6 +2399,18 @@ class Handler(SimpleHTTPRequestHandler):
             except Exception as e:
                 code, data = 502, {"error": str(e)}
             return self._json({"status": code, "data": data})
+        if path == "/api/bushome":
+            # Mitt hus på busskartan (tryck länge på kartan på Nest Hub): bara en position
+            n = int(self.headers.get("Content-Length") or 0)
+            try:
+                d = json.loads(self.rfile.read(n) or b"{}") if 0 < n < 512 else {}
+                lat, lon = float(d["lat"]), float(d["lon"])
+                if not (55 < lat < 70 and 10 < lon < 25):
+                    raise ValueError("utanför Sverige")
+            except (ValueError, KeyError, TypeError) as e:
+                return self._json({"error": "ogiltig position: %s" % e}, 400)
+            _write_json(os.path.join(DATA_DIR, "bushome.json"), {"lat": round(lat, 6), "lon": round(lon, 6)})
+            return self._json({"ok": True})
         if path == "/api/apk-key":
             # första bygget skapar nyckeln och lämnar den här (samma OIDC-kontroll); skrivs aldrig över
             n = int(self.headers.get("Content-Length") or 0)
