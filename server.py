@@ -2220,6 +2220,19 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/buslive":
                 try:
                     bus = (load_state().get("settings") or {}).get("bus") or {}
+                    if q.get("siri"):
+                        # felsökning: SIRI-VM (fordonspositioner i SIRI-format) för Dalatrafik
+                        import gzip as _gz
+                        with open_url("https://opendata.samtrafiken.se/siri/dt/VehicleMonitoring.xml?key=%s" % secret("SIRI_KEY"), {"Accept-Encoding": "gzip"}, 20) as r:
+                            b = r.read(); lm = r.headers.get("Last-Modified")
+                        if b[:2] == b"\x1f\x8b": b = _gz.decompress(b)
+                        t = b.decode("utf-8", "ignore")
+                        rec = re.findall(r"<RecordedAtTime>([^<]+)</RecordedAtTime>", t)
+                        acts = t.count("<VehicleActivity")
+                        i = t.find("<VehicleActivity")
+                        return self._json({"bytes": len(b), "Last-Modified": lm, "activities": acts, "recorded_max": max(rec) if rec else None,
+                                           "recorded_min": min(rec) if rec else None, "line11": len(re.findall(r"<LineRef>[^<]*11</LineRef>", t)),
+                                           "sample": t[i:i + 1500] if i >= 0 else t[:800]})
                     if q.get("se"):
                         # felsökning: GTFS Sweden 3 (samma bussar, annat flöde hos Samtrafiken)
                         import buslive as _bl, gzip as _gz
