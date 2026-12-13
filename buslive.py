@@ -435,7 +435,8 @@ class BusLive:
         our_d = sd[tr["our"]]
         st = self.g["stops"].get(tr["stops"][tr["our"]][0])
         via = [self.g["stops"][s][2] for (s, _, _), d in zip(tr["stops"], sd) if our_d - 3500 <= d <= our_d and s in self.g["stops"]]
-        return {"stop": {"lat": st[0], "lon": st[1], "name": st[2]} if st else None, "area": ln.cut(our_d - 3500, our_d + 400), "via": via}
+        return {"stop": {"lat": st[0], "lon": st[1], "name": st[2]} if st else None, "area": ln.cut(our_d - 3500, our_d + 400), "via": via,
+                "route": ln.cut(our_d - 9000, our_d + 5000, 700)}   # hela linjen genom kartan (3D-kartan)
 
     def state(self, bus):
         now = time.time()
