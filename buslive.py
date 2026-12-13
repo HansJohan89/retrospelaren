@@ -222,8 +222,9 @@ def build(zpath, stop_ext, to_ext, stop_name=""):
             t = r["trip_id"]
             if t in seqs:
                 seqs[t].append((int(r["stop_sequence"]), r["stop_id"], _secs(r["arrival_time"] or r["departure_time"]), _secs(r["departure_time"] or r["arrival_time"])))
-        trips, services, shapes_need, routes = {}, set(), set(), {}
+        trips, services, shapes_need, routes, rshapes = {}, set(), set(), {}, {}
         for r in _rows(z, "trips.txt"):
+            if r.get("shape_id"): rshapes.setdefault(r["route_id"], set()).add(r["shape_id"])
             if r["trip_id"] in cand:
                 trips[r["trip_id"]] = {"route": r["route_id"], "svc": r["service_id"], "shape": r.get("shape_id") or "", "head": r.get("trip_headsign", "")}
                 services.add(r["service_id"])
@@ -245,6 +246,9 @@ def build(zpath, stop_ext, to_ext, stop_name=""):
                 if r["service_id"] not in days: continue
                 if r["exception_type"] == "1": days[r["service_id"]].add(r["date"])
                 elif r["exception_type"] == "2": days[r["service_id"]].discard(r["date"])
+        net = set()   # alla vägar linjen kör (båda riktningarna), för 3D-kartan
+        for info in trips.values(): net |= rshapes.get(info["route"], set())
+        shapes_need |= net
         shapes = {s: [] for s in shapes_need}
         if shapes_need and "shapes.txt" in names:
             for r in _rows(z, "shapes.txt"):
@@ -261,7 +265,7 @@ def build(zpath, stop_ext, to_ext, stop_name=""):
             out_trips[t] = {"line": routes.get(info["route"], ""), "head": info["head"], "svc": info["svc"], "shape": info["shape"],
                             "stops": [[s, a, d] for _, s, a, d in st], "our": [i for i, x in enumerate(st) if x[1] == sid][0], "seq": sq}
         return {
-            "n6": n6, "t6": t6, "built": time.time(),
+            "n6": n6, "t6": t6, "built": time.time(), "v": 2, "net": sorted(net),
             "trips": out_trips,
             "days": {s: sorted(v) for s, v in days.items()},
             "shapes": {s: [[a, b] for _, a, b in sorted(v)] for s, v in shapes.items() if v},
@@ -310,6 +314,7 @@ class BusLive:
             g = None
             if os.path.exists(cache) and os.path.getmtime(cache) >= os.path.getmtime(z):
                 with open(cache, encoding="utf-8") as f: g = json.load(f)
+                if g.get("v") != 2: g = None
             if g is None:
                 t0 = time.time()
                 g = build(z, stop_ext, to_ext, name)
@@ -428,6 +433,32 @@ class BusLive:
         return {"header_age": round(now - hts) if hts else None, "http": getattr(self, "rt_hdr", None), "vehicles": len(v), "ours": ours[:6], "newest_age": round(now - ts[-1]) if ts else None, "oldest_age": round(now - ts[0]) if ts else None,
                 "err": self.rt_err, "calls": self._calls()}
 
+    def _net(self, st, r=4000):
+        """Linjens alla vägar nära hållplatsen (delar inom r meter), för att rita hela linjen genom kartan."""
+        if not st: return []
+        ck = ("net", r)
+        if ck in self.lines: return self.lines[ck]
+        out = []
+        for sid in self.g.get("net") or []:
+            pts = self.g["shapes"].get(sid) or []
+            cur = []
+            for p in pts:
+                if dist_m((st[0], st[1]), p) <= r: cur.append(p)
+                elif cur:
+                    if len(cur) > 1: out.append(cur)
+                    cur = []
+            if len(cur) > 1: out.append(cur)
+        # glesa ut och ta bort dubbletter (samma väg i flera turer)
+        seen, res = set(), []
+        for seg in out:
+            step = max(1, len(seg) // 300)
+            seg = [[round(a, 5), round(b, 5)] for a, b in seg[::step]] + [[round(seg[-1][0], 5), round(seg[-1][1], 5)]]
+            k = (tuple(seg[0]), tuple(seg[-1]), len(seg))
+            if k in seen: continue
+            seen.add(k); res.append(seg)
+        self.lines[ck] = res
+        return res
+
     def _area(self, t):
         """Hållplatsen och vägen dit (de sista ~3,5 km), för kartan när ingen buss är nära."""
         tr = self.g["trips"][t]
@@ -436,7 +467,7 @@ class BusLive:
         st = self.g["stops"].get(tr["stops"][tr["our"]][0])
         via = [self.g["stops"][s][2] for (s, _, _), d in zip(tr["stops"], sd) if our_d - 3500 <= d <= our_d and s in self.g["stops"]]
         return {"stop": {"lat": st[0], "lon": st[1], "name": st[2]} if st else None, "area": ln.cut(our_d - 3500, our_d + 400), "via": via,
-                "route": ln.cut(our_d - 9000, our_d + 5000, 700)}   # hela linjen genom kartan (3D-kartan)
+                "route": ln.cut(our_d - 9000, our_d + 5000, 700), "net": self._net(st)}   # hela linjen genom kartan (3D-kartan)
 
     def state(self, bus):
         now = time.time()
