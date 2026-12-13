@@ -223,21 +223,37 @@
     fit(maybe){
       const d = this.d, m = this.map; if (!d || !d.stop || !m || (maybe && m.isEasing())) return;
       const W = this.host.clientWidth, H = this.host.clientHeight; if (!W || !H) return;
+      const a = d.area || [];
       const key = [[d.stop.lat, d.stop.lon]]; if (d.home) key.push([d.home.lat, d.home.lon]); if (this.to) key.push(this.to);
-      const pts = key.slice(); const a = d.area || [];
-      if (a.length) [a[0], a[a.length >> 1], a[a.length - 1]].forEach(p => pts.push(p));
-      const ok = () => key.every(p => { const q = m.project([p[1], p[0]]); return q.x > W * .08 && q.x < W * .92 && q.y > H * .3 && q.y < H * .9; });
+      const pts = key.slice();
+      a.forEach(p => pts.push(p));
+      // hela området (vägen de sista ~3,5 km fram till hållplatsen) ska också få plats, lite friare mot kanterna
+      const step = Math.max(1, Math.floor(a.length / 24)), ar = a.filter((_, i) => i % step === 0);
+      const inb = (p, x0, x1, y0, y1) => { const q = m.project([p[1], p[0]]); return q.x > W * x0 && q.x < W * x1 && q.y > H * y0 && q.y < H * y1; };
+      const ok = () => key.every(p => inb(p, .08, .92, .3, .9)) && ar.every(p => inb(p, .03, .97, .24, .96));
       if (maybe && this.view && this.view.W === W && this.view.H === H && ok()) return;
       let la0 = 90, la1 = -90, lo0 = 180, lo1 = -180;
       pts.forEach(p => { la0 = Math.min(la0, p[0]); la1 = Math.max(la1, p[0]); lo0 = Math.min(lo0, p[1]); lo1 = Math.max(lo1, p[1]); });
       const cam = m.cameraForBounds([[lo0, la0], [lo1, la1]], { padding: 10, bearing: this.opt.bearing }) || { zoom: 14, center: [(lo0 + lo1) / 2, (la0 + la1) / 2] };
       const c = cam.center.lng != null ? [cam.center.lng, cam.center.lat] : cam.center;
       const prev = this.view && this.view.W === W && this.view.H === H ? { center: m.getCenter(), zoom: m.getZoom() } : null;
-      let z = Math.min(16.5, cam.zoom + this.opt.boost);
-      for (let k = 0; k < 30; k++, z -= 0.1){
-        m.jumpTo({ center: c, zoom: z, pitch: this.opt.pitch, bearing: this.opt.bearing });
-        if (z <= 12 || ok()) break;
+      let z = Math.min(16.5, cam.zoom + this.opt.boost), cc = c;
+      const all = key.concat(ar);
+      for (let round = 0; round < 3; round++){
+        for (let k = 0; k < 40; k++, z -= 0.1){
+          m.jumpTo({ center: cc, zoom: z, pitch: this.opt.pitch, bearing: this.opt.bearing });
+          if (z <= 12 || ok()) break;
+        }
+        // centrera det som ska synas i rutan (vinkeln trycker ihop det som är långt bort), och försök sedan zooma in igen
+        let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+        all.forEach(p => { const q = m.project([p[1], p[0]]); x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); });
+        const dx = (x0 + x1) / 2 - W / 2, dy = (y0 + y1) / 2 - H * .6;
+        if (Math.abs(dx) < W * .02 && Math.abs(dy) < H * .02) break;
+        const n = m.unproject([W / 2 + dx, H / 2 + dy]); cc = [n.lng, n.lat];
+        if (round < 2) z += 0.4;
       }
+      m.jumpTo({ center: cc, zoom: z, pitch: this.opt.pitch, bearing: this.opt.bearing });
+      if (!ok()) for (let k = 0; k < 40 && z > 12; k++){ z -= 0.1; m.jumpTo({ center: cc, zoom: z }); if (ok()) break; }
       this.view = { W, H, z };
       // glid till den nya vyn i stället för att hoppa
       if (prev && (Math.abs(prev.zoom - z) > .02 || prev.center.distanceTo(m.getCenter()) > 5)){
