@@ -199,7 +199,7 @@ body.hidecursor,body.hidecursor *{cursor:none!important}
 @keyframes blP{50%{opacity:.35}}
 .blHole .blLive{position:absolute;right:2.2vh;top:2.2vh;z-index:2}
 #blLayer{position:absolute;inset:0;z-index:2;pointer-events:none}
-#blLayer .blm{position:absolute;border-radius:1.3vh}
+#blLayer .blm,#blLayer .bm3{position:absolute;border-radius:1.3vh}
 #board #pgBus.on{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:4vh}
 #pgBus .blHole .blCap{display:none}
 #pgBus .side{display:flex;flex-direction:column;min-height:0;gap:2.4vh}
@@ -818,7 +818,7 @@ select{font:inherit;font-size:14px;padding:6px 8px;border:1.5px solid var(--pane
   </div>
 </aside>
 
-<script src="/assets/buslive.js?v=7"></script>
+<script src="/assets/buslive.js?v=8"></script><script src="/assets/busmap3d.js?v=1"></script>
 <script>
 "use strict";
 // Spotify-inloggning som appen (/app) startade: tillbaka till appen med koden
@@ -2190,7 +2190,7 @@ function blFrame(){
   const pg = BOARD.page === "buss" ? $("#pgBus") : BOARD.page === "wx" ? $("#pgWx") : null;
   const hole = blOn() && pg && pg.classList.contains("on") ? pg.querySelector(".blHole") : null;
   if (!hole){ lay.style.display = "none"; return; }
-  if (!BL.map){ const h = document.createElement("div"); lay.append(h); BL.map = new BusMap(h, { theme:"bp" }); BL.map.update(BL.d); }
+  if (!BL.map){ const h = document.createElement("div"); lay.append(h); BL.map = BusMap.make(h, { theme:"bp" }); BL.map.update(BL.d); }
   const P = lay.getBoundingClientRect(), R = hole.getBoundingClientRect(), k = lay.offsetWidth ? P.width / lay.offsetWidth : 1;
   const m = BL.map.host;
   m.style.left = (R.left - P.left) / k + "px"; m.style.top = (R.top - P.top) / k + "px";

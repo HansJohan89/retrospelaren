@@ -2702,7 +2702,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", types[ext])
         # 3D-möblerna och golven i hem/ ändras aldrig (nya får nya namn): får sparas en vecka
-        self.send_header("Cache-Control", "public, max-age=604800" if name.startswith("hem/") and ext == ".glb" else "public, max-age=3600" if name.startswith("hem/") and ext == ".jpg" else "no-cache")
+        self.send_header("Cache-Control", "public, max-age=604800" if (name.startswith("hem/") and ext == ".glb") or name.startswith("maplibre-gl-4") else "public, max-age=3600" if name.startswith("hem/") and ext == ".jpg" else "no-cache")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)

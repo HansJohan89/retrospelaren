@@ -330,7 +330,7 @@ body.night #idle .d,body.night #idle .s{color:#55534f}
 <div id="learn"><div class="st" id="lnSt"></div><div class="q" id="lnQ"></div><div class="got" id="lnGot"></div><div class="sum" id="lnSum"></div>
   <div class="row" id="lnBtns"></div></div>
 
-<script src="/assets/buslive.js?v=7"></script>
+<script src="/assets/buslive.js?v=8"></script><script src="/assets/busmap3d.js?v=1"></script>
 <script>
 "use strict";
 // Blaupunkt på bordet: appen för Google Nest Hub (castad hit av hubben, se hub/nestcast.py och
@@ -566,7 +566,7 @@ const bTime = s => { const d = new Date(s); return d; };
 function bLate(sec){ return sec >= 60 ? Math.round(sec / 60) + " min sen" : sec <= -60 ? Math.round(-sec / 60) + " min tidig" : "i tid"; }
 function bIsLive(x){ const L = BUS.live; return !!(L && L.active && String(L.line) === String(x.line) && Math.abs(new Date(x.sched).getTime() / 1000 - L.sched) < 120); }
 function rBuss(){
-  if (!BUS.map){ BUS.map = new BusMap($("#bMap"), { theme: "nest", area: true, fps: 12, fill: 1.2, shift: [-0.12, 0.1] }); if (BUS.live) BUS.map.update(BUS.live);
+  if (!BUS.map){ BUS.map = BusMap.make($("#bMap"), { theme: "nest", area: true, fps: 12, fill: 1.2, shift: [-0.12, 0.1] }); if (BUS.live) BUS.map.update(BUS.live);
     // tryck länge på kartan: där är mitt hus
     const el = $("#bMap"); let t = 0, sx = 0, sy = 0;
     el.addEventListener("pointerdown", e => { sx = e.clientX; sy = e.clientY; clearTimeout(t);
