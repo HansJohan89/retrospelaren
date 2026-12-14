@@ -187,7 +187,11 @@ class NestCast:
         while True:
             try:
                 if self.on:
-                    if not self.casts or time.time() - self.found_at > 3600:
+                    # Leta bara upp Nest Hub igen när anslutningen är borta. Förut gjordes det varje timme,
+                    # och när den gamla anslutningen stängdes avslutade Nest Hub appen (den som startade den
+                    # försvann) och gick till sin vilobild: appen hoppade av och på en gång i timmen.
+                    lost = [c for c in self.casts if not getattr(getattr(c, "socket_client", None), "is_connected", True)]
+                    if not self.casts or self.found_at == 0 or lost:
                         self.casts, self.found_at = self._find(), time.time()
                         if not self.casts:
                             self.log("(Nest Hub: hittar ingen Nest Hub på nätet, försöker igen om en stund)")
