@@ -694,7 +694,7 @@ class Hem3D {
   _hideOnWalls(){ this.items().forEach(it => { const t = it.metadata.itemType; if (t === 3 || t === 7){ it.hemHidden = true; it.visible = false; } }); this.bp.three.needsUpdate(); }   // dörrar och fönster syns bara som urtag i väggen
   _husView(){ const size = this.bp.model.floorplan.getSize(), asp = (this.el.clientWidth || 1) / (this.el.clientHeight || 1);
     // smal stående skärm (mobilen): längre bort, så att hela lägenheten får plats på bredden
-    const v = this.hus.view(Math.max(size.x, size.z, 500) * 1.7 * (asp < 1 ? Math.pow(1 / Math.max(.45, asp), .8) : 1));
+    const v = this.hus.view(Math.max(size.x, size.z, 500) * 1.7 * (asp < 1 ? Math.pow(1 / Math.max(.45, asp), 1.05) : 1));
     // Nest Hub: rumsflikarna ligger överst, så lägenheten flyttas ned en bit i bilden (samma vinkel)
     if (this.opt.big){ const d = v.target.clone().sub(v.pos), D = d.length(); d.normalize();
       const r = new THREE.Vector3().crossVectors(d, new THREE.Vector3(0, 1, 0)).normalize(), up = new THREE.Vector3().crossVectors(r, d);
