@@ -26,6 +26,10 @@ header.top{position:sticky;top:0;z-index:40;display:flex;align-items:center;gap:
 .hubdot.ok i{background:var(--ok);box-shadow:0 0 8px rgba(48,209,88,.6)}
 main{max-width:620px;margin:0 auto;padding:14px 14px calc(var(--tab) + var(--player) + env(safe-area-inset-bottom) + 20px)}
 .panel{display:none}.panel.on{display:block}
+/* Hemmet: 3D-planen (samma som på Nest Hub och datorn) */
+#hem3d{position:relative;height:calc(100dvh - 200px - env(safe-area-inset-top) - env(safe-area-inset-bottom));min-height:340px;border-radius:18px;overflow:hidden;background:#111316;border:1px solid var(--line)}
+#hemList{margin-top:12px}
+#hem3d .h3-msg{padding:40px 20px;text-align:center;color:var(--mut)}
 /* flikar */
 nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:50;display:flex;padding:6px 4px calc(env(safe-area-inset-bottom) + 6px);background:#15171a;border-top:1px solid var(--line)}
 .tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:0;color:var(--mut);font-size:11px;font-weight:650;padding:7px 0;border-radius:12px;position:relative}
@@ -286,6 +290,7 @@ body.idle #ambCover{display:block;position:fixed;inset:0;z-index:96}
     <div class="mlay"><div class="mrail" id="mRail"></div><div class="mmain" id="mMain"></div></div>
   </section>
   <section class="panel" id="p-ljus"></section>
+  <section class="panel" id="p-hem"><div id="hem3d"></div><div id="hemList"></div></section>
   <section class="panel" id="p-larm"></section>
   <section class="panel" id="p-inst"></section>
 </main>
@@ -435,7 +440,7 @@ const rooms = () => (D.st.speakers && D.st.speakers.length ? D.st.speakers : ["V
 const hubOnline = () => D.st.at && Date.now() / 1000 - D.st.at < 150;
 
 // ---------- flikarna ----------
-const TABS = [["skarm","Skärmen","tv"],["musik","Musik","music"],["ljus","Ljus","bulb"],["larm","Larm","alarm"],["inst","Inställningar","gear"]];
+const TABS = [["skarm","Skärmen","tv"],["musik","Musik","music"],["ljus","Ljus","bulb"],["hem","Hemmet","home"],["larm","Larm","alarm"],["inst","Inställningar","gear"]];
 $("#tabs").innerHTML = TABS.map(([id, t, i]) => `<button class="tab" data-t="${id}" onclick="showTab('${id}')">${ic(i)}<span>${t}</span></button>`).join("");
 function showTab(id){
   TAB = id; if (!NEST) store.set("tab", id);
@@ -449,8 +454,27 @@ function showTab(id){
   if (id === "ljus"){ send("lamps-read"); renderLjus(); }
   if (id === "larm") renderLarm();
   if (id === "inst") renderInst();
+  if (id === "hem"){ send("lamps-read"); hemOpen(); }
   window.scrollTo(0, 0);
 }
+// ---------- Hemmet (3D) ----------
+// 3D-delen (ca 1 MB, sparas sedan i webbläsaren) hämtas först när fliken öppnas
+let HV = null, hemLoading = null;
+function hemScript(src){ return new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
+function hemOpen(){
+  if (HV){ setTimeout(() => { try { HV.bp.three.updateWindowSize(); } catch(e){} HV.update(); }, 50); return; }
+  if (hemLoading) return;
+  $("#hem3d").innerHTML = `<div class="h3-msg">Hämtar 3D-planen…</div>`;
+  hemLoading = hemScript("/assets/hem/bp3d.js?v=13").then(() => hemScript("/assets/hem/hemhus.js?v=10")).then(() => hemScript("/assets/hem/hem3d.js?v=34")).then(() => {
+    $("#hem3d").innerHTML = "";
+    HV = new Hem3D($("#hem3d"), { big: true, listEl: $("#hemList"), send, toast,
+      onMusic: r => { if (r){ ROOM = r; store.set("room", r); } showTab("musik"); },
+      onScreen: () => showTab("skarm"),
+      data: () => ({ st: D.st, rooms: D.rooms, vals: D.st.vals || {} }) });
+    hemLoad();
+  }).catch(() => { hemLoading = null; $("#hem3d").innerHTML = `<div class="h3-msg">Kunde inte hämta 3D-planen. Försök igen.</div>`; });
+}
+async function hemLoad(){ try { const j = await getJ("/api/home"); const h = j.home || {}; h._rev = j.rev; if (HV){ HV._rev = j.rev; HV.setHome(h); } } catch(e){} }
 function layoutPlayer(){
   const pl = $("#player");
   const h = TAB === "musik" ? pl.getBoundingClientRect().height : 0;
@@ -474,6 +498,7 @@ async function tick(){
   updatePlayer();
   if (Date.now() < busyUntil) return;
   if (TAB === "ljus") renderLjus();
+  if (TAB === "hem" && HV){ HV.update(); if (D.st.homeRev != null && D.st.homeRev !== HV._rev) hemLoad(); }
   if (TAB === "larm") renderLarm(true);
   if (TAB === "skarm") renderSkarmLive();
 }
