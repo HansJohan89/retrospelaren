@@ -285,6 +285,7 @@ def live_bump():
         LIVE_COND.notify_all()
 NEST_BEAT = {"at": 0.0}
 SCREEN_BEAT = {"at": time.time()}         # när Blaupunkt-sidan på Pi:n senast hörde av sig (hubben startar om Chromium annars)           # när appen på Nest Hub senast hörde av sig (hubben kollar att den syns)
+_STATIC_CACHE = {}                # filer som skickas med gzip/ETag: (nyckel, rå, gzip, etag)
 HUB_LOG = []                      # senaste raderna från hubbens och skärmens logg (se /api/hublog)
 
 
@@ -1947,9 +1948,54 @@ class Handler(SimpleHTTPRequestHandler):
             return
         sys.stderr.write("[%s] %s\n" % (self.log_date_time_string(), fmt % args))
 
+    def send_header(self, k, v):
+        if k.lower() == "cache-control":
+            self._cc_set = True
+        super().send_header(k, v)
+
     def end_headers(self):
-        self.send_header("Cache-Control", "no-store")
+        # Svar utan egen cache-regel sparas inte. Förut lades "no-store" till på ALLA svar, även på
+        # 3D-möblerna som skulle sparas en vecka; då hämtades allt på nytt varje gång Hemmet öppnades.
+        if not getattr(self, "_cc_set", False):
+            super().send_header("Cache-Control", "no-store")
+        self._cc_set = False
         super().end_headers()
+
+    def _static(self, fp, ctype, cc):
+        """Skickar en fil med ETag (oförändrad fil = kort svar 304) och gzip för text (bp3d.js 900 kB blir ca 250 kB)."""
+        import gzip as _gz, hashlib as _hl
+        st = os.stat(fp)
+        key = (fp, st.st_mtime, st.st_size)
+        c = _STATIC_CACHE.get(fp)
+        if not c or c[0] != key:
+            with open(fp, "rb") as f:
+                raw = f.read()
+            text = ctype.startswith("text/") or "javascript" in ctype or "json" in ctype or "svg" in ctype
+            gz = _gz.compress(raw, 6) if text and len(raw) > 1500 else None
+            c = (key, raw, gz, '"%s"' % _hl.sha1(raw).hexdigest()[:20])
+            if len(raw) < 8 * 1024 * 1024:
+                _STATIC_CACHE[fp] = c
+        _, raw, gz, etag = c
+        if (self.headers.get("If-None-Match") or "") == etag:
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", cc)
+            self.end_headers()
+            return
+        use_gz = gz is not None and "gzip" in (self.headers.get("Accept-Encoding") or "")
+        body = gz if use_gz else raw
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("ETag", etag)
+        self.send_header("Cache-Control", cc)
+        if gz is not None:
+            self.send_header("Vary", "Accept-Encoding")
+        if use_gz:
+            self.send_header("Content-Encoding", "gzip")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
 
     def authed(self):
         if not ADMIN_PASSWORD:
@@ -2005,8 +2051,7 @@ class Handler(SimpleHTTPRequestHandler):
         path = parsed.path
         try:
             if path in ("/", "/callback", "/index.html"):
-                self.path = "/index.html"
-                return super().do_GET()
+                return self._static(os.path.join(ROOT, "index.html"), "text/html; charset=utf-8", "no-cache")
             if path == "/api/websocket":
                 return hacast.session(self)
             if path == "/nest-card.js":
@@ -2016,8 +2061,7 @@ class Handler(SimpleHTTPRequestHandler):
                 ua = self.headers.get("User-Agent") or ""
                 if "CrKey" in ua or "Fuchsia" in ua:
                     _hacast_log("Nest Hub hämtar /nestapp (%s)" % ua[:110])
-                self.path = "/nestapp.html"
-                return super().do_GET()
+                return self._static(os.path.join(ROOT, "nestapp.html"), "text/html; charset=utf-8", "no-cache")
             if path == "/api/sp/status":
                 return self._json(SPOTIFY.status())
             if path == "/api/sp/api":
@@ -2100,8 +2144,8 @@ class Handler(SimpleHTTPRequestHandler):
                     self.wfile.write(body)
                     return
                 # /app = appen (app.html); /app-pad = Stream Controller-emulatorn som appen visar under Skärmen
-                self.path = "/app.html" if path == "/app" else "/home.html" if path == "/hem" else "/deck.html"
-                return super().do_GET()
+                fn = "app.html" if path == "/app" else "home.html" if path == "/hem" else "deck.html"
+                return self._static(os.path.join(ROOT, fn), "text/html; charset=utf-8", "no-cache")
             if path == "/api/auth":
                 return self._json({"required": bool(ADMIN_PASSWORD), "ok": self.authed()})
             if path == "/api/deck":
@@ -2697,15 +2741,14 @@ class Handler(SimpleHTTPRequestHandler):
         fp = os.path.join(ROOT, "assets", name)
         if not os.path.isfile(fp):
             return self._json({"error": "hittades inte"}, 404)
-        with open(fp, "rb") as f:
-            data = f.read()
-        self.send_response(200)
-        self.send_header("Content-Type", types[ext])
-        # 3D-möblerna och golven i hem/ ändras aldrig (nya får nya namn): får sparas en vecka
-        self.send_header("Cache-Control", "public, max-age=604800" if (name.startswith("hem/") and ext == ".glb") or name.startswith("maplibre-gl-4") else "public, max-age=3600" if name.startswith("hem/") and ext == ".jpg" else "no-cache")
-        self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
+        # 3D-möblerna och golven i hem/ ändras aldrig (nya får nya namn): får sparas en vecka.
+        # Skript med versionsnummer i adressen (?v=…) byts ut genom att numret ändras: får också sparas.
+        versioned = "?v=" in (self.path or "") or "&v=" in (self.path or "")
+        if (name.startswith("hem/") and ext in (".glb", ".jpg")) or name.startswith("maplibre-gl-4") or versioned:
+            cc = "public, max-age=2592000"
+        else:
+            cc = "no-cache"                     # frågar varje gång, men oförändrad fil ger bara 304
+        return self._static(fp, types[ext], cc)
 
     # --- detaljerade möbler från Poly Haven (CC0), hämtas första gången och sparas på volymen ---
     def ph_asset(self, rest):

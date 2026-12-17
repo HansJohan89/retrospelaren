@@ -877,7 +877,11 @@ function renderLjus(){
   html += `<div class="card"><div class="lbl">Scener</div>${scenes.length ? `<div class="big2">${scenes.map(s => `<button class="tile${runIds.has(String(s.id)) ? " on" : ""}" onclick="runScene('${esc(s.id)}', ${runIds.has(String(s.id))})">${ic(runIds.has(String(s.id)) ? "check" : "sparkles")}<span>${esc(s.name || "Scen")}${runIds.has(String(s.id)) ? "<small>på · tryck för att gå tillbaka</small>" : ""}</span></button>`).join("")}</div>` : '<div class="hint">Inga scener ännu. Bygg dem i deck-redigeraren (Inställningar › Scener och tider).</div>'}</div>`;
   for (const g of groups){
     const name = g.name, open = openGroup === name;
-    const dim = vals["dim:" + name] ?? 70, temp = vals["temp:" + name] ?? 50;
+    // riktiga värden från lampornas avläsning (medel av de tända), annars det som senast valdes här
+    const gids = (g.lamps || g.ids || []).map(String), gss = gids.map(id => states[id]).filter(s => s && s.dim != null), gon = gss.filter(s => s.on), guse = gon.length ? gon : gss;
+    const gtemps = guse.filter(s => s.kind === "white" && s.temp != null);
+    const dim = guse.length ? Math.round(guse.reduce((a, s) => a + s.dim, 0) / guse.length) : vals["dim:" + name] ?? 70;
+    const temp = gtemps.length ? Math.round(gtemps.reduce((a, s) => a + s.temp, 0) / gtemps.length) : vals["temp:" + name] ?? 50;
     html += `<div class="card"><div class="ghead"><button class="gname" onclick="openGroup=${open ? "null" : `'${esc(name)}'`};renderLjus()">${ic("bulb")}<span>${esc(name)}</span><span class="mut" style="font-size:12px">${open ? "▴" : "▾"}</span></button>
       <button class="btn" onclick="light('${esc(name)}','on')">Tänd</button><button class="btn" onclick="light('${esc(name)}','off')">Släck</button></div>
       <div class="slab"><span>Ljusstyrka</span><b id="gd-${esc(name)}">${dim} %</b></div><input type="range" class="range" min="1" max="100" value="${dim}" oninput="busy();$('#gd-${esc(name)}').textContent=this.value+' %';lightV('${esc(name)}','dim',this.value)">

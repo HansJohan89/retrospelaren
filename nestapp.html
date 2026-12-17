@@ -450,6 +450,8 @@ function hpInit(){
     }).catch(e => { hpLoading = false; nlog("3D kunde inte laddas: " + (e && e.message || e)); toast("Kunde inte hämta 3D-planen"); }); }
   return null;
 }
+// Hämta 3D-delen i förväg när appen har startat (sparas i webbläsarens cache), så öppnas Hemmet fortare
+setTimeout(() => { if (!HP && !hpLoading) ["/assets/hem/bp3d.js?v=13", "/assets/hem/hemhus.js?v=10", "/assets/hem/hem3d.js?v=34"].forEach(u => fetch(u).catch(() => {})); }, 12000);
 async function loadHome(){ try { const j = await getJ("/api/home"); D.homeRev = j.rev; const h = j.home || {}; h._rev = j.rev; if (HP) HP.setHome(h); } catch(e){} }
 rPlan.sig = () => String(Date.now());          // planen jämför själv om något ändrats
 function rPlan(){
@@ -937,15 +939,20 @@ function plPaint(){
 function tvStop(){ send("svtlive:" + JSON.stringify({ id: "stop" })); toast("Stängt på skärmen"); }
 // Ljus
 const TEMPS = [["Varm", 10, "#ffb35c"], ["Neutral", 50, "#ffe2b3"], ["Kall", 90, "#e6f0ff"]];
-rLjus.sig = () => JSON.stringify([(D.st.groups || []).map(g => g.name), D.st.vals || {}, groupsOn()]);
+rLjus.sig = () => JSON.stringify([(D.st.groups || []).map(g => g.name), D.st.vals || {}, groupsOn(), (D.st.groups || []).map(gDim)]);
 function groupsOn(){ const st = D.st.states || {}, lamps = D.st.lamps || []; const out = {};
   for (const g of D.st.groups || []){ const ids = (g.lamps || g.ids || []).map(String); const ls = ids.length ? ids : lamps.filter(l => l.group === g.name).map(l => String(l.id));
     out[g.name] = held("on:" + g.name, ls.length ? ls.some(id => (st[id] || {}).on) : !!(D.st.vals || {})["on:" + g.name]); }
   return out; }
+// gruppens riktiga ljusstyrka: medel av de tända lampornas avlästa läge (hubben läser av dem)
+function gDim(g){ const st = D.st.states || {}, ids = (g.lamps || g.ids || []).map(String);
+  const ss = ids.map(id => st[id]).filter(s => s && s.dim != null), on = ss.filter(s => s.on), use = on.length ? on : ss;
+  if (use.length) return Math.round(use.reduce((a, s) => a + s.dim, 0) / use.length);
+  return (D.st.vals || {})["dim:" + g.name] ?? 70; }
 function rLjus(){
   const groups = D.st.groups || [], on = groupsOn(), vals = D.st.vals || {};
   if (!groups.length){ $("#v-ljus").innerHTML = `<div class="empty">Inga lampgrupper ännu. Hubben skickar dem när den har kontakt med Trådfri.</div>`; return; }
-  $("#v-ljus").innerHTML = `<div class="groups">${groups.map((g, i) => { const n = g.name, dim = held("dim:" + n, vals["dim:" + n] ?? 70);
+  $("#v-ljus").innerHTML = `<div class="groups">${groups.map((g, i) => { const n = g.name, dim = held("dim:" + n, gDim(g));
     return `<div class="grp"><div class="gh"><b>${esc(n)}</b><button class="tog press${on[n] ? " on" : ""}" data-tap="gToggle(${i})"></button></div>
       ${bar("gb" + i, dim, on[n] ? "Ljus" : "Släckt", !on[n])}
       <div class="temps">${TEMPS.map(([t, v, c]) => `<button class="press" style="background:${c}" data-tap="gTemp(${i},${v},'${t}')">${t}</button>`).join("")}<button class="press" style="background:linear-gradient(90deg,#ff3b30,#ffcc00,#34c759,#007aff,#af52de)" data-tap="gColors(${i})">Färg</button></div>

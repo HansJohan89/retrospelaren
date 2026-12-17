@@ -361,9 +361,11 @@ class Hub:
                 return
             if cmd.startswith("light:"):
                 self.lights.submit(json.loads(cmd[6:]))
+                self._lamps_soon()
             elif cmd.startswith("plug:"):
                 c = json.loads(cmd[5:])
                 threading.Thread(target=self.lights.set_outlet, args=(c.get("id"), c.get("action") or "toggle"), daemon=True).start()
+                self._lamps_soon()
             elif cmd.startswith("sonos-vol:"):
                 c = json.loads(cmd[10:])
                 # medan ett klipp visas styr volymen Pi:ns ljud i stället för Sonos
@@ -410,9 +412,11 @@ class Hub:
                 threading.Thread(target=self.timeline.stop_run, args=(sid or "*", how == "end"), daemon=True).start()
             elif cmd.startswith("scene:"):
                 threading.Thread(target=self.run_scene, args=(cmd[6:],), daemon=True).start()
+                self._lamps_soon(4)
             elif cmd.startswith("lamps-set:"):
                 # prova enstaka lampor direkt från scenbyggaren
                 threading.Thread(target=self._lamps_set, args=(json.loads(cmd[10:]),), daemon=True).start()
+                self._lamps_soon()
             elif cmd == "lamps-read":
                 threading.Thread(target=self._lamps_read, daemon=True).start()
             elif cmd == "hub-update":
@@ -580,6 +584,24 @@ class Hub:
     def run_scene(self, scene_id):
         """Kör en egen scen (lampor, Trådfri-scener, musik, skärmen, och tidslinjen om den har en)."""
         self.timeline.start(scene_id)
+
+    def _lamps_soon(self, delay=2.5):
+        """Läs av lamporna strax efter en ändring, så att appen, Nest Hub och Hemmet visar det riktiga läget
+        (flera ändringar i rad, t.ex. när man drar i ett reglage, blir en avläsning)."""
+        t = getattr(self, "_lamps_t", None)
+        if t is not None:
+            t.cancel()
+        self._lamps_t = threading.Timer(delay, self._lamps_read)
+        self._lamps_t.daemon = True
+        self._lamps_t.start()
+
+    def _lamps_loop(self):
+        """Lampornas läge en gång i minuten, även när ingen har appen öppen (ändras de med strömbrytare,
+        Trådfri-appen eller en fjärrkontroll syns det ändå)."""
+        time.sleep(30)
+        while True:
+            self._lamps_read()
+            time.sleep(60)
 
     def _lamps_read(self):
         try:
@@ -972,7 +994,7 @@ class Hub:
         if self.cfg.get("handle_queue", True):
             loops.append(self._queue_loop)
         if self.lights.enabled:
-            loops += [self._tradfri_list_loop, self._inputs_loop]
+            loops += [self._tradfri_list_loop, self._inputs_loop, self._lamps_loop]
         self.timeline.start_loops()
         threading.Thread(target=self.app.display_diag, daemon=True).start()
         self.live_post({"vals": {"screen": "on" if self.dx80.want_on else "off"}})
