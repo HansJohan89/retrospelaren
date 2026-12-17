@@ -465,7 +465,7 @@ function hemOpen(){
   if (HV){ setTimeout(() => { try { HV.bp.three.updateWindowSize(); } catch(e){} HV.update(); }, 50); return; }
   if (hemLoading) return;
   $("#hem3d").innerHTML = `<div class="h3-msg">Hämtar 3D-planen…</div>`;
-  hemLoading = hemScript("/assets/hem/bp3d.js?v=13").then(() => hemScript("/assets/hem/hemhus.js?v=10")).then(() => hemScript("/assets/hem/hem3d.js?v=34")).then(() => {
+  hemLoading = hemScript("/assets/hem/bp3d.js?v=13").then(() => hemScript("/assets/hem/hemhus.js?v=10")).then(() => hemScript("/assets/hem/hem3d.js?v=35")).then(() => {
     $("#hem3d").innerHTML = "";
     HV = new Hem3D($("#hem3d"), { big: true, listEl: $("#hemList"), send, toast,
       onMusic: r => { if (r){ ROOM = r; store.set("room", r); } showTab("musik"); },
