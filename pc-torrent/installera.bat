@@ -9,6 +9,8 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
+rem stoppa en gammal version som redan går, och starta den nya
+powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*torrent-agent.ps1*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }" >nul 2>&1
 wscript.exe "%DIR%starta-dolt.vbs"
 echo.
 echo Klart! Datorn tar nu emot torrentlänkar från telefonen.
