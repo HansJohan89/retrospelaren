@@ -51,6 +51,7 @@ Vägar:
 Bara Pythons standardbibliotek. Inget att installera.
 """
 import argparse
+import base64
 import hashlib
 import hmac
 import json
@@ -285,6 +286,38 @@ def live_bump():
         LIVE_COND.notify_all()
 NEST_BEAT = {"at": 0.0}
 SCREEN_BEAT = {"at": time.time()}         # när Blaupunkt-sidan på Pi:n senast hörde av sig (hubben startar om Chromium annars)           # när appen på Nest Hub senast hörde av sig (hubben kollar att den syns)
+# ---------- torrentlänkar från telefonen till datorn ----------
+# Telefonappen (kopplad med en egen nyckel) lämnar magnetlänkar och .torrent-filer här;
+# datorns lilla program (med sin nyckel) hämtar dem och lämnar över till qBittorrent.
+TORRENT_DIR = os.path.join(DATA_DIR, "torrents")
+TORRENT_LOCK = threading.Lock()
+
+def _keys():
+    return _read_json(os.path.join(DATA_DIR, "devicekeys.json"), {})
+
+def _key_ok(kind, k):
+    if not k:
+        return False
+    for v in (_keys().get(kind) or []):
+        if hmac.compare_digest(str(v), str(k)):
+            return True
+    return False
+
+def _key_new(kind):
+    import secrets as _sec
+    d = _keys()
+    k = _sec.token_urlsafe(24)
+    d[kind] = ((d.get(kind) or []) + [k])[-5:]
+    _write_json(os.path.join(DATA_DIR, "devicekeys.json"), d)
+    return k
+
+def torrent_queue():
+    return _read_json(os.path.join(TORRENT_DIR, "queue.json"), [])
+
+def torrent_save(q):
+    os.makedirs(TORRENT_DIR, exist_ok=True)
+    _write_json(os.path.join(TORRENT_DIR, "queue.json"), q[-200:])
+
 _STATIC_CACHE = {}                # filer som skickas med gzip/ETag: (nyckel, rå, gzip, etag)
 HUB_LOG = []                      # senaste raderna från hubbens och skärmens logg (se /api/hublog)
 
@@ -2336,6 +2369,50 @@ class Handler(SimpleHTTPRequestHandler):
                 if not os.path.exists(fp):
                     return self._json({"error": "ingen"}, 404)
                 return self._static(fp, "image/png" if fp.endswith(".png") else "text/plain; charset=utf-8", "no-store")
+            if path == "/api/phone-pair":
+                # öppnas i telefonens webbläsare (inloggad): ger telefonappen en egen nyckel och skickar tillbaka till appen
+                if not self.authed():
+                    self.send_response(302); self.send_header("Location", "/app?pair=1"); self.end_headers(); return
+                k = _key_new("phone")
+                link = "intent://pair?t=%s#Intent;scheme=hemmet;package=nu.retrospelaren.hemmet;end" % k
+                html = ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+                        "<title>Koppla ihop</title><body style='margin:0;background:#16181d;color:#eee;font:18px system-ui;"
+                        "display:grid;place-items:center;height:100vh;text-align:center'><div><p>Telefonen kopplas ihop med hemmet.</p>"
+                        "<a href='%s' style='display:inline-block;margin-top:14px;padding:16px 26px;border-radius:28px;background:#f0a63a;"
+                        "color:#1b1206;font-weight:700;text-decoration:none'>Tillbaka till Hemmet-appen</a></div>"
+                        "<script>setTimeout(function(){location.href=%s},300)</script>" % (link, json.dumps(link)))
+                b = html.encode()
+                self.send_response(200); self.send_header("Content-Type", "text/html; charset=utf-8"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b); return
+            if path == "/api/pc-key":
+                # nyckeln till datorns torrentprogram (bara inloggad)
+                if not self.authed():
+                    return self._json({"error": "logga in"}, 401)
+                return self._json({"key": _key_new("pc")})
+            if path == "/api/torrent/next":
+                # datorn hämtar det som väntar (och säger samtidigt att den lever)
+                if not _key_ok("pc", self.headers.get("X-Hemmet-Key") or q.get("key", [""])[0]):
+                    return self._json({"error": "nej"}, 403)
+                with TORRENT_LOCK:
+                    qq = torrent_queue()
+                    _write_json(os.path.join(DATA_DIR, "pc-seen.json"), {"at": time.time()})
+                    out = []
+                    for it in qq:
+                        if it.get("state") == "new":
+                            o = {"id": it["id"], "name": it.get("name", ""), "magnet": it.get("magnet")}
+                            if it.get("file"):
+                                try:
+                                    with open(os.path.join(TORRENT_DIR, it["file"]), "rb") as f:
+                                        o["torrent"] = base64.b64encode(f.read()).decode()
+                                except Exception:
+                                    continue
+                            out.append(o)
+                return self._json({"items": out})
+            if path == "/api/torrent/status":
+                if not (self.authed() or _key_ok("phone", self.headers.get("X-Hemmet-Key"))):
+                    return self._json({"error": "nej"}, 403)
+                seen = _read_json(os.path.join(DATA_DIR, "pc-seen.json"), {}).get("at", 0)
+                return self._json({"pc_online": time.time() - seen < 90, "pc_seen": seen,
+                                   "items": [{k: it.get(k) for k in ("id", "name", "state", "at", "done_at", "err")} for it in torrent_queue()[-10:]]})
             if path == "/api/applog":
                 if not self.authed():
                     return self._json({"error": "logga in"}, 401)
@@ -2520,6 +2597,57 @@ class Handler(SimpleHTTPRequestHandler):
             name = "appshot.png" if (self.headers.get("Content-Type") or "").startswith("image/") else "appshot.txt"
             with open(os.path.join(DATA_DIR, name), "wb") as f:
                 f.write(self.rfile.read(n))
+            return self._json({"ok": True})
+        if path == "/api/torrent":
+            # från telefonappen: {"magnet": "..."} eller {"torrent": base64, "name": "..."}
+            if not _key_ok("phone", self.headers.get("X-Hemmet-Key")):
+                return self._json({"error": "telefonen är inte ihopkopplad"}, 403)
+            n = int(self.headers.get("Content-Length") or 0)
+            if not 0 < n < 15_000_000:
+                return self._json({"error": "för stor"}, 400)
+            try:
+                d = json.loads(self.rfile.read(n))
+            except Exception:
+                return self._json({"error": "fel format"}, 400)
+            import secrets as _sec
+            it = {"id": _sec.token_hex(6), "at": time.time(), "state": "new", "name": str(d.get("name") or "")[:200]}
+            mag = str(d.get("magnet") or "")
+            if mag.startswith("magnet:?"):
+                it["magnet"] = mag[:8000]
+            elif d.get("torrent"):
+                try:
+                    raw = base64.b64decode(d["torrent"])
+                except Exception:
+                    return self._json({"error": "fel format"}, 400)
+                if not raw.startswith(b"d"):
+                    return self._json({"error": "inte en torrentfil"}, 400)
+                os.makedirs(TORRENT_DIR, exist_ok=True)
+                it["file"] = it["id"] + ".torrent"
+                with open(os.path.join(TORRENT_DIR, it["file"]), "wb") as f:
+                    f.write(raw)
+            else:
+                return self._json({"error": "ingen länk"}, 400)
+            with TORRENT_LOCK:
+                qq = torrent_queue(); qq.append(it); torrent_save(qq)
+            seen = _read_json(os.path.join(DATA_DIR, "pc-seen.json"), {}).get("at", 0)
+            return self._json({"ok": True, "id": it["id"], "pc_online": time.time() - seen < 90})
+        if path == "/api/torrent/done":
+            # från datorn: {"id": "...", "ok": true/false, "err": "..."}
+            if not _key_ok("pc", self.headers.get("X-Hemmet-Key")):
+                return self._json({"error": "nej"}, 403)
+            n = int(self.headers.get("Content-Length") or 0)
+            d = json.loads(self.rfile.read(n) or b"{}") if 0 < n < 10000 else {}
+            with TORRENT_LOCK:
+                qq = torrent_queue()
+                for it in qq:
+                    if it["id"] == d.get("id"):
+                        it["state"] = "added" if d.get("ok") else "error"
+                        it["done_at"] = time.time()
+                        if d.get("err"): it["err"] = str(d["err"])[:300]
+                        if it.get("file"):
+                            try: os.remove(os.path.join(TORRENT_DIR, it["file"]))
+                            except Exception: pass
+                torrent_save(qq)
             return self._json({"ok": True})
         if path == "/api/applog":
             # Telefonappen skickar sina krascher hit (felsökning); bara text, högst 20 sparas
