@@ -77,6 +77,72 @@ function All-Torrents($action) {
     }
 }
 
+# ---- Plex (servern på den här datorn) ----
+function Plex-Token {
+    try { return (Get-ItemProperty -Path 'HKCU:\Software\Plex, Inc.\Plex Media Server' -Name PlexOnlineToken -ErrorAction Stop).PlexOnlineToken } catch { return "" }
+}
+function Plex-Get($path) {
+    $tok = Plex-Token; if (-not $tok) { return $null }
+    $sep = if ($path.Contains("?")) { "&" } else { "?" }
+    $c = (Invoke-WebRequest -Uri ("http://127.0.0.1:32400" + $path + $sep + "X-Plex-Token=" + $tok) -UseBasicParsing -TimeoutSec 8).Content
+    if ([string]::IsNullOrWhiteSpace($c)) { return $null }
+    return [xml]$c
+}
+# Säg åt Plex att leta efter det nya direkt (bara i rätt bibliotek och mapp), så att det syns utan att vänta på den automatiska sökningen
+function Plex-Scan($savePath, $name) {
+    if (-not (Plex-Token)) { Log "Plex: hittar ingen token, kan inte uppdatera"; return }
+    $x = Plex-Get "/library/sections"; if (-not $x) { return }
+    $sp = ([string]$savePath).TrimEnd('\', '/').ToLower()
+    $hit = $null
+    foreach ($d in $x.MediaContainer.Directory) {
+        foreach ($l in $d.Location) { $lp = ([string]$l.path).TrimEnd('\', '/').ToLower(); if ($sp -and ($sp -eq $lp -or $sp.StartsWith($lp + "\") -or $lp.StartsWith($sp + "\"))) { $hit = $d } }
+    }
+    if ($hit) {
+        $p = if ($name) { Join-Path $savePath $name } else { $savePath }
+        Plex-Get ("/library/sections/" + $hit.key + "/refresh?path=" + [uri]::EscapeDataString($p)) | Out-Null
+        Log ("Plex: letar efter nytt i " + $hit.title)
+    } else {
+        $type = if ($sp -match "serie|tv|show") { "show" } else { "movie" }
+        foreach ($d in $x.MediaContainer.Directory) { if ($d.type -eq $type) { Plex-Get ("/library/sections/" + $d.key + "/refresh") | Out-Null; Log ("Plex: uppdaterar " + $d.title) } }
+    }
+}
+function Plex-Playing {
+    try { $x = Plex-Get "/status/sessions"; if ($x) { return [int]$x.MediaContainer.size -gt 0 } } catch {}
+    return $false
+}
+# Medan något spelas i Plex: qBittorrents sänkta hastighet (alternativa gränser), så att strömningen inte hackar
+$script:weSlowed = $false
+function Speed-Mode {
+    try { return [string](Invoke-WebRequest -Uri ((Api) + "/transfer/speedLimitsMode") -UseBasicParsing -TimeoutSec 5).Content -eq "1" } catch { return $false }
+}
+function Ensure-AltLimits {
+    try {
+        $p = Invoke-RestMethod -Uri ((Api) + "/app/preferences") -TimeoutSec 5
+        if ([int]$p.alt_dl_limit -le 20480) {
+            $j = '{"alt_dl_limit":1048576,"alt_up_limit":51200}'
+            Invoke-WebRequest -Uri ((Api) + "/app/setPreferences") -Method Post -Body ("json=" + [uri]::EscapeDataString($j)) -ContentType "application/x-www-form-urlencoded" -UseBasicParsing -TimeoutSec 5 | Out-Null
+            Log "sänkt hastighet satt till 1 MB/s ner och 50 kB/s upp"
+        }
+    } catch {}
+}
+function Stream-Guard {
+    if (-not (Qb-Running) -or -not (Api-Ok)) { $script:weSlowed = $false; return }
+    $playing = Plex-Playing; $slow = Speed-Mode
+    if ($playing -and -not $slow) {
+        Ensure-AltLimits
+        Invoke-WebRequest -Uri ((Api) + "/transfer/toggleSpeedLimitsMode") -Method Post -UseBasicParsing -TimeoutSec 5 | Out-Null
+        $script:weSlowed = $true; Log "Plex spelar: qBittorrent går långsamt"
+    } elseif (-not $playing -and $slow -and $script:weSlowed) {
+        Invoke-WebRequest -Uri ((Api) + "/transfer/toggleSpeedLimitsMode") -Method Post -UseBasicParsing -TimeoutSec 5 | Out-Null
+        $script:weSlowed = $false; Log "Plex spelar inte längre: full fart igen"
+    }
+}
+
+# nedladdningar som Plex redan har fått veta om (sparas mellan omstarter)
+$scannedFile = Join-Path $PSScriptRoot "plex-klara.txt"
+$script:scanned = @{}
+if (Test-Path $scannedFile) { Get-Content $scannedFile | ForEach-Object { if ($_) { $script:scanned[$_] = $true } } }
+
 function Add-Torrent($it) {
     if (-not (Start-Qb)) { throw "qBittorrent svarar inte" }
     $a = @("-s", "-o", "NUL", "-w", "%{http_code}")
@@ -98,7 +164,15 @@ function Report-Progress {
         $items = @()
         foreach ($t in $list) {
             $m = [regex]::Match([string]$t.tags, 'h-([0-9a-f]+)')
-            if ($m.Success) { $items += @{ id = $m.Groups[1].Value; progress = $t.progress; eta = $t.eta; speed = $t.dlspeed; state = $t.state; size = $t.size; name = $t.name } }
+            if ($m.Success) {
+                $id = $m.Groups[1].Value
+                $items += @{ id = $id; progress = $t.progress; eta = $t.eta; speed = $t.dlspeed; state = $t.state; size = $t.size; name = $t.name }
+                if ([double]$t.progress -ge 1 -and -not $script:scanned[$id]) {
+                    $script:scanned[$id] = $true; Add-Content -Path $scannedFile -Value $id
+                    Log ("klar: " + $t.name)
+                    try { Plex-Scan $t.save_path $t.name } catch { Log ("Plex: " + $_.Exception.Message) }
+                }
+            }
         }
         if ($items.Count) {
             $body = @{ items = $items } | ConvertTo-Json -Depth 4 -Compress
@@ -113,7 +187,8 @@ $n = 0
 while ($true) {
     try {
         $state = if (Qb-Running) { "on" } else { "off" }
-        $r = Invoke-RestMethod -Uri "$base/api/torrent/next?qb=$state" -Headers $hdr -TimeoutSec 25
+        $slowQ = if ($script:weSlowed) { "&slow=1" } else { "" }
+        $r = Invoke-RestMethod -Uri "$base/api/torrent/next?qb=$state$slowQ" -Headers $hdr -TimeoutSec 25
         foreach ($c in $r.cmds) {
             try {
                 switch ($c.cmd) {
@@ -136,6 +211,7 @@ while ($true) {
             if (-not (Api-Ok)) { Ensure-Api }
             Report-Progress
         }
+        if ($n % 3 -eq 0) { try { Stream-Guard } catch {} }
     } catch {
         # inget nät eller servern startar om: försök igen om en stund
     }

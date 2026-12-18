@@ -51,6 +51,8 @@ textarea:focus{outline:2px solid var(--a);border-color:transparent}
 .help li{margin:6px 0 0 18px}
 .bad{color:var(--bad)}
 .hide{display:none}
+.qbrow{display:flex;align-items:center;justify-content:space-between;gap:12px}.qbrow .btn{flex:none;min-width:120px}
+.qbt{font-weight:700}
 .btn.big1{min-height:120px;font-size:22px;border-radius:30px;box-shadow:0 10px 30px rgba(240,166,58,.25)}
 .hint1{color:var(--m);font-size:14px;text-align:center;margin:10px 8px 14px}
 .chips.small .chip{min-height:40px;font-size:14px;border-radius:14px}
@@ -63,6 +65,10 @@ textarea:focus{outline:2px solid var(--a);border-color:transparent}
 <h1>Skicka till Plex</h1>
 <div class="sub" id="hej">Laddar…</div>
 <div class="st"><span class="dot" id="dot"></span><span id="pc">Kollar datorn…</span></div>
+<div class="card hide" id="qbcard">
+  <div class="qbrow"><div><div class="qbt" id="qbt">qBittorrent</div><div class="help" id="qbs"></div></div>
+  <button class="btn" id="qbbtn"></button></div>
+</div>
 
 <div id="main" class="hide">
   <button class="btn pri big1" id="go">Klistra in och skicka</button>
@@ -131,10 +137,26 @@ async function load(){
     $("#pc").textContent = j.pc_online ? "Datorn är på och tar emot" : "Datorn är avstängd – det laddas ner när den slås på";
     if (j.folders && j.folders.length) FOLDERS = j.folders;
     chips();
+    // qBittorrent av/på (laddar det ner blir nätet segt, så det går att stänga av när man vill strömma)
+    const qc = $("#qbcard"); qc.classList.toggle("hide", !j.pc_online || !j.qb);
+    if (j.qb){
+      const on = j.qb === "on";
+      $("#qbt").textContent = on ? "Nedladdningen är igång" : "Nedladdningen är avstängd";
+      $("#qbs").textContent = on ? (j.slow ? "Går långsamt just nu, eftersom något spelas i Plex." : "Stäng av om Plex hackar när du tittar.") : "Starta igen när du vill ladda ner.";
+      const b = $("#qbbtn"); b.textContent = on ? "Stäng av" : "Starta"; b.className = "btn" + (on ? "" : " pri"); b.style.minHeight = "48px"; b.style.width = "auto"; b.style.fontSize = "15px";
+      b.onclick = () => qbCmd(on ? "stop" : "start");
+    }
     $("#mine").innerHTML = (j.mine || []).length ? j.mine.map(item).join("") : `<div class="help">Inget än.</div>`;
   } catch(e){
     $("#hej").textContent = ""; $(".st").classList.add("hide"); $("#main").classList.add("hide"); $("#nokey").classList.remove("hide");
   }
+}
+async function qbCmd(c){
+  const b = $("#qbbtn"); b.disabled = true; b.textContent = c === "stop" ? "Stänger av…" : "Startar…";
+  try { await api("/api/qb", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cmd: c }) });
+    toast(c === "stop" ? "Nedladdningen stängs av om några sekunder" : "Nedladdningen startar om några sekunder"); }
+  catch(e){ toast("Det gick inte: " + e.message); }
+  setTimeout(() => { b.disabled = false; load(); }, 9000);
 }
 let busy = false;
 async function sendIt(o){

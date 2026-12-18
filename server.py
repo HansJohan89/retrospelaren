@@ -373,7 +373,7 @@ def torrent_status(by=None):
     seen = _read_json(os.path.join(DATA_DIR, "pc-seen.json"), {})
     on = time.time() - seen.get("at", 0) < 90
     items = [it for it in torrent_queue() if by is None or it.get("by") == by][-12:][::-1]
-    return {"pc_online": on, "pc_seen": seen.get("at", 0), "qb": (seen.get("qb") or "") if on else "",
+    return {"pc_online": on, "pc_seen": seen.get("at", 0), "qb": (seen.get("qb") or "") if on else "", "slow": bool(seen.get("slow")) and on,
             "folders": [x.get("name") for x in torrent_folders()],
             "items": [{k: it.get(k) for k in ITEM_KEYS} for it in items]}
 
@@ -2473,19 +2473,19 @@ class Handler(SimpleHTTPRequestHandler):
                 if not g:
                     return self._json({"error": "länken gäller inte längre"}, 403)
                 st = torrent_status(by=g["name"])
-                return self._json({"name": g["name"], "folders": st["folders"], "pc_online": st["pc_online"], "mine": st["items"][:8]})
+                return self._json({"name": g["name"], "folders": st["folders"], "pc_online": st["pc_online"], "qb": st["qb"], "slow": st["slow"], "mine": st["items"][:8]})
             if path == "/api/guests":
                 if not self.authed():
                     return self._json({"error": "logga in"}, 401)
                 st = torrent_status()
-                return self._json({"guests": guests(), "recent": st["items"], "pc_online": st["pc_online"], "qb": st["qb"]})
+                return self._json({"guests": guests(), "recent": st["items"], "pc_online": st["pc_online"], "qb": st["qb"], "slow": st["slow"]})
             if path == "/api/torrent/next":
                 # datorn hämtar det som väntar (och säger samtidigt att den lever)
                 if not _key_ok("pc", self.headers.get("X-Hemmet-Key") or q.get("key", [""])[0]):
                     return self._json({"error": "nej"}, 403)
                 with TORRENT_LOCK:
                     qq = torrent_queue()
-                    seen = {"at": time.time(), "qb": (q.get("qb") or [""])[0]}
+                    seen = {"at": time.time(), "qb": (q.get("qb") or [""])[0], "slow": (q.get("slow") or [""])[0] == "1"}
                     _write_json(os.path.join(DATA_DIR, "pc-seen.json"), seen)
                     cmds = _read_json(os.path.join(DATA_DIR, "pc-cmds.json"), {}).get("items") or []
                     if cmds:
@@ -2769,10 +2769,13 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json({"ok": True})
         if path == "/api/qb":
             # stäng av eller starta qBittorrent på datorn: {"cmd": "stop"|"start"} (Mikael inloggad, eller hans telefonapp)
-            if not (self.authed() or _key_ok("phone", self.headers.get("X-Hemmet-Key"))):
+            g = guest_by_key(self.headers.get("X-Guest-Key"))
+            if not (self.authed() or _key_ok("phone", self.headers.get("X-Hemmet-Key")) or g):
                 return self._json({"error": "nej"}, 403)
             n = int(self.headers.get("Content-Length") or 0)
             d = json.loads(self.rfile.read(n) or b"{}") if 0 < n < 1000 else {}
+            if g:
+                print("Nedladdningar: %s bad om %s" % (g["name"], d.get("cmd")), flush=True)
             if d.get("cmd") not in ("stop", "start", "pause", "resume"):
                 return self._json({"error": "okänt"}, 400)
             pc_cmd(d["cmd"])
