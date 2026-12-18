@@ -2329,6 +2329,13 @@ class Handler(SimpleHTTPRequestHandler):
                     return self._json(r)
                 except Exception as e:
                     return self._json({"active": False, "why": "fel: %s" % e})
+            if path in ("/api/appshot.png", "/api/appshot.txt"):
+                if not self.authed():
+                    return self._json({"error": "logga in"}, 401)
+                fp = os.path.join(DATA_DIR, path.split("/")[-1])
+                if not os.path.exists(fp):
+                    return self._json({"error": "ingen"}, 404)
+                return self._static(fp, "image/png" if fp.endswith(".png") else "text/plain; charset=utf-8", "no-store")
             if path == "/api/applog":
                 if not self.authed():
                     return self._json({"error": "logga in"}, 401)
@@ -2502,6 +2509,18 @@ class Handler(SimpleHTTPRequestHandler):
             except Exception as e:
                 code, data = 502, {"error": str(e)}
             return self._json({"status": code, "data": data})
+        if path == "/api/appshot":
+            # Provkörningen i GitHub (emulatorn) lämnar en skärmbild och sin logg här; samma OIDC-kontroll som nyckeln
+            auth = self.headers.get("Authorization") or ""
+            if not (auth.startswith("Bearer ") and gh_oidc_ok(auth[7:].strip())):
+                return self._json({"error": "nej"}, 403)
+            n = int(self.headers.get("Content-Length") or 0)
+            if not 0 < n < 8_000_000:
+                return self._json({"error": "storlek"}, 400)
+            name = "appshot.png" if (self.headers.get("Content-Type") or "").startswith("image/") else "appshot.txt"
+            with open(os.path.join(DATA_DIR, name), "wb") as f:
+                f.write(self.rfile.read(n))
+            return self._json({"ok": True})
         if path == "/api/applog":
             # Telefonappen skickar sina krascher hit (felsökning); bara text, högst 20 sparas
             n = int(self.headers.get("Content-Length") or 0)

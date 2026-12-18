@@ -22,6 +22,8 @@ public class MainActivity extends Activity {
         LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL);
         int p = dp(24); l.setPadding(p, dp(56), p, p); l.setBackgroundColor(bg);
         l.addView(text("Hemmet", 32, fg, true));
+        previews = new LinearLayout(this); previews.setOrientation(LinearLayout.VERTICAL); l.addView(previews);
+        fillPreviews();
         l.addView(text("Widgetar för rummen, ljuset, musiken och bussen. Lägg till dem här, eller håll inne på hemskärmen → Widgetar → Hemmet.", 15, sub, false));
         l.addView(button("Lägg till Rum", RoomsWidget.class, acc));
         l.addView(button("Lägg till Musik", MusicWidget.class, acc));
@@ -37,10 +39,32 @@ public class MainActivity extends Activity {
         l.addView(o);
         ScrollView s = new ScrollView(this); s.setBackgroundColor(bg); s.addView(l);
         setContentView(s);
-        new Thread(() -> { try { Hem.fetch(getApplicationContext()); runOnUiThread(this::fillScenes); } catch (Throwable e) { Hem.report(e); } }).start();
+        new Thread(() -> { try { Hem.fetch(getApplicationContext()); runOnUiThread(() -> { fillScenes(); fillPreviews(); }); } catch (Throwable e) { Hem.report(e); } }).start();
     }
 
-    LinearLayout scenes;
+    LinearLayout scenes, previews;
+
+    /** Så här ser widgetarna ut just nu (samma ritning som på hemskärmen). */
+    void fillPreviews() {
+        if (previews == null) return;
+        previews.removeAllViews();
+        org.json.JSONObject j = Hem.cached(this);
+        android.widget.LinearLayout row = new android.widget.LinearLayout(this);
+        preview(previews, Hem.rooms(this, j), 340, 250);
+        preview(previews, Hem.music(this, j), 340, 175);
+        previews.addView(row);
+        preview(row, Hem.lamps(this, j), 166, 166);
+        preview(row, Hem.bus(this, j), 166, 166);
+    }
+
+    void preview(LinearLayout parent, android.widget.RemoteViews rv, int w, int h) {
+        android.widget.FrameLayout f = new android.widget.FrameLayout(this);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(w), dp(h)); lp.topMargin = dp(10); lp.rightMargin = dp(8);
+        f.setLayoutParams(lp);
+        try { f.addView(rv.apply(this, f)); }
+        catch (Throwable e) { Hem.report(e); f.addView(text("Kunde inte rita widgeten: " + e, 13, 0xffcc4444, false)); }
+        parent.addView(f);
+    }
 
     /** Scenerna från servern: tryck för att välja den som widgetarna visar. */
     void fillScenes() {
