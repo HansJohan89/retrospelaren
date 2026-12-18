@@ -29,6 +29,14 @@ while ($true) {
             try {
                 $qb = Find-Qb
                 if (-not $qb) { throw "qBittorrent hittades inte på datorn" }
+                # qBittorrent ska alltid köras som ett vanligt program i din inloggning (annars når det inte NAS:en:
+                # "En angiven inloggningssession finns inte"). Är det inte igång startas det via Utforskaren och
+                # länken lämnas sedan över till det; programmet startas aldrig direkt härifrån.
+                if (-not (Get-Process -Name qbittorrent -ErrorAction SilentlyContinue)) {
+                    Start-Process -FilePath "explorer.exe" -ArgumentList ('"' + $qb + '"')
+                    for ($w = 0; $w -lt 30 -and -not (Get-Process -Name qbittorrent -ErrorAction SilentlyContinue); $w++) { Start-Sleep -Milliseconds 500 }
+                    Start-Sleep -Seconds 6
+                }
                 $qa = @("--skip-dialog=true")
                 # mappen som valdes i telefonen (t.ex. Film eller Serier på NAS:en)
                 if ($it.save_path) { $qa += ('"--save-path=' + $it.save_path + '"') }
