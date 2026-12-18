@@ -32,7 +32,12 @@ jobs:
         run: |
           TOK=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=retrospelaren-apk" | jq -r .value)
           URL=https://retrospelaren-production.up.railway.app/api/apk-key
-          CODE=$(curl -sS -o key.json -w '%{http_code}' -H "Authorization: Bearer $TOK" $URL)
+          # servern startar om vid varje push (Railway): vänta tills den svarar
+          for i in $(seq 1 20); do
+            CODE=$(curl -sS -o key.json -w '%{http_code}' -H "Authorization: Bearer $TOK" $URL || echo 000)
+            case "$CODE" in 200|404) break ;; esac
+            echo "servern svarar $CODE, väntar…"; sleep 15
+          done
           if [ "$CODE" = "404" ]; then
             # första bygget: skapa nyckeln och lämna den till servern (sparas aldrig i repot)
             PW=$(openssl rand -base64 24 | tr -d '/+=')
