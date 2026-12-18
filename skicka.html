@@ -116,7 +116,7 @@ function eta(e){ if (!e || e >= 8640000) return ""; const h = Math.floor(e / 360
 function item(it){
   const p = it.progress != null ? Math.round(it.progress * 100) : null;
   const done = p === 100 || /UP$/i.test(it.dl_state || "");
-  const st = it.state === "new" ? ["Väntar på datorn", ""] : it.state === "error" ? ["Gick inte", "bad"] : done ? ["Klar ✓", "ok"] : [p != null ? p + " %" : "Startar", ""];
+  const st = it.state === "new" ? ["Väntar på datorn", ""] : it.state === "error" ? ["Gick inte", "bad"] : done ? ["Klar ✓", "ok"] : [p != null ? p + " %" : "Tillagd", ""];
   return `<div class="item"><div class="top"><span class="n">${esc(it.name || "Utan namn")}</span><span class="s ${st[1]}">${esc(st[0])}</span></div>
     ${p != null && !done && it.state === "added" ? `<div class="bar"><i style="width:${p}%"></i></div>` : ""}
     <div class="help" style="font-size:12.5px">${esc([it.folder, !done ? eta(it.eta) : ""].filter(Boolean).join(" · "))}</div></div>`;

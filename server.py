@@ -2758,6 +2758,15 @@ class Handler(SimpleHTTPRequestHandler):
                         if x.get("name") and not it.get("name"): it["name"] = str(x["name"])[:200]
                 torrent_save(qq)
             return self._json({"ok": True})
+        if path == "/api/torrent/clear":
+            # Mikael: rensa listan från klara, misslyckade och gamla (det som väntar eller laddas ner ligger kvar)
+            if not self.authed():
+                return self._json({"error": "logga in"}, 401)
+            with TORRENT_LOCK:
+                qq = [it for it in torrent_queue() if it.get("state") == "new" or
+                      (it.get("state") == "added" and it.get("progress") is not None and it["progress"] < 1 and not str(it.get("dl_state", "")).endswith("UP"))]
+                torrent_save(qq)
+            return self._json({"ok": True})
         if path == "/api/qb":
             # stäng av eller starta qBittorrent på datorn: {"cmd": "stop"|"start"} (Mikael inloggad, eller hans telefonapp)
             if not (self.authed() or _key_ok("phone", self.headers.get("X-Hemmet-Key"))):

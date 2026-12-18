@@ -1171,7 +1171,7 @@ function pvFmtEta(e){ if (!e || e >= 8640000) return ""; const h = Math.floor(e 
 function pvItem(it){
   const p = it.progress != null ? Math.round(it.progress * 100) : null;
   const done = p === 100 || /UP$|^uploading|^stalledUP|^queuedUP|^stoppedUP|^pausedUP/i.test(it.dl_state || "");
-  let st = it.state === "new" ? "väntar på datorn" : it.state === "error" ? "gick inte" : done ? "klar" : p != null ? p + " %" : "läggs till";
+  let st = it.state === "new" ? "väntar på datorn" : it.state === "error" ? "gick inte" : done ? "klar" : p != null ? p + " %" : "tillagd";
   if (!done && it.state === "added" && /^(stopped|paused)DL/i.test(it.dl_state || "")) st = "pausad · " + (p ?? 0) + " %";
   const sub = [it.by, it.folder, !done && it.speed ? (it.speed / 1048576).toFixed(1) + " MB/s" : "", !done ? pvFmtEta(it.eta) : ""].filter(Boolean).join(" · ");
   return `<div style="padding:10px 0;border-top:1px solid var(--line)"><div style="display:flex;justify-content:space-between;gap:10px"><div class="t" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(it.name || "Utan namn")}</div><div class="s" style="flex:none;${done ? "color:var(--ok,#7bd88f)" : it.state === "error" ? "color:#ff8a7a" : ""}">${esc(st)}</div></div>
@@ -1180,16 +1180,17 @@ function pvItem(it){
 }
 function pvDraw(){
   const box = $("#pvBox"); if (!box || !PV) return;
-  const qbTxt = !PV.pc_online ? "Datorn är avstängd" : PV.qb === "on" ? "qBittorrent är igång" : "qBittorrent är avstängt";
+  const qbTxt = !PV.pc_online ? "Datorn är avstängd" : PV.qb === "on" ? "qBittorrent är igång" : PV.qb === "off" ? "qBittorrent är avstängt" : "Okänt – kör installera.bat på datorn igen";
   box.innerHTML = `<div class="card"><div class="lbl">qBittorrent på datorn</div><div class="setrow"><div><div class="t">${esc(qbTxt)}</div><div class="s">${PV.pc_online ? "Styrs härifrån" : "Väntar tills datorn slås på"}</div></div></div>
-      <div class="row">${PV.qb === "on" ? `<button class="btn" onclick="pvCmd('stop')">Stäng av</button><button class="btn" onclick="pvCmd('pause')">Pausa alla</button><button class="btn" onclick="pvCmd('resume')">Fortsätt alla</button>` : `<button class="btn pri" onclick="pvCmd('start')" ${PV.pc_online ? "" : "disabled"}>Starta</button>`}</div></div>
-    <div class="card"><div class="lbl">Nedladdningar</div>${(PV.recent || []).length ? PV.recent.map(pvItem).join("") : `<div class="hint">Inget än. Dela en magnetlänk till Hemmet-appen så laddas den ner här.</div>`}</div>
+      <div class="row">${PV.qb === "on" ? `<button class="btn" onclick="pvCmd('stop')">Stäng av</button><button class="btn" onclick="pvCmd('pause')">Pausa alla</button><button class="btn" onclick="pvCmd('resume')">Fortsätt alla</button>` : `<button class="btn pri" onclick="pvCmd('start')" ${PV.pc_online ? "" : "disabled"}>Starta</button>${PV.qb === "" && PV.pc_online ? `<button class="btn" onclick="pvCmd('stop')">Stäng av</button>` : ""}`}</div></div>
+    <div class="card"><div class="lbl">Nedladdningar</div>${(PV.recent || []).length ? PV.recent.map(pvItem).join("") + `<div class="row"><button class="btn" onclick="pvClear()">Rensa klara</button></div>` : `<div class="hint">Inget än. Dela en magnetlänk till Hemmet-appen så laddas den ner här.</div>`}</div>
     <div class="card"><div class="lbl">Låt andra skicka</div><div class="hint">Varje person får en egen länk till en enkel sida (Android och iPhone). Där trycker man på en knapp så skickas magnetlänken man kopierat, och man ser hur långt den kommit.</div>
       <div class="row" style="margin-top:12px"><input class="in" id="pvName" placeholder="Namn, t.ex. Anna" style="flex:1"><button class="btn pri" onclick="pvAdd()">Skapa länk</button></div>
       ${PV.guests.map(g => `<div class="setrow"><div style="min-width:0"><div class="t">${esc(g.name)}</div><div class="s" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(pvLink(g))}</div></div>
       <div style="display:flex;gap:6px;flex:none"><button class="btn" onclick="pvShare('${esc(g.key)}')">Dela</button><button class="btn" onclick="pvDel('${esc(g.key)}')">Ta bort</button></div></div>`).join("")}</div>`;
   clearTimeout(pvDraw.t); pvDraw.t = setTimeout(() => { if ($("#pvBox") && !document.hidden && document.activeElement?.id !== "pvName") pvLoad(); }, 5000);
 }
+async function pvClear(){ await fetch("/api/torrent/clear", { method: "POST" }); pvLoad(); }
 async function pvCmd(c){
   await fetch("/api/qb", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cmd: c }) });
   toast({ stop: "Stänger av qBittorrent…", start: "Startar qBittorrent…", pause: "Pausar alla…", resume: "Fortsätter…" }[c] || "Skickat");
