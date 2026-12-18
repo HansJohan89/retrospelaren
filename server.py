@@ -606,8 +606,11 @@ def get_widget():
         if not ids and not spk:
             continue
         on = [i for i in ids if (states.get(i) or {}).get("on")]
+        dims = [(states.get(i) or {}).get("dim") for i in on]
+        dims = [d for d in dims if isinstance(d, (int, float))]
         seen.update(ids)
-        rooms.append({"name": name, "ids": ids, "on": len(on), "total": len(ids), "spk": sorted(set(spk))})
+        rooms.append({"name": name, "ids": ids, "on": len(on), "total": len(ids), "spk": sorted(set(spk)),
+                      "dim": round(sum(dims) / len(dims)) if dims else None})
     order = ["Hall", "Vardagsrum", "Kök", "Sovrum", "Badrum"]
     rooms.sort(key=lambda r: order.index(r["name"]) if r["name"] in order else 99)
     allon = sum(1 for i in seen if (states.get(i) or {}).get("on"))
@@ -618,7 +621,30 @@ def get_widget():
         r = son.get(name) or {}
         music.append({"room": name, "playing": bool(r.get("playing")), "title": r.get("title") or "", "artist": r.get("artist") or "",
                       "art": r.get("art") or "", "vol": r.get("vol")})
-    return {"at": time.time(), "lamps": {"on": allon, "total": len(seen), "ids": sorted(seen)}, "rooms": rooms, "music": music}
+    # scenerna (widgeten visar den man valt i appen Hemmet) och nästa buss
+    scenes = []
+    try:
+        _deck_load()
+        with DECK_LOCK:
+            deck = DECK_CACHE["deck"] if isinstance(DECK_CACHE.get("deck"), dict) else {}
+        for sc in deck.get("scenes") or []:
+            if isinstance(sc, dict) and sc.get("id") and sc.get("name") and not sc.get("hidden"):
+                scenes.append({"id": str(sc["id"]), "name": str(sc["name"])})
+    except Exception:
+        pass
+    bus = None
+    try:
+        cfg = (load_state().get("settings") or {}).get("bus") or {}
+        if cfg:
+            r = buslive().state(cfg)
+            n = r if r.get("active") else (r.get("next") or {})
+            if n.get("eta"):
+                bus = {"line": str(n.get("line") or ""), "dest": n.get("dest") or "", "eta": n["eta"],
+                       "delay": n.get("delay"), "stop": ((r.get("stop") or {}).get("name") or ""), "live": bool(r.get("active"))}
+    except Exception:
+        pass
+    return {"at": time.time(), "lamps": {"on": allon, "total": len(seen), "ids": sorted(seen)}, "rooms": rooms, "music": music,
+            "scenes": scenes[:20], "bus": bus}
 
 
 def save_home(data):

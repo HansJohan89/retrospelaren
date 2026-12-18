@@ -12,4 +12,5 @@
     <color name="w_on_pri">@android:color/system_accent1_800</color>
     <color name="w_warn_bg">@android:color/system_accent3_700</color>
     <color name="w_warn_text">@android:color/system_accent3_100</color>
+    <color name="w_circ">@android:color/system_neutral2_700</color>
 </resources>

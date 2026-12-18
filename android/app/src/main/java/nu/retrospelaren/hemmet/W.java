@@ -5,7 +5,7 @@ import android.appwidget.AppWidgetProvider;
 import android.content.Context;
 import android.os.Bundle;
 
-/** Gemensamt för de tre widgetarna: rita från det sparade läget och hämta nytt i bakgrunden. */
+/** Gemensamt för widgetarna: rita från det sparade läget och hämta nytt i bakgrunden. */
 public abstract class W extends AppWidgetProvider {
     @Override public void onUpdate(Context c, AppWidgetManager wm, int[] ids) { kick(c); }
     @Override public void onEnabled(Context c) { kick(c); }
@@ -14,6 +14,6 @@ public abstract class W extends AppWidgetProvider {
     static void kick(Context c) {
         Hem.updateAll(c);
         Hem.schedule(c);
-        try { Hem.act(c, "ref", 0).send(); } catch (Exception ignored) {}
+        Hem.soon(c, Hem.JOB_SOON, 100);
     }
 }
