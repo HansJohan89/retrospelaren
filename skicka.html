@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#14161b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Till Plex">
+<link rel="apple-touch-icon" href="/assets/skicka-icon.png">
+<link rel="icon" href="/assets/skicka-icon.png">
+<title>Skicka till Plex</title>
+<script>
+  // länken (?k=…) sparas, så att sidan fungerar även när den öppnas från hemskärmen eller via Dela
+  (function(){
+    var u = new URL(location.href), k = u.searchParams.get("k");
+    try { if (k) localStorage.setItem("plexKey", k); else k = localStorage.getItem("plexKey"); } catch(e){}
+    window.KEY = k || "";
+    document.write('<link rel="manifest" href="/skicka.webmanifest?k=' + encodeURIComponent(window.KEY) + '">');
+  })();
+</script>
+<style>
+:root{--bg:#14161b;--card:#1d2027;--card2:#262a33;--line:#30343e;--t:#eef0f4;--m:#9ba1ad;--a:#f0a63a;--a2:#ffc76e;--on:#1b1206;--ok:#7bd88f;--bad:#ff8a7a}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{background:var(--bg);color:var(--t);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{padding:calc(18px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom));max-width:520px;margin:0 auto}
+h1{font-size:26px;letter-spacing:-.01em;margin:4px 2px 2px}
+.sub{color:var(--m);margin:0 2px 18px;font-size:15px}
+.card{background:var(--card);border-radius:22px;padding:16px;margin-bottom:14px}
+.lbl{font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--m);margin:0 2px 10px}
+textarea{width:100%;min-height:92px;resize:vertical;border:1px solid var(--line);background:var(--bg);color:var(--t);border-radius:14px;padding:12px;font:14px/1.4 ui-monospace,Menlo,monospace}
+textarea:focus{outline:2px solid var(--a);border-color:transparent}
+.row{display:flex;gap:10px;margin-top:10px;flex-wrap:wrap}
+.btn{flex:1;min-height:48px;border:0;border-radius:24px;background:var(--card2);color:var(--t);font:600 15px system-ui,sans-serif;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 16px;cursor:pointer}
+.btn.pri{background:var(--a);color:var(--on);font-weight:800;font-size:17px;min-height:56px;width:100%}
+.btn:disabled{opacity:.45}
+.chips{display:flex;gap:10px}
+.chip{flex:1;min-height:52px;border-radius:18px;border:2px solid var(--line);background:transparent;color:var(--t);font:700 16px system-ui,sans-serif;cursor:pointer}
+.chip.on{background:var(--a);border-color:var(--a);color:var(--on)}
+.file{display:none}
+.picked{margin-top:10px;font-size:14px;color:var(--a2);word-break:break-all}
+.st{display:flex;align-items:center;gap:8px;color:var(--m);font-size:14px;margin:2px 2px 16px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--m)}.dot.on{background:var(--ok)}
+.item{display:flex;justify-content:space-between;gap:12px;padding:11px 2px;border-top:1px solid var(--line);font-size:14px}
+.item:first-child{border-top:0}
+.item .n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .s{flex:none;color:var(--m)}.item .s.ok{color:var(--ok)}.item .s.bad{color:var(--bad)}
+.msg{position:fixed;left:16px;right:16px;bottom:calc(20px + env(safe-area-inset-bottom));max-width:488px;margin:0 auto;background:#2b303b;border-radius:16px;padding:14px 16px;font-weight:600;transform:translateY(140%);transition:transform .25s;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+.msg.show{transform:none}
+.help{color:var(--m);font-size:14px}.help b{color:var(--t)}
+.help li{margin:6px 0 0 18px}
+.bad{color:var(--bad)}
+.hide{display:none}
+</style>
+</head>
+<body>
+<h1>Skicka till Plex</h1>
+<div class="sub" id="hej">Laddar…</div>
+<div class="st"><span class="dot" id="dot"></span><span id="pc">Kollar datorn…</span></div>
+
+<div id="main" class="hide">
+  <div class="card">
+    <div class="lbl">Magnetlänk eller torrentfil</div>
+    <textarea id="mag" placeholder="Klistra in en magnetlänk (magnet:?xt=…)" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+    <div class="row">
+      <button class="btn" id="paste">Klistra in</button>
+      <button class="btn" id="pick">Välj .torrent-fil</button>
+      <input type="file" id="file" class="file" accept=".torrent,application/x-bittorrent">
+    </div>
+    <div class="picked hide" id="picked"></div>
+  </div>
+  <div class="card">
+    <div class="lbl">Vart?</div>
+    <div class="chips" id="chips"></div>
+  </div>
+  <button class="btn pri" id="send">Skicka</button>
+  <div class="card" style="margin-top:14px">
+    <div class="lbl">Du har skickat</div>
+    <div id="mine"><div class="help">Inget än.</div></div>
+  </div>
+  <div class="card">
+    <div class="lbl">Lägg den på hemskärmen</div>
+    <div class="help" id="howto"></div>
+  </div>
+</div>
+<div id="nokey" class="card hide"><div class="bad" style="font-weight:700;margin-bottom:6px">Länken saknas eller gäller inte längre.</div><div class="help">Be om en ny länk och öppna den här i telefonen.</div></div>
+<div class="msg" id="msg"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let FOLDERS = ["Film", "Serier"], folder = "", torrentB64 = "", torrentName = "", userPicked = false;
+try { folder = localStorage.getItem("plexFolder") || ""; } catch(e){}
+
+function toast(t){ const m = $("#msg"); m.textContent = t; m.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => m.classList.remove("show"), 3200); }
+async function api(path, opt = {}){
+  const r = await fetch(path, Object.assign({ cache: "no-store" }, opt, { headers: Object.assign({ "X-Guest-Key": KEY }, opt.headers || {}) }));
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || ("fel " + r.status));
+  return j;
+}
+const isSeries = n => /\bS\d{1,2}\s?E\d{1,3}\b|\bS\d{1,2}\b|season|säsong|\b\d{1,2}x\d{2}\b|complete.series/i.test(n || "");
+function nameOf(m){ const x = /[?&]dn=([^&]+)/.exec(m || ""); try { return x ? decodeURIComponent(x[1].replace(/\+/g, " ")) : ""; } catch(e){ return ""; } }
+function guess(){ if (userPicked) return; const n = torrentName || nameOf($("#mag").value); if (isSeries(n)) folder = "Serier"; chips(); }
+function chips(){
+  if (!FOLDERS.includes(folder)) folder = FOLDERS[0];
+  $("#chips").innerHTML = FOLDERS.map(f => `<button class="chip${f === folder ? " on" : ""}" data-f="${esc(f)}">${esc(f)}</button>`).join("");
+  $("#chips").querySelectorAll(".chip").forEach(b => b.onclick = () => { folder = b.dataset.f; userPicked = true; chips(); });
+}
+const ST = { new: ["Väntar på datorn", ""], added: ["Laddas ner", "ok"], error: ["Gick inte", "bad"] };
+async function load(){
+  if (!KEY){ $("#hej").textContent = ""; $("#nokey").classList.remove("hide"); $(".st").classList.add("hide"); return; }
+  try {
+    const j = await api("/api/guest/me");
+    $("#hej").textContent = "Hej " + j.name + "! Det du skickar laddas ner till Plex.";
+    $("#main").classList.remove("hide");
+    $("#dot").classList.toggle("on", !!j.pc_online);
+    $("#pc").textContent = j.pc_online ? "Datorn är på och tar emot" : "Datorn är avstängd – det laddas ner när den slås på";
+    if (j.folders && j.folders.length) FOLDERS = j.folders;
+    chips();
+    $("#mine").innerHTML = (j.mine || []).length ? j.mine.map(it => { const s = ST[it.state] || [it.state, ""];
+      return `<div class="item"><span class="n">${esc(it.name || "Utan namn")}</span><span class="s ${s[1]}">${esc(s[0])}${it.folder ? " · " + esc(it.folder) : ""}</span></div>`; }).join("") : `<div class="help">Inget än.</div>`;
+  } catch(e){
+    $("#hej").textContent = ""; $(".st").classList.add("hide"); $("#main").classList.add("hide"); $("#nokey").classList.remove("hide");
+  }
+}
+
+// delat till sidan (Android: Dela → Till Plex) eller öppnat med en länk i adressen
+(function(){
+  const u = new URL(location.href), txt = [u.searchParams.get("text"), u.searchParams.get("url"), u.searchParams.get("title")].filter(Boolean).join(" ");
+  const m = /magnet:\?[^\s"'<>]+/i.exec(txt);
+  if (m) $("#mag").value = m[0];
+})();
+
+$("#paste").onclick = async () => {
+  try { const t = await navigator.clipboard.readText(); const m = /magnet:\?[^\s"'<>]+/i.exec(t || "");
+    if (m){ $("#mag").value = m[0]; guess(); } else toast("Ingen magnetlänk i urklippet"); }
+  catch(e){ $("#mag").focus(); toast("Håll inne i rutan och välj Klistra in"); }
+};
+$("#mag").addEventListener("input", () => { torrentB64 = ""; $("#picked").classList.add("hide"); guess(); });
+$("#pick").onclick = () => $("#file").click();
+$("#file").onchange = () => {
+  const f = $("#file").files[0]; if (!f) return;
+  if (f.size > 10e6) return toast("Filen är för stor");
+  const r = new FileReader();
+  r.onload = () => {
+    const b = new Uint8Array(r.result);
+    if (b[0] !== 100) return toast("Det där är ingen torrentfil");   // börjar med "d"
+    let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+    torrentB64 = btoa(s);
+    const i = s.indexOf("4:name"), c = s.indexOf(":", i + 6);
+    torrentName = i >= 0 ? (() => { try { return decodeURIComponent(escape(s.substr(c + 1, parseInt(s.slice(i + 6, c))))); } catch(e){ return f.name; } })() : f.name.replace(/\.torrent$/i, "");
+    $("#mag").value = ""; $("#picked").textContent = "Vald fil: " + torrentName; $("#picked").classList.remove("hide"); guess();
+  };
+  r.readAsArrayBuffer(f);
+};
+$("#send").onclick = async () => {
+  const mag = ($("#mag").value || "").trim();
+  if (!torrentB64 && !/^magnet:\?/i.test(mag)) return toast("Klistra in en magnetlänk eller välj en fil först");
+  const btn = $("#send"); btn.disabled = true; btn.textContent = "Skickar…";
+  try {
+    const body = { folder, name: torrentB64 ? torrentName : nameOf(mag) };
+    if (torrentB64) body.torrent = torrentB64; else body.magnet = mag;
+    const j = await api("/api/guest/torrent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    try { localStorage.setItem("plexFolder", folder); } catch(e){}
+    toast(j.pc_online ? "Skickat! Det laddas ner till " + folder + "." : "Skickat! Laddas ner när datorn slås på.");
+    $("#mag").value = ""; torrentB64 = ""; torrentName = ""; userPicked = false; $("#picked").classList.add("hide"); $("#file").value = "";
+    if (location.search.includes("text=") || location.search.includes("url=")) history.replaceState(null, "", "/skicka?k=" + encodeURIComponent(KEY));
+    load();
+  } catch(e){ toast("Det gick inte: " + e.message); }
+  btn.disabled = false; btn.textContent = "Skicka";
+};
+
+const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+$("#howto").innerHTML = ios
+  ? `<ol><li>Tryck på <b>Dela</b> (rutan med pilen) i Safari.</li><li>Välj <b>Lägg till på hemskärmen</b>.</li><li>Kopiera en magnetlänk, öppna <b>Till Plex</b> och tryck <b>Klistra in</b>.</li></ol>`
+  : `<ol><li>Tryck på menyn <b>⋮</b> i Chrome och välj <b>Lägg till på startskärmen</b> (Installera).</li><li>Sedan kan du hålla inne på en magnetlänk, välja <b>Dela länk</b> och välja <b>Till Plex</b>.</li><li>Eller kopiera länken och tryck <b>Klistra in</b> här.</li></ol>`;
+load();
+setInterval(() => { if (!document.hidden) load(); }, 20000);
+</script>
+</body>
+</html>

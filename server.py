@@ -326,6 +326,50 @@ def torrent_save(q):
     os.makedirs(TORRENT_DIR, exist_ok=True)
     _write_json(os.path.join(TORRENT_DIR, "queue.json"), {"items": q[-200:]})
 
+def torrent_add(d, by):
+    """Lägg en magnetlänk eller .torrent-fil i kön till datorn. Ger (posten, fel)."""
+    import secrets as _sec
+    it = {"id": _sec.token_hex(6), "at": time.time(), "state": "new", "name": str(d.get("name") or "")[:200], "by": by}
+    for fo in torrent_folders():
+        if fo.get("name") == d.get("folder"):
+            it["folder"] = fo["name"]; it["save_path"] = fo.get("path") or ""
+    mag = str(d.get("magnet") or "")
+    if mag.startswith("magnet:?"):
+        it["magnet"] = mag[:8000]
+    elif d.get("torrent"):
+        try:
+            raw = base64.b64decode(d["torrent"])
+        except Exception:
+            return None, "fel format"
+        if not raw.startswith(b"d"):
+            return None, "inte en torrentfil"
+        os.makedirs(TORRENT_DIR, exist_ok=True)
+        it["file"] = it["id"] + ".torrent"
+        with open(os.path.join(TORRENT_DIR, it["file"]), "wb") as f:
+            f.write(raw)
+    else:
+        return None, "ingen länk"
+    with TORRENT_LOCK:
+        qq = torrent_queue(); qq.append(it); torrent_save(qq)
+    return it, None
+
+
+# ---------- Plex-vänner: egna länkar så att andra kan skicka till datorn ----------
+GUESTS_FILE = os.path.join(DATA_DIR, "guests.json")
+
+def guests():
+    return list(_read_json(GUESTS_FILE, {}).get("items") or [])
+
+def guest_by_key(k):
+    for g in guests():
+        if k and hmac.compare_digest(str(g.get("key")), str(k)):
+            return g
+    return None
+
+def pc_online():
+    return time.time() - _read_json(os.path.join(DATA_DIR, "pc-seen.json"), {}).get("at", 0) < 90
+
+
 _STATIC_CACHE = {}                # filer som skickas med gzip/ETag: (nyckel, rå, gzip, etag)
 HUB_LOG = []                      # senaste raderna från hubbens och skärmens logg (se /api/hublog)
 
@@ -2396,6 +2440,29 @@ class Handler(SimpleHTTPRequestHandler):
                 if not self.authed():
                     return self._json({"error": "logga in"}, 401)
                 return self._json({"key": _key_new("pc")})
+            if path == "/skicka":
+                return self._static(os.path.join(ROOT, "skicka.html"), "text/html; charset=utf-8", "no-cache")
+            if path == "/skicka.webmanifest":
+                # egen start-adress per vän, så att appen på hemskärmen (även iPhone) minns länken
+                k = (q.get("k") or [""])[0]
+                g = guest_by_key(k)
+                man = {"name": "Skicka till Plex", "short_name": "Till Plex", "start_url": "/skicka?k=" + urllib.parse.quote(k) if g else "/skicka",
+                       "scope": "/skicka", "display": "standalone", "background_color": "#14161b", "theme_color": "#14161b",
+                       "icons": [{"src": "/assets/skicka-icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}],
+                       "share_target": {"action": "/skicka", "method": "GET", "params": {"title": "title", "text": "text", "url": "url"}}}
+                b = json.dumps(man, ensure_ascii=False).encode()
+                self.send_response(200); self.send_header("Content-Type", "application/manifest+json"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b); return
+            if path == "/api/guest/me":
+                g = guest_by_key(self.headers.get("X-Guest-Key") or (q.get("k") or [""])[0])
+                if not g:
+                    return self._json({"error": "länken gäller inte längre"}, 403)
+                mine = [{k: it.get(k) for k in ("name", "state", "at", "folder")} for it in torrent_queue() if it.get("by") == g["name"]][-8:]
+                return self._json({"name": g["name"], "folders": [x.get("name") for x in torrent_folders()], "pc_online": pc_online(), "mine": mine[::-1]})
+            if path == "/api/guests":
+                if not self.authed():
+                    return self._json({"error": "logga in"}, 401)
+                return self._json({"guests": guests(), "recent": [{k: it.get(k) for k in ("name", "state", "at", "folder", "by")} for it in torrent_queue()[-15:]][::-1],
+                                   "pc_online": pc_online()})
             if path == "/api/torrent/next":
                 # datorn hämtar det som väntar (och säger samtidigt att den lever)
                 if not _key_ok("pc", self.headers.get("X-Hemmet-Key") or q.get("key", [""])[0]):
@@ -2618,31 +2685,44 @@ class Handler(SimpleHTTPRequestHandler):
                 d = json.loads(self.rfile.read(n))
             except Exception:
                 return self._json({"error": "fel format"}, 400)
-            import secrets as _sec
-            it = {"id": _sec.token_hex(6), "at": time.time(), "state": "new", "name": str(d.get("name") or "")[:200]}
-            for fo in torrent_folders():
-                if fo.get("name") == d.get("folder"):
-                    it["folder"] = fo["name"]; it["save_path"] = fo.get("path") or ""
-            mag = str(d.get("magnet") or "")
-            if mag.startswith("magnet:?"):
-                it["magnet"] = mag[:8000]
-            elif d.get("torrent"):
-                try:
-                    raw = base64.b64decode(d["torrent"])
-                except Exception:
-                    return self._json({"error": "fel format"}, 400)
-                if not raw.startswith(b"d"):
-                    return self._json({"error": "inte en torrentfil"}, 400)
-                os.makedirs(TORRENT_DIR, exist_ok=True)
-                it["file"] = it["id"] + ".torrent"
-                with open(os.path.join(TORRENT_DIR, it["file"]), "wb") as f:
-                    f.write(raw)
-            else:
-                return self._json({"error": "ingen länk"}, 400)
-            with TORRENT_LOCK:
-                qq = torrent_queue(); qq.append(it); torrent_save(qq)
+            it, err = torrent_add(d, "Mikael")
+            if err:
+                return self._json({"error": err}, 400)
             seen = _read_json(os.path.join(DATA_DIR, "pc-seen.json"), {}).get("at", 0)
             return self._json({"ok": True, "id": it["id"], "pc_online": time.time() - seen < 90})
+        if path == "/api/guest/torrent":
+            # från en Plex-vän (sidan /skicka med egen länk)
+            g = guest_by_key(self.headers.get("X-Guest-Key"))
+            if not g:
+                return self._json({"error": "länken gäller inte längre"}, 403)
+            recent = [it for it in torrent_queue() if it.get("by") == g["name"] and time.time() - it.get("at", 0) < 86400]
+            if len(recent) >= 25:
+                return self._json({"error": "max 25 om dagen"}, 429)
+            n = int(self.headers.get("Content-Length") or 0)
+            if not 0 < n < 15_000_000:
+                return self._json({"error": "för stor"}, 400)
+            try:
+                d = json.loads(self.rfile.read(n))
+            except Exception:
+                return self._json({"error": "fel format"}, 400)
+            it, err = torrent_add(d, g["name"])
+            if err:
+                return self._json({"error": err}, 400)
+            return self._json({"ok": True, "id": it["id"], "pc_online": pc_online()})
+        if path == "/api/guests":
+            # Mikael: lägg till eller ta bort en Plex-vän
+            if not self.authed():
+                return self._json({"error": "logga in"}, 401)
+            n = int(self.headers.get("Content-Length") or 0)
+            d = json.loads(self.rfile.read(n) or b"{}") if 0 < n < 10000 else {}
+            gl = guests()
+            if d.get("remove"):
+                gl = [g for g in gl if g.get("key") != d["remove"]]
+            elif str(d.get("name") or "").strip():
+                import secrets as _sec
+                gl.append({"name": str(d["name"]).strip()[:40], "key": _sec.token_urlsafe(18), "at": time.time()})
+            _write_json(GUESTS_FILE, {"items": gl})
+            return self._json({"ok": True})
         if path == "/api/torrent/done":
             # från datorn: {"id": "...", "ok": true/false, "err": "..."}
             if not _key_ok("pc", self.headers.get("X-Hemmet-Key")):
