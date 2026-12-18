@@ -138,13 +138,14 @@ async function load(){
     if (j.folders && j.folders.length) FOLDERS = j.folders;
     chips();
     // qBittorrent av/på (laddar det ner blir nätet segt, så det går att stänga av när man vill strömma)
-    const qc = $("#qbcard"); qc.classList.toggle("hide", !j.pc_online || !j.qb);
-    if (j.qb){
-      const on = j.qb === "on";
-      $("#qbt").textContent = on ? "Nedladdningen är igång" : "Nedladdningen är avstängd";
-      $("#qbs").textContent = on ? (j.slow ? "Går långsamt just nu, eftersom något spelas i Plex." : "Stäng av om Plex hackar när du tittar.") : "Starta igen när du vill ladda ner.";
-      const b = $("#qbbtn"); b.textContent = on ? "Stäng av" : "Starta"; b.className = "btn" + (on ? "" : " pri"); b.style.minHeight = "48px"; b.style.width = "auto"; b.style.fontSize = "15px";
-      b.onclick = () => qbCmd(on ? "stop" : "start");
+    // bara Stäng av: är qBittorrent avstängt startar det av sig självt när någon skickar en länk
+    const on = j.pc_online && j.qb === "on";
+    $("#qbcard").classList.toggle("hide", !on);
+    if (on){
+      $("#qbt").textContent = "Nedladdningen är igång";
+      $("#qbs").textContent = j.slow ? "Går långsamt just nu, eftersom något spelas i Plex." : "Stäng av om Plex hackar när du tittar.";
+      const b = $("#qbbtn"); b.textContent = "Stäng av"; b.className = "btn"; b.style.minHeight = "48px"; b.style.width = "auto"; b.style.fontSize = "15px";
+      b.onclick = () => qbCmd("stop");
     }
     $("#mine").innerHTML = (j.mine || []).length ? j.mine.map(item).join("") : `<div class="help">Inget än.</div>`;
   } catch(e){

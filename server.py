@@ -2774,6 +2774,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json({"error": "nej"}, 403)
             n = int(self.headers.get("Content-Length") or 0)
             d = json.loads(self.rfile.read(n) or b"{}") if 0 < n < 1000 else {}
+            if g and not (self.authed() or _key_ok("phone", self.headers.get("X-Hemmet-Key"))) and d.get("cmd") != "stop":
+                return self._json({"error": "gäster kan bara stänga av"}, 403)
             if g:
                 print("Nedladdningar: %s bad om %s" % (g["name"], d.get("cmd")), flush=True)
             if d.get("cmd") not in ("stop", "start", "pause", "resume"):
