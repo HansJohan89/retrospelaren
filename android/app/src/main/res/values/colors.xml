@@ -15,4 +15,11 @@
     <color name="w_warn_text">@android:color/system_accent3_900</color>
     <color name="ic_bg">#F0A63A</color>
     <color name="w_circ">@android:color/system_neutral2_200</color>
+    <color name="w_lit_rest">#F5DDB5</color>
+    <color name="w_lit_a">#FFC76E</color>
+    <color name="w_lit_b">#F0A63A</color>
+    <color name="w_lit_text">#2B1A04</color>
+    <color name="w_lit_sub">#5C3D10</color>
+    <color name="w_lit_soft">#7A5520</color>
+    <color name="w_lit_circ">#33000000</color>
 </resources>

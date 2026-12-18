@@ -50,7 +50,7 @@ public class MainActivity extends Activity {
         previews.removeAllViews();
         org.json.JSONObject j = Hem.cached(this);
         android.widget.LinearLayout row = new android.widget.LinearLayout(this);
-        preview(previews, Hem.rooms(this, j), 340, 250);
+        preview(previews, Hem.rooms(this, j), 370, 300);
         preview(previews, Hem.music(this, j), 340, 175);
         previews.addView(row);
         preview(row, Hem.lamps(this, j), 166, 166);

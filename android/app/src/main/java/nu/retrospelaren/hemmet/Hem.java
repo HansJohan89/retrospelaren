@@ -237,53 +237,56 @@ final class Hem {
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.w_rooms);
         JSONObject l = j.optJSONObject("lamps");
         int on = l == null ? 0 : l.optInt("on"), tot = l == null ? 0 : l.optInt("total");
-        v.setTextViewText(R.id.h_sub, l == null ? "" : on == 0 ? "Alla lampor släckta" : on + " av " + tot + " lampor tända");
-        v.setOnClickPendingIntent(R.id.h_title, open(c, "/app?tab=hem", 7));
+        SharedPreferences p = prefs(c);
+        String when = p.getBoolean("err", false) ? "ingen kontakt · tryck för att försöka igen"
+                : p.getLong("okAt", 0) == 0 ? "hämtar…" : hhmm(p.getLong("okAt", 0));
+        v.setTextViewText(R.id.h_sub, (l == null ? "" : (on == 0 ? "Allt släckt" : on + " av " + tot + " tända") + "  ·  ") + when);
+        v.setOnClickPendingIntent(R.id.h_title, p.getBoolean("err", false) ? act(c, "ref", 0) : open(c, "/app?tab=hem", 7));
         v.setOnClickPendingIntent(R.id.h_off, act(c, "alloff", 0));
-        v.setTextViewText(R.id.foot, foot(c));
-        v.setOnClickPendingIntent(R.id.foot, act(c, "ref", 0));
         JSONArray rs = j.optJSONArray("rooms"); if (rs == null) rs = new JSONArray();
         JSONObject sc = scene(c, j);
-        int n = Math.min(rs.length(), sc == null ? 6 : 5);
-        for (int i = 0; i < 6; i++) {
-            int cell = CELLS[i];
-            if (i == n && sc != null) {               // sista rutan: scenen
-                v.setViewVisibility(cell, View.VISIBLE);
-                v.setTextViewText(NAMES[i], sc.optString("name")); v.setTextViewText(STATES[i], "scen");
-                style(v, i, false, R.drawable.i_star, R.drawable.circ);
+        int nr = Math.min(rs.length(), sc == null ? 6 : 5), items = nr + (sc == null ? 0 : 1);
+        // rutorna fördelas jämnt: 4 blir 2+2, 5 blir 3+2, upp till 3 blir en rad
+        int top = items <= 3 ? items : items == 4 ? 2 : 3;
+        int[] slot = new int[items];
+        for (int k = 0; k < items; k++) slot[k] = k < top ? k : 3 + (k - top);
+        for (int i = 0; i < 6; i++) v.setViewVisibility(CELLS[i], View.GONE);
+        v.setViewVisibility(R.id.row1, items > 3 ? View.VISIBLE : View.GONE);
+        for (int k = 0; k < items; k++) {
+            int i = slot[k], cell = CELLS[i];
+            v.setViewVisibility(cell, View.VISIBLE);
+            if (k == nr) {                            // sista rutan: scenen
+                v.setTextViewText(NAMES[i], sc.optString("name")); v.setTextViewText(STATES[i], "Scen");
+                v.setInt(cell, "setBackgroundResource", R.drawable.tile_scene);
                 v.setViewVisibility(BARS[i], View.GONE);
+                v.setImageViewResource(ICONS[i], R.drawable.i_star); v.setInt(ICONS[i], "setBackgroundResource", R.drawable.circ);
+                v.setColorStateList(NAMES[i], "setTextColor", R.color.w_text);
+                v.setColorStateList(STATES[i], "setTextColor", R.color.w_sub);
                 v.setOnClickPendingIntent(cell, act(c, "scene", 0));
                 v.setOnClickPendingIntent(ICONS[i], act(c, "scene", 0));
                 continue;
             }
-            if (i >= n) { v.setViewVisibility(cell, View.INVISIBLE); continue; }
-            JSONObject r = rs.optJSONObject(i);
+            JSONObject r = rs.optJSONObject(k);
             int ron = r.optInt("on"), rtot = r.optInt("total");
             boolean lit = ron > 0;
             int dim = r.isNull("dim") ? -1 : r.optInt("dim", -1);
-            v.setViewVisibility(cell, View.VISIBLE);
+            int shown = dim >= 0 ? dim : 100;
             v.setTextViewText(NAMES[i], r.optString("name"));
-            String st;
-            if (rtot == 0) st = "inga lampor";
-            else if (!lit) st = "Släckt";
-            else st = (rtot > 1 && ron < rtot ? ron + " tända" : rtot > 1 ? "alla tända" : "tänd") + (dim >= 0 ? " · " + dim + " %" : "");
-            v.setTextViewText(STATES[i], st);
-            style(v, i, lit, lit ? R.drawable.i_bulb_on : R.drawable.i_bulb, lit ? R.drawable.circ_on : R.drawable.circ);
-            v.setViewVisibility(BARS[i], lit && dim >= 0 ? View.VISIBLE : View.GONE);
-            v.setProgressBar(BARS[i], 100, Math.max(4, dim), false);
+            v.setTextViewText(STATES[i], rtot == 0 ? "inga lampor" : !lit ? "Släckt" : dim >= 0 ? dim + " %" : "Tänt");
+            // tänt rum: rutan fylls med varmt ljus lika långt som ljusstyrkan
+            v.setInt(cell, "setBackgroundResource", lit ? 0 : R.drawable.tile);
+            v.setViewVisibility(BARS[i], lit ? View.VISIBLE : View.GONE);
+            v.setProgressBar(BARS[i], 100, Math.max(12, shown), false);
+            boolean darkText = lit && shown >= 45;
+            v.setColorStateList(NAMES[i], "setTextColor", !lit ? R.color.w_text : darkText ? R.color.w_lit_text : R.color.w_lit_soft);
+            v.setColorStateList(STATES[i], "setTextColor", !lit ? R.color.w_sub : darkText ? R.color.w_lit_sub : R.color.w_lit_soft);
+            v.setImageViewResource(ICONS[i], lit ? R.drawable.i_bulb_lit : R.drawable.i_bulb);
+            v.setInt(ICONS[i], "setBackgroundResource", lit ? R.drawable.circ_lit : R.drawable.circ);
             // lampikonen: tänd/släck; resten av rutan: reglaget för att dimra
-            v.setOnClickPendingIntent(ICONS[i], act(c, "room", i));
-            v.setOnClickPendingIntent(cell, rtot == 0 ? act(c, "ref", 0) : dim(c, i));
+            v.setOnClickPendingIntent(ICONS[i], act(c, "room", k));
+            v.setOnClickPendingIntent(cell, rtot == 0 ? act(c, "ref", 0) : dim(c, k));
         }
         return v;
-    }
-
-    static void style(RemoteViews v, int i, boolean lit, int icon, int circ) {
-        v.setInt(CELLS[i], "setBackgroundResource", lit ? R.drawable.tile_on : R.drawable.tile);
-        v.setImageViewResource(ICONS[i], icon);
-        v.setInt(ICONS[i], "setBackgroundResource", circ);
-        v.setColorStateList(NAMES[i], "setTextColor", lit ? R.color.w_on_text : R.color.w_text);
-        v.setColorStateList(STATES[i], "setTextColor", lit ? R.color.w_on_sub : R.color.w_sub);
     }
 
     static RemoteViews music(Context c, JSONObject j) {
