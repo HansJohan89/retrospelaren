@@ -312,11 +312,11 @@ def _key_new(kind):
     return k
 
 def torrent_queue():
-    return _read_json(os.path.join(TORRENT_DIR, "queue.json"), [])
+    return list(_read_json(os.path.join(TORRENT_DIR, "queue.json"), {}).get("items") or [])
 
 def torrent_save(q):
     os.makedirs(TORRENT_DIR, exist_ok=True)
-    _write_json(os.path.join(TORRENT_DIR, "queue.json"), q[-200:])
+    _write_json(os.path.join(TORRENT_DIR, "queue.json"), {"items": q[-200:]})
 
 _STATIC_CACHE = {}                # filer som skickas med gzip/ETag: (nyckel, rå, gzip, etag)
 HUB_LOG = []                      # senaste raderna från hubbens och skärmens logg (se /api/hublog)
@@ -2416,7 +2416,7 @@ class Handler(SimpleHTTPRequestHandler):
             if path == "/api/applog":
                 if not self.authed():
                     return self._json({"error": "logga in"}, 401)
-                return self._json(_read_json(os.path.join(DATA_DIR, "applog.json"), []))
+                return self._json(_read_json(os.path.join(DATA_DIR, "applog.json"), {}).get("items") or [])
             if path == "/api/widget":
                 return self._json(get_widget())
             if path == "/app.apk":
@@ -2655,9 +2655,8 @@ class Handler(SimpleHTTPRequestHandler):
             t = self.rfile.read(n).decode("utf-8", "replace")[:12000] if 0 < n < 65536 else ""
             if t:
                 fp = os.path.join(DATA_DIR, "applog.json")
-                log = _read_json(fp, [])
-                log = (log if isinstance(log, list) else [])[-19:] + [{"at": time.time(), "text": t}]
-                _write_json(fp, log)
+                log = list(_read_json(fp, {}).get("items") or [])[-19:] + [{"at": time.time(), "text": t}]
+                _write_json(fp, {"items": log})
             return self._json({"ok": True})
         if path == "/api/bushome":
             # Mitt hus på busskartan (tryck länge på kartan på Nest Hub): bara en position
