@@ -311,6 +311,14 @@ def _key_new(kind):
     _write_json(os.path.join(DATA_DIR, "devicekeys.json"), d)
     return k
 
+# mapparna på NAS:en som telefonen kan välja mellan (qBittorrent sparar där)
+TORRENT_FOLDERS = [{"name": "Film", "path": "\\\\hddn\\Public\\Film"},
+                   {"name": "Serier", "path": "\\\\hddn\\Public\\Serier"}]
+
+def torrent_folders():
+    f = _read_json(os.path.join(DATA_DIR, "torrent-folders.json"), {}).get("folders")
+    return f if isinstance(f, list) and f else TORRENT_FOLDERS
+
 def torrent_queue():
     return list(_read_json(os.path.join(TORRENT_DIR, "queue.json"), {}).get("items") or [])
 
@@ -2398,7 +2406,7 @@ class Handler(SimpleHTTPRequestHandler):
                     out = []
                     for it in qq:
                         if it.get("state") == "new":
-                            o = {"id": it["id"], "name": it.get("name", ""), "magnet": it.get("magnet")}
+                            o = {"id": it["id"], "name": it.get("name", ""), "magnet": it.get("magnet"), "save_path": it.get("save_path") or ""}
                             if it.get("file"):
                                 try:
                                     with open(os.path.join(TORRENT_DIR, it["file"]), "rb") as f:
@@ -2412,6 +2420,7 @@ class Handler(SimpleHTTPRequestHandler):
                     return self._json({"error": "nej"}, 403)
                 seen = _read_json(os.path.join(DATA_DIR, "pc-seen.json"), {}).get("at", 0)
                 return self._json({"pc_online": time.time() - seen < 90, "pc_seen": seen,
+                                   "folders": [x.get("name") for x in torrent_folders()],
                                    "items": [{k: it.get(k) for k in ("id", "name", "state", "at", "done_at", "err")} for it in torrent_queue()[-10:]]})
             if path == "/api/applog":
                 if not self.authed():
@@ -2611,6 +2620,9 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json({"error": "fel format"}, 400)
             import secrets as _sec
             it = {"id": _sec.token_hex(6), "at": time.time(), "state": "new", "name": str(d.get("name") or "")[:200]}
+            for fo in torrent_folders():
+                if fo.get("name") == d.get("folder"):
+                    it["folder"] = fo["name"]; it["save_path"] = fo.get("path") or ""
             mag = str(d.get("magnet") or "")
             if mag.startswith("magnet:?"):
                 it["magnet"] = mag[:8000]

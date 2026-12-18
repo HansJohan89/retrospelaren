@@ -29,14 +29,18 @@ while ($true) {
             try {
                 $qb = Find-Qb
                 if (-not $qb) { throw "qBittorrent hittades inte på datorn" }
+                $qa = @("--skip-dialog=true")
+                # mappen som valdes i telefonen (t.ex. Film eller Serier på NAS:en)
+                if ($it.save_path) { $qa += ('"--save-path=' + $it.save_path + '"') }
                 if ($it.magnet) {
-                    Start-Process -FilePath $qb -ArgumentList @("--skip-dialog=true", ('"' + $it.magnet + '"'))
+                    $qa += ('"' + $it.magnet + '"')
                 } else {
                     $f = Join-Path $env:TEMP ("hemmet-" + $it.id + ".torrent")
                     [IO.File]::WriteAllBytes($f, [Convert]::FromBase64String($it.torrent))
-                    Start-Process -FilePath $qb -ArgumentList @("--skip-dialog=true", ('"' + $f + '"'))
+                    $qa += ('"' + $f + '"')
                 }
-                Log ("lade till: " + $it.name)
+                Start-Process -FilePath $qb -ArgumentList $qa
+                Log ("lade till: " + $it.name + $(if ($it.save_path) { " -> " + $it.save_path } else { "" }))
             } catch { $ok = $false; $err = $_.Exception.Message; Log ("fel: " + $err) }
             $body = @{ id = $it.id; ok = $ok; err = $err } | ConvertTo-Json -Compress
             Invoke-RestMethod -Uri "$base/api/torrent/done" -Method Post -Headers $hdr -ContentType "application/json; charset=utf-8" -Body ([Text.Encoding]::UTF8.GetBytes($body)) -TimeoutSec 25 | Out-Null

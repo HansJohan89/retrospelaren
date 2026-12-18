@@ -29,6 +29,7 @@ import java.nio.charset.StandardCharsets;
 public class TorrentActivity extends Activity {
     String magnet; byte[] torrent; String name = "";
     TextView title, sub, status, ok, cancel;
+    LinearLayout folders; String folder = "";
     final Handler h = new Handler(Looper.getMainLooper());
 
     @Override protected void onCreate(Bundle b) {
@@ -47,7 +48,11 @@ public class TorrentActivity extends Activity {
         title = tv("Ladda ner på datorn?", 20, getColor(R.color.w_text), true); card.addView(title);
         sub = tv(name.isEmpty() ? (magnet != null ? "Magnetlänk" : "Torrentfil") : name, 15, getColor(R.color.w_text), false);
         sub.setPadding(0, dp(10), 0, 0); sub.setMaxLines(4); card.addView(sub);
-        status = tv("Kollar om datorn är på…", 13, getColor(R.color.w_sub), false); status.setPadding(0, dp(8), 0, dp(16)); card.addView(status);
+        // mappen på NAS:en (Film / Serier); serier gissas från namnet, annars den man valde förra gången
+        folders = new LinearLayout(this); folders.setPadding(0, dp(14), 0, 0); card.addView(folders);
+        folder = looksLikeSeries(name) ? "Serier" : Hem.prefs(this).getString("torrentFolder", "Film");
+        showFolders(new String[]{"Film", "Serier"});
+        status = tv("Kollar om datorn är på…", 13, getColor(R.color.w_sub), false); status.setPadding(0, dp(10), 0, dp(16)); card.addView(status);
 
         LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.END);
         cancel = btn("Avbryt", false); cancel.setOnClickListener(v -> finish()); row.addView(cancel);
@@ -104,10 +109,34 @@ public class TorrentActivity extends Activity {
         } catch (Exception e) { return ""; }
     }
 
+    static boolean looksLikeSeries(String n) {
+        return n != null && n.matches("(?is).*(\\bS\\d{1,2}\\s?E\\d{1,3}\\b|\\bS\\d{1,2}\\b|season|säsong|\\b\\d{1,2}x\\d{2}\\b|complete.series).*");
+    }
+
+    void showFolders(String[] names) {
+        folders.removeAllViews();
+        boolean found = false; for (String n : names) if (n.equals(folder)) found = true;
+        if (!found && names.length > 0) folder = names[0];
+        for (String n : names) {
+            boolean on = n.equals(folder);
+            TextView c = tv(n, 15, getColor(on ? R.color.w_on_text : R.color.w_text), true);
+            c.setGravity(Gravity.CENTER); c.setPadding(dp(18), 0, dp(18), 0);
+            GradientDrawable d = new GradientDrawable(); d.setCornerRadius(dp(20)); d.setColor(getColor(on ? R.color.w_on_bg : R.color.w_cell)); c.setBackground(d);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(42), 1); lp.rightMargin = dp(8); c.setLayoutParams(lp);
+            c.setOnClickListener(v -> { folder = n; showFolders(names); });
+            folders.addView(c);
+        }
+    }
+
     void check() {
         try {
             JSONObject j = new JSONObject(req("GET", "/api/torrent/status", null));
             boolean on = j.optBoolean("pc_online");
+            org.json.JSONArray fs = j.optJSONArray("folders");
+            if (fs != null && fs.length() > 0) {
+                String[] names = new String[fs.length()]; for (int i = 0; i < names.length; i++) names[i] = fs.optString(i);
+                h.post(() -> showFolders(names));
+            }
             h.post(() -> status.setText(on ? "Datorn är på och tar emot." : "Datorn verkar vara avstängd. Nedladdningen startar när den slås på."));
         } catch (Exception e) {
             h.post(() -> status.setText(e.getMessage() != null && e.getMessage().contains("403") ? "Telefonen behöver kopplas ihop igen." : "Kunde inte nå servern just nu."));
@@ -131,11 +160,12 @@ public class TorrentActivity extends Activity {
         ok.setEnabled(false); ok.setAlpha(.5f); status.setText("Skickar…");
         new Thread(() -> {
             try {
-                JSONObject b = new JSONObject().put("name", name);
+                JSONObject b = new JSONObject().put("name", name).put("folder", folder);
+                Hem.prefs(this).edit().putString("torrentFolder", folder).apply();
                 if (magnet != null) b.put("magnet", magnet); else b.put("torrent", Base64.encodeToString(torrent, Base64.NO_WRAP));
                 JSONObject r = new JSONObject(req("POST", "/api/torrent", b.toString()));
                 boolean on = r.optBoolean("pc_online");
-                h.post(() -> { title.setText("Skickat ✓"); status.setText(on ? "Datorn börjar ladda ner inom några sekunder." : "Datorn är avstängd. Nedladdningen startar när den slås på."); });
+                h.post(() -> { title.setText("Skickat ✓"); status.setText((on ? "Datorn börjar ladda ner till " : "Datorn är avstängd. Nedladdningen till ") + folder + (on ? " inom några sekunder." : " startar när den slås på.")); });
                 h.postDelayed(this::finish, 2200);
             } catch (Exception e) {
                 h.post(() -> { status.setText("Det gick inte: " + e.getMessage()); ok.setEnabled(true); ok.setAlpha(1f); ok.setText("Försök igen"); });
