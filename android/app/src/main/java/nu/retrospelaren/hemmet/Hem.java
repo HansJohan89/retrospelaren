@@ -69,10 +69,15 @@ final class Hem {
 
     /** Hämta läget och rita om (ett nytt försök om nätet hackar). Körs i en bakgrundstråd. */
     static synchronized void fetch(Context c) {
-        JSONObject j = null;
+        JSONObject j = null; Exception last = null;
         for (int k = 0; k < 2 && j == null; k++) {
             try { j = new JSONObject(new String(get(BASE + "/api/widget", 7000), "UTF-8")); }
-            catch (Exception e) { try { Thread.sleep(800); } catch (InterruptedException ignored) {} }
+            catch (Exception e) { last = e; try { Thread.sleep(800); } catch (InterruptedException ignored) {} }
+        }
+        // varför det inte gick (högst en gång i timmen), så att felet syns på servern
+        if (j == null && last != null && System.currentTimeMillis() - prefs(c).getLong("errRep", 0) > 3600_000L) {
+            prefs(c).edit().putLong("errRep", System.currentTimeMillis()).apply();
+            report(last);
         }
         if (j != null) {
             store(c, j);
@@ -192,6 +197,11 @@ final class Hem {
         return PendingIntent.getBroadcast(c, (a.hashCode() * 31 + arg), i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
+    static PendingIntent dim(Context c, int room) {
+        Intent i = new Intent(c, DimActivity.class).putExtra("room", room).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        return PendingIntent.getActivity(c, 100 + room, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
     static PendingIntent open(Context c, String path, int code) {
         Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(BASE + path)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         return PendingIntent.getActivity(c, code, i, PendingIntent.FLAG_IMMUTABLE);
@@ -220,7 +230,7 @@ final class Hem {
         if (p.getBoolean("err", false)) return "●  ingen kontakt med servern · tryck här för att försöka igen";
         if (at == 0) return "hämtar…";
         long ago = System.currentTimeMillis() - at;
-        return "●  uppdaterad " + (ago < 90_000 ? "nyss" : hhmm(at)) + " · tryck på ett rum för att tända/släcka";
+        return "●  uppdaterad " + (ago < 90_000 ? "nyss" : hhmm(at)) + " · lampan tänder/släcker, rutan dimrar";
     }
 
     static RemoteViews rooms(Context c, JSONObject j) {
@@ -243,6 +253,7 @@ final class Hem {
                 style(v, i, false, R.drawable.i_star, R.drawable.circ);
                 v.setViewVisibility(BARS[i], View.GONE);
                 v.setOnClickPendingIntent(cell, act(c, "scene", 0));
+                v.setOnClickPendingIntent(ICONS[i], act(c, "scene", 0));
                 continue;
             }
             if (i >= n) { v.setViewVisibility(cell, View.INVISIBLE); continue; }
@@ -260,7 +271,9 @@ final class Hem {
             style(v, i, lit, lit ? R.drawable.i_bulb_on : R.drawable.i_bulb, lit ? R.drawable.circ_on : R.drawable.circ);
             v.setViewVisibility(BARS[i], lit && dim >= 0 ? View.VISIBLE : View.GONE);
             v.setProgressBar(BARS[i], 100, Math.max(4, dim), false);
-            v.setOnClickPendingIntent(cell, act(c, "room", i));
+            // lampikonen: tänd/släck; resten av rutan: reglaget för att dimra
+            v.setOnClickPendingIntent(ICONS[i], act(c, "room", i));
+            v.setOnClickPendingIntent(cell, rtot == 0 ? act(c, "ref", 0) : dim(c, i));
         }
         return v;
     }

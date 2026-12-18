@@ -17,6 +17,9 @@
             </intent-filter>
         </activity>
 
+        <!-- Tryck på ett rum i widgeten: reglaget för att dimra (ovanpå hemskärmen) -->
+        <activity android:name=".DimActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true" android:taskAffinity="" android:launchMode="singleInstance" android:noHistory="true" />
         <!-- Alla knappar i widgetarna går hit -->
         <receiver android:name=".Act" android:exported="false" />
         <!-- Hämtar läget: en gång i kvarten och strax efter knapptryck -->
