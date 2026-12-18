@@ -51,6 +51,12 @@ textarea:focus{outline:2px solid var(--a);border-color:transparent}
 .help li{margin:6px 0 0 18px}
 .bad{color:var(--bad)}
 .hide{display:none}
+.btn.big1{min-height:120px;font-size:22px;border-radius:30px;box-shadow:0 10px 30px rgba(240,166,58,.25)}
+.hint1{color:var(--m);font-size:14px;text-align:center;margin:10px 8px 14px}
+.chips.small .chip{min-height:40px;font-size:14px;border-radius:14px}
+.row.alt .btn{min-height:44px;font-size:14px}
+.bar{height:6px;border-radius:4px;background:var(--line);margin:7px 0 2px;overflow:hidden}.bar i{display:block;height:100%;background:var(--a)}
+.item{flex-direction:column;gap:2px}.item .top{display:flex;justify-content:space-between;gap:12px}
 </style>
 </head>
 <body>
@@ -59,23 +65,20 @@ textarea:focus{outline:2px solid var(--a);border-color:transparent}
 <div class="st"><span class="dot" id="dot"></span><span id="pc">Kollar datorn…</span></div>
 
 <div id="main" class="hide">
-  <div class="card">
-    <div class="lbl">Magnetlänk eller torrentfil</div>
+  <button class="btn pri big1" id="go">Klistra in och skicka</button>
+  <div class="hint1">Kopiera en magnetlänk och tryck på knappen. Film eller serie väljs av sig själv.</div>
+  <div class="chips small" id="chips"></div>
+  <div class="row alt">
+    <button class="btn" id="pick">Välj .torrent-fil</button>
+    <button class="btn" id="manual">Skriv in själv</button>
+    <input type="file" id="file" class="file" accept=".torrent,application/x-bittorrent">
+  </div>
+  <div class="card hide" id="mcard" style="margin-top:12px">
     <textarea id="mag" placeholder="Klistra in en magnetlänk (magnet:?xt=…)" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
-    <div class="row">
-      <button class="btn" id="paste">Klistra in</button>
-      <button class="btn" id="pick">Välj .torrent-fil</button>
-      <input type="file" id="file" class="file" accept=".torrent,application/x-bittorrent">
-    </div>
-    <div class="picked hide" id="picked"></div>
+    <button class="btn pri" id="send" style="margin-top:10px">Skicka</button>
   </div>
-  <div class="card">
-    <div class="lbl">Vart?</div>
-    <div class="chips" id="chips"></div>
-  </div>
-  <button class="btn pri" id="send">Skicka</button>
-  <div class="card" style="margin-top:14px">
-    <div class="lbl">Du har skickat</div>
+  <div class="card" style="margin-top:16px">
+    <div class="lbl">Det du skickat</div>
     <div id="mine"><div class="help">Inget än.</div></div>
   </div>
   <div class="card">
@@ -89,10 +92,10 @@ textarea:focus{outline:2px solid var(--a);border-color:transparent}
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-let FOLDERS = ["Film", "Serier"], folder = "", torrentB64 = "", torrentName = "", userPicked = false;
-try { folder = localStorage.getItem("plexFolder") || ""; } catch(e){}
+let FOLDERS = ["Film", "Serier"], folder = "Auto", torrentB64 = "", torrentName = "";
+try { folder = localStorage.getItem("plexFolder2") || "Auto"; } catch(e){}
 
-function toast(t){ const m = $("#msg"); m.textContent = t; m.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => m.classList.remove("show"), 3200); }
+function toast(t){ const m = $("#msg"); m.textContent = t; m.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => m.classList.remove("show"), 3500); }
 async function api(path, opt = {}){
   const r = await fetch(path, Object.assign({ cache: "no-store" }, opt, { headers: Object.assign({ "X-Guest-Key": KEY }, opt.headers || {}) }));
   const j = await r.json().catch(() => ({}));
@@ -101,43 +104,64 @@ async function api(path, opt = {}){
 }
 const isSeries = n => /\bS\d{1,2}\s?E\d{1,3}\b|\bS\d{1,2}\b|season|säsong|\b\d{1,2}x\d{2}\b|complete.series/i.test(n || "");
 function nameOf(m){ const x = /[?&]dn=([^&]+)/.exec(m || ""); try { return x ? decodeURIComponent(x[1].replace(/\+/g, " ")) : ""; } catch(e){ return ""; } }
-function guess(){ if (userPicked) return; const n = torrentName || nameOf($("#mag").value); if (isSeries(n)) folder = "Serier"; chips(); }
+const findMag = t => (/magnet:\?[^\s"'<>]+/i.exec(t || "") || [])[0] || "";
+function target(name){ if (folder !== "Auto" && FOLDERS.includes(folder)) return folder; return isSeries(name) && FOLDERS.includes("Serier") ? "Serier" : FOLDERS.includes("Film") ? "Film" : FOLDERS[0]; }
 function chips(){
-  if (!FOLDERS.includes(folder)) folder = FOLDERS[0];
-  $("#chips").innerHTML = FOLDERS.map(f => `<button class="chip${f === folder ? " on" : ""}" data-f="${esc(f)}">${esc(f)}</button>`).join("");
-  $("#chips").querySelectorAll(".chip").forEach(b => b.onclick = () => { folder = b.dataset.f; userPicked = true; chips(); });
+  const all = ["Auto"].concat(FOLDERS);
+  if (!all.includes(folder)) folder = "Auto";
+  $("#chips").innerHTML = all.map(f => `<button class="chip${f === folder ? " on" : ""}" data-f="${esc(f)}">${f === "Auto" ? "Välj själv" : esc(f)}</button>`).join("");
+  $("#chips").querySelectorAll(".chip").forEach(b => b.onclick = () => { folder = b.dataset.f; try { localStorage.setItem("plexFolder2", folder); } catch(e){} chips(); });
 }
-const ST = { new: ["Väntar på datorn", ""], added: ["Laddas ner", "ok"], error: ["Gick inte", "bad"] };
+function eta(e){ if (!e || e >= 8640000) return ""; const h = Math.floor(e / 3600), m = Math.round((e % 3600) / 60); return h ? h + " h " + m + " min kvar" : m + " min kvar"; }
+function item(it){
+  const p = it.progress != null ? Math.round(it.progress * 100) : null;
+  const done = p === 100 || /UP$/i.test(it.dl_state || "");
+  const st = it.state === "new" ? ["Väntar på datorn", ""] : it.state === "error" ? ["Gick inte", "bad"] : done ? ["Klar ✓", "ok"] : [p != null ? p + " %" : "Startar", ""];
+  return `<div class="item"><div class="top"><span class="n">${esc(it.name || "Utan namn")}</span><span class="s ${st[1]}">${esc(st[0])}</span></div>
+    ${p != null && !done && it.state === "added" ? `<div class="bar"><i style="width:${p}%"></i></div>` : ""}
+    <div class="help" style="font-size:12.5px">${esc([it.folder, !done ? eta(it.eta) : ""].filter(Boolean).join(" · "))}</div></div>`;
+}
 async function load(){
   if (!KEY){ $("#hej").textContent = ""; $("#nokey").classList.remove("hide"); $(".st").classList.add("hide"); return; }
   try {
     const j = await api("/api/guest/me");
-    $("#hej").textContent = "Hej " + j.name + "! Det du skickar laddas ner till Plex.";
+    $("#hej").textContent = "Hej " + j.name + "! Det du skickar hamnar i Plex.";
     $("#main").classList.remove("hide");
     $("#dot").classList.toggle("on", !!j.pc_online);
     $("#pc").textContent = j.pc_online ? "Datorn är på och tar emot" : "Datorn är avstängd – det laddas ner när den slås på";
     if (j.folders && j.folders.length) FOLDERS = j.folders;
     chips();
-    $("#mine").innerHTML = (j.mine || []).length ? j.mine.map(it => { const s = ST[it.state] || [it.state, ""];
-      return `<div class="item"><span class="n">${esc(it.name || "Utan namn")}</span><span class="s ${s[1]}">${esc(s[0])}${it.folder ? " · " + esc(it.folder) : ""}</span></div>`; }).join("") : `<div class="help">Inget än.</div>`;
+    $("#mine").innerHTML = (j.mine || []).length ? j.mine.map(item).join("") : `<div class="help">Inget än.</div>`;
   } catch(e){
     $("#hej").textContent = ""; $(".st").classList.add("hide"); $("#main").classList.add("hide"); $("#nokey").classList.remove("hide");
   }
 }
-
-// delat till sidan (Android: Dela → Till Plex) eller öppnat med en länk i adressen
-(function(){
-  const u = new URL(location.href), txt = [u.searchParams.get("text"), u.searchParams.get("url"), u.searchParams.get("title")].filter(Boolean).join(" ");
-  const m = /magnet:\?[^\s"'<>]+/i.exec(txt);
-  if (m) $("#mag").value = m[0];
-})();
-
-$("#paste").onclick = async () => {
-  try { const t = await navigator.clipboard.readText(); const m = /magnet:\?[^\s"'<>]+/i.exec(t || "");
-    if (m){ $("#mag").value = m[0]; guess(); } else toast("Ingen magnetlänk i urklippet"); }
-  catch(e){ $("#mag").focus(); toast("Håll inne i rutan och välj Klistra in"); }
+let busy = false;
+async function sendIt(o){
+  if (busy) return; busy = true;
+  const go = $("#go"); go.disabled = true; go.textContent = "Skickar…";
+  try {
+    const name = o.torrent ? o.name : nameOf(o.magnet), to = target(name);
+    const body = { folder: to, name };
+    if (o.torrent) body.torrent = o.torrent; else body.magnet = o.magnet;
+    const j = await api("/api/guest/torrent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    toast((j.pc_online ? "Skickat till " : "Skickat – laddas ner när datorn slås på · ") + to + (name ? ": " + name : ""));
+    $("#mag").value = ""; $("#mcard").classList.add("hide"); torrentB64 = ""; $("#file").value = "";
+    if (/[?&](text|url)=/.test(location.search)) history.replaceState(null, "", "/skicka?k=" + encodeURIComponent(KEY));
+    load();
+  } catch(e){ toast("Det gick inte: " + e.message); }
+  busy = false; go.disabled = false; go.textContent = "Klistra in och skicka";
+}
+$("#go").onclick = async () => {
+  let t = "";
+  try { t = await navigator.clipboard.readText(); } catch(e){}
+  const m = findMag(t);
+  if (m) return sendIt({ magnet: m });
+  $("#mcard").classList.remove("hide"); $("#mag").focus();
+  toast(t ? "Urklippet innehåller ingen magnetlänk" : "Klistra in länken i rutan och tryck Skicka");
 };
-$("#mag").addEventListener("input", () => { torrentB64 = ""; $("#picked").classList.add("hide"); guess(); });
+$("#manual").onclick = () => { $("#mcard").classList.toggle("hide"); if (!$("#mcard").classList.contains("hide")) $("#mag").focus(); };
+$("#send").onclick = () => { const m = findMag($("#mag").value); if (!m) return toast("Det där är ingen magnetlänk"); sendIt({ magnet: m }); };
 $("#pick").onclick = () => $("#file").click();
 $("#file").onchange = () => {
   const f = $("#file").files[0]; if (!f) return;
@@ -147,36 +171,27 @@ $("#file").onchange = () => {
     const b = new Uint8Array(r.result);
     if (b[0] !== 100) return toast("Det där är ingen torrentfil");   // börjar med "d"
     let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
-    torrentB64 = btoa(s);
     const i = s.indexOf("4:name"), c = s.indexOf(":", i + 6);
-    torrentName = i >= 0 ? (() => { try { return decodeURIComponent(escape(s.substr(c + 1, parseInt(s.slice(i + 6, c))))); } catch(e){ return f.name; } })() : f.name.replace(/\.torrent$/i, "");
-    $("#mag").value = ""; $("#picked").textContent = "Vald fil: " + torrentName; $("#picked").classList.remove("hide"); guess();
+    let name = f.name.replace(/\.torrent$/i, "");
+    if (i >= 0) try { name = decodeURIComponent(escape(s.substr(c + 1, parseInt(s.slice(i + 6, c))))); } catch(e){}
+    sendIt({ torrent: btoa(s), name });
   };
   r.readAsArrayBuffer(f);
 };
-$("#send").onclick = async () => {
-  const mag = ($("#mag").value || "").trim();
-  if (!torrentB64 && !/^magnet:\?/i.test(mag)) return toast("Klistra in en magnetlänk eller välj en fil först");
-  const btn = $("#send"); btn.disabled = true; btn.textContent = "Skickar…";
-  try {
-    const body = { folder, name: torrentB64 ? torrentName : nameOf(mag) };
-    if (torrentB64) body.torrent = torrentB64; else body.magnet = mag;
-    const j = await api("/api/guest/torrent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    try { localStorage.setItem("plexFolder", folder); } catch(e){}
-    toast(j.pc_online ? "Skickat! Det laddas ner till " + folder + "." : "Skickat! Laddas ner när datorn slås på.");
-    $("#mag").value = ""; torrentB64 = ""; torrentName = ""; userPicked = false; $("#picked").classList.add("hide"); $("#file").value = "";
-    if (location.search.includes("text=") || location.search.includes("url=")) history.replaceState(null, "", "/skicka?k=" + encodeURIComponent(KEY));
-    load();
-  } catch(e){ toast("Det gick inte: " + e.message); }
-  btn.disabled = false; btn.textContent = "Skicka";
-};
+
+// delat till sidan (Android: håll inne på länken → Dela länk → Till Plex): skickas direkt
+(function(){
+  const u = new URL(location.href), txt = [u.searchParams.get("text"), u.searchParams.get("url"), u.searchParams.get("title")].filter(Boolean).join(" ");
+  const m = findMag(txt);
+  if (m) window.SHARED = m;
+})();
 
 const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent);
 $("#howto").innerHTML = ios
-  ? `<ol><li>Tryck på <b>Dela</b> (rutan med pilen) i Safari.</li><li>Välj <b>Lägg till på hemskärmen</b>.</li><li>Kopiera en magnetlänk, öppna <b>Till Plex</b> och tryck <b>Klistra in</b>.</li></ol>`
-  : `<ol><li>Tryck på menyn <b>⋮</b> i Chrome och välj <b>Lägg till på startskärmen</b> (Installera).</li><li>Sedan kan du hålla inne på en magnetlänk, välja <b>Dela länk</b> och välja <b>Till Plex</b>.</li><li>Eller kopiera länken och tryck <b>Klistra in</b> här.</li></ol>`;
-load();
-setInterval(() => { if (!document.hidden) load(); }, 20000);
+  ? `<ol><li>Tryck på <b>Dela</b> (rutan med pilen) i Safari.</li><li>Välj <b>Lägg till på hemskärmen</b>.</li><li>Kopiera en magnetlänk, öppna <b>Till Plex</b> och tryck på den stora knappen (tryck <b>Klistra in</b> om iPhone frågar).</li></ol>`
+  : `<ol><li>Tryck på menyn <b>⋮</b> i Chrome och välj <b>Lägg till på startskärmen</b> (Installera).</li><li>Sedan: håll inne på en magnetlänk, välj <b>Dela länk</b> och <b>Till Plex</b> – den skickas direkt.</li><li>Eller kopiera länken och tryck på den stora knappen här.</li></ol>`;
+load().then(() => { if (window.SHARED && KEY) sendIt({ magnet: window.SHARED }); });
+setInterval(() => { if (!document.hidden) load(); }, 8000);
 </script>
 </body>
 </html>

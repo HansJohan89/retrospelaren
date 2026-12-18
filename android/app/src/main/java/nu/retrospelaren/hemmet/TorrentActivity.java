@@ -63,6 +63,8 @@ public class TorrentActivity extends Activity {
 
         if (magnet == null && torrent == null) { title.setText("Ingen torrent"); sub.setText("Länken kunde inte läsas."); status.setText(""); ok.setEnabled(false); ok.setAlpha(.4f); return; }
         if (key().isEmpty()) { needPair(); return; }
+        // delad till appen (Dela → Hemmet): skickas direkt, mappen väljs av sig själv
+        if (Intent.ACTION_SEND.equals(in.getAction())) { title.setText("Skickar till datorn…"); send(); return; }
         new Thread(this::check).start();
     }
 
