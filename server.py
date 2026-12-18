@@ -2329,6 +2329,10 @@ class Handler(SimpleHTTPRequestHandler):
                     return self._json(r)
                 except Exception as e:
                     return self._json({"active": False, "why": "fel: %s" % e})
+            if path == "/api/applog":
+                if not self.authed():
+                    return self._json({"error": "logga in"}, 401)
+                return self._json(_read_json(os.path.join(DATA_DIR, "applog.json"), []))
             if path == "/api/widget":
                 return self._json(get_widget())
             if path == "/app.apk":
@@ -2498,6 +2502,16 @@ class Handler(SimpleHTTPRequestHandler):
             except Exception as e:
                 code, data = 502, {"error": str(e)}
             return self._json({"status": code, "data": data})
+        if path == "/api/applog":
+            # Telefonappen skickar sina krascher hit (felsökning); bara text, högst 20 sparas
+            n = int(self.headers.get("Content-Length") or 0)
+            t = self.rfile.read(n).decode("utf-8", "replace")[:12000] if 0 < n < 65536 else ""
+            if t:
+                fp = os.path.join(DATA_DIR, "applog.json")
+                log = _read_json(fp, [])
+                log = (log if isinstance(log, list) else [])[-19:] + [{"at": time.time(), "text": t}]
+                _write_json(fp, log)
+            return self._json({"ok": True})
         if path == "/api/bushome":
             # Mitt hus på busskartan (tryck länge på kartan på Nest Hub): bara en position
             n = int(self.headers.get("Content-Length") or 0)

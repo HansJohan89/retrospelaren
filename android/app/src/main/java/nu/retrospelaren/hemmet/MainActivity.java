@@ -37,7 +37,7 @@ public class MainActivity extends Activity {
         l.addView(o);
         ScrollView s = new ScrollView(this); s.setBackgroundColor(bg); s.addView(l);
         setContentView(s);
-        new Thread(() -> { Hem.fetch(getApplicationContext()); runOnUiThread(this::fillScenes); }).start();
+        new Thread(() -> { try { Hem.fetch(getApplicationContext()); runOnUiThread(this::fillScenes); } catch (Throwable e) { Hem.report(e); } }).start();
     }
 
     LinearLayout scenes;

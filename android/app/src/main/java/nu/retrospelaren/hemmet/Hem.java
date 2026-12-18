@@ -78,7 +78,7 @@ final class Hem {
             store(c, j);
             prefs(c).edit().putBoolean("err", false).putLong("okAt", System.currentTimeMillis()).apply();
             art(c, musicNow(c, j).optString("art"));
-            busJob(c, j);
+            try { busJob(c, j); } catch (Throwable e) { report(e); }
         } else {
             prefs(c).edit().putBoolean("err", true).apply();
         }
@@ -112,8 +112,19 @@ final class Hem {
         } catch (Exception ignored) {}
     }
 
+    /** Ett fel som inte ska krascha appen: skicka det till servern så att det kan rättas. */
+    static void report(Throwable e) {
+        java.io.StringWriter sw = new java.io.StringWriter(); e.printStackTrace(new java.io.PrintWriter(sw));
+        final String t = "Hemmet (fångat fel) · Android " + android.os.Build.VERSION.RELEASE + "\n" + sw;
+        new Thread(() -> App.post(t)).start();
+    }
+
     // ---------- jobben ----------
     static void schedule(Context c) {
+        try { schedule0(c); } catch (Throwable e) { report(e); }
+    }
+
+    static void schedule0(Context c) {
         JobScheduler js = c.getSystemService(JobScheduler.class);
         if (js.getPendingJob(JOB_PERIODIC) != null) return;
         js.schedule(new JobInfo.Builder(JOB_PERIODIC, new ComponentName(c, RefreshJob.class))
@@ -122,6 +133,10 @@ final class Hem {
 
     /** Hämta läget om en stund (efter ett knapptryck: hubben har då hunnit läsa av lamporna). */
     static void soon(Context c, int id, long ms) {
+        try { soon0(c, id, ms); } catch (Throwable e) { report(e); }
+    }
+
+    static void soon0(Context c, int id, long ms) {
         JobScheduler js = c.getSystemService(JobScheduler.class);
         js.schedule(new JobInfo.Builder(id, new ComponentName(c, RefreshJob.class))
                 .setMinimumLatency(ms).setOverrideDeadline(ms + 4000).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).build());
@@ -184,6 +199,10 @@ final class Hem {
 
     // ---------- rita ----------
     static void updateAll(Context c) {
+        try { draw(c); } catch (Throwable e) { report(e); }
+    }
+
+    static void draw(Context c) {
         AppWidgetManager wm = AppWidgetManager.getInstance(c);
         JSONObject j = cached(c);
         for (int id : wm.getAppWidgetIds(new ComponentName(c, RoomsWidget.class))) wm.updateAppWidget(id, rooms(c, j));

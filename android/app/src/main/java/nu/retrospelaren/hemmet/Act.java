@@ -15,7 +15,7 @@ public class Act extends BroadcastReceiver {
         final int arg = in.getIntExtra("arg", 0);
         final PendingResult pr = goAsync();
         new Thread(() -> {
-            try { run(c, a, arg); } catch (Exception ignored) {} finally { pr.finish(); }
+            try { run(c, a, arg); } catch (Throwable e) { Hem.report(e); } finally { pr.finish(); }
         }).start();
     }
 

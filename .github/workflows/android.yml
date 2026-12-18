@@ -61,3 +61,40 @@ jobs:
           gh release view hemmet-app >/dev/null 2>&1 || gh release create hemmet-app --title "Hemmet (telefonappen)" --notes "Widgetar för Pixel. Installera: öppna https://retrospelaren-production.up.railway.app/app.apk på telefonen."
           gh release upload hemmet-app hemmet.apk --clobber
           gh release edit hemmet-app --notes "Version 1.${{ github.run_number }} · byggd $(date -u +%F' '%H:%M) UTC. Installera: öppna https://retrospelaren-production.up.railway.app/app.apk på telefonen."
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: hemmet.apk }
+
+  # Provkör appen i en Android-emulator: starta appen och widgetarnas uppdatering, och visa eventuella krascher
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: apk }
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install -r hemmet.apk
+            adb logcat -c
+            adb shell am start -W -n nu.retrospelaren.hemmet/.MainActivity
+            sleep 12
+            for w in RoomsWidget MusicWidget LampsWidget BusWidget; do adb shell am broadcast -a android.appwidget.action.APPWIDGET_UPDATE -n nu.retrospelaren.hemmet/.$w --eia appWidgetIds 1; done
+            sleep 8
+            adb shell cmd jobscheduler run -f nu.retrospelaren.hemmet 2 || true
+            sleep 8
+            adb exec-out screencap -p > app.png
+            adb logcat -d > logcat.txt
+            echo "----- KRASCHER -----"
+            grep -A40 "FATAL EXCEPTION" logcat.txt || echo "inga krascher"
+            grep -iE "hemmet|RemoteViews|appwidget" logcat.txt | grep -iE "error|exception|fail" | head -40 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: test, path: "logcat.txt\napp.png" }
