@@ -179,12 +179,18 @@ class Lights:
             return None
         if self.gateway is None:
             self.gateway = Gateway()
+        # Har den snabba anslutningen fallit bort (t.ex. när gatewayen inte svarade en stund) provas den
+        # igen efter två minuter, så att det inte fastnar i det långsamma läget (en lampa i taget).
+        if (self.session_off and self.session is None and (self.cfg.get("transport") or "auto") != "coap-client"
+                and time.time() - getattr(self, "session_fail_at", 0) > 120):
+            self.session_off = False
         if not self.session_off and self.session is None:
             try:
                 self.session = _OpenSession(self.cfg["host"], self.cfg["identity"], self.cfg["psk"])
                 self.log("Trådfri: öppen anslutning till gatewayen (snabba kommandon).")
             except Exception as e:
                 self.session_off = True
+                self.session_fail_at = time.time()
                 self.log("Trådfri: ingen öppen anslutning (%s: %s). Använder coap-client i stället, lite långsammare." % (type(e).__name__, e))
         if self.api is None and shutil.which("coap-client"):
             try:
@@ -205,9 +211,10 @@ class Lights:
                 self.log("Trådfri: den öppna anslutningen svarade inte (%s: %s)" % (type(e).__name__, e or "ingen förklaring"))
                 if self.api is not None and not getattr(self, "session_ok", False):
                     # har aldrig fungerat här: vänta inte ut fler försök, använd coap-client direkt
-                    self.log("Trådfri: använder coap-client i stället (långsammare, men fungerar).")
+                    self.log("Trådfri: använder coap-client i stället en stund (långsammare, men fungerar).")
                     self.session.close()
                     self.session, self.session_off = None, True
+                    self.session_fail_at = time.time()
                     return self.api(command)
                 if self.api is None and self.session_fails < 3:
                     # ingen coap-client att falla tillbaka på: koppla upp på nytt och försök en gång till
@@ -220,9 +227,10 @@ class Lights:
                     except Exception as e2:
                         self.log("Trådfri: inte heller efter ny uppkoppling (%s: %s)" % (type(e2).__name__, e2 or "ingen förklaring"))
                 if self.session_fails >= 3:
-                    self.log("Trådfri: den öppna anslutningen har misslyckats tre gånger i rad (%s). Går över till coap-client." % e)
+                    self.log("Trådfri: den öppna anslutningen har misslyckats tre gånger i rad (%s). Går över till coap-client en stund." % e)
                     self.session.close()
                     self.session, self.session_off = None, True
+                    self.session_fail_at = time.time()
                 if self.api is None:
                     raise
         if self.api is None:
