@@ -585,25 +585,35 @@ class Hub:
         """Kör en egen scen (lampor, Trådfri-scener, musik, skärmen, och tidslinjen om den har en)."""
         self.timeline.start(scene_id)
 
-    def _lamps_soon(self, delay=2.5):
-        """Läs av lamporna strax efter en ändring, så att appen, Nest Hub och Hemmet visar det riktiga läget
-        (flera ändringar i rad, t.ex. när man drar i ett reglage, blir en avläsning)."""
+    # Varje avläsning är ett anrop per lampa till Trådfri-gatewayen, och den klarar inte för många
+    # (den slutar svara helt). Därför: högst en avläsning var tredje minut efter ändringar, och annars en
+    # gång i kvarten. Förut lästes alla lampor av varje minut, och då slutade gatewayen till slut att svara.
+    LAMPS_MIN_GAP = 180
+    LAMPS_EVERY = 900
+
+    def _lamps_soon(self, delay=4):
+        """Läs av lamporna en stund efter en ändring (flera ändringar i rad blir en avläsning)."""
         t = getattr(self, "_lamps_t", None)
         if t is not None:
             t.cancel()
-        self._lamps_t = threading.Timer(delay, self._lamps_read)
+        gap = self.LAMPS_MIN_GAP - (time.time() - getattr(self, "_lamps_last", 0))
+        self._lamps_t = threading.Timer(max(delay, gap), self._lamps_read)
         self._lamps_t.daemon = True
         self._lamps_t.start()
 
     def _lamps_loop(self):
-        """Lampornas läge en gång i minuten, även när ingen har appen öppen (ändras de med strömbrytare,
+        """Lampornas läge en gång i kvarten, även när ingen har appen öppen (ändras de med strömbrytare,
         Trådfri-appen eller en fjärrkontroll syns det ändå)."""
-        time.sleep(30)
+        time.sleep(60)
         while True:
-            self._lamps_read()
+            if time.time() - getattr(self, "_lamps_last", 0) >= self.LAMPS_EVERY - 5:
+                self._lamps_read()
             time.sleep(60)
 
     def _lamps_read(self):
+        if time.time() - getattr(self, "_lamps_last", 0) < 120:
+            return                                   # nyss avläst (t.ex. av appen): skona gatewayen
+        self._lamps_last = time.time()
         try:
             d = {"states": self.lights.read_lamps(), "speakers": self.sonos.zone_names()}
             try:
