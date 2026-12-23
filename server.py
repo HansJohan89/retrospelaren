@@ -333,9 +333,9 @@ def torrent_add(d, by):
     for fo in torrent_folders():
         if fo.get("name") == d.get("folder"):
             it["folder"] = fo["name"]; it["save_path"] = fo.get("path") or ""
-    mag = str(d.get("magnet") or "")
-    if mag.startswith("magnet:?"):
-        it["magnet"] = mag[:8000]
+    mag = str(d.get("magnet") or d.get("url") or "")
+    if mag.startswith("magnet:?") or mag.startswith("http://") or mag.startswith("https://"):
+        it["magnet"] = mag[:8000]           # magnetlänk eller adress till en .torrent-fil (från sökningen)
     elif d.get("torrent"):
         try:
             raw = base64.b64decode(d["torrent"])
@@ -365,6 +365,22 @@ def guest_by_key(k):
         if k and hmac.compare_digest(str(g.get("key")), str(k)):
             return g
     return None
+
+# ---------- sökning via qBittorrents egen sökfunktion (tilläggen väljer Mikael själv i qBittorrent) ----------
+SEARCHES = {}                     # id -> {"q", "by", "at", "state": new|running|done, "results", "err"}
+SEARCH_LOCK = threading.Lock()
+
+def search_new(q, by):
+    import secrets as _sec
+    with SEARCH_LOCK:
+        for k in [k for k, v in SEARCHES.items() if time.time() - v["at"] > 900]:
+            SEARCHES.pop(k, None)
+        recent = [v for v in SEARCHES.values() if v["by"] == by and time.time() - v["at"] < 3600]
+        if by != "Mikael" and len(recent) >= 30:
+            return None, "max 30 sökningar i timmen"
+        sid = _sec.token_hex(5)
+        SEARCHES[sid] = {"q": q[:120], "by": by, "at": time.time(), "state": "new", "results": [], "err": ""}
+    return sid, None
 
 ITEM_KEYS = ("id", "name", "state", "at", "done_at", "err", "folder", "by", "progress", "eta", "speed", "dl_state", "size")
 
@@ -2479,6 +2495,18 @@ class Handler(SimpleHTTPRequestHandler):
                     return self._json({"error": "logga in"}, 401)
                 st = torrent_status()
                 return self._json({"guests": guests(), "recent": st["items"], "pc_online": st["pc_online"], "qb": st["qb"], "slow": st["slow"]})
+            if path == "/api/search":
+                g = guest_by_key(self.headers.get("X-Guest-Key"))
+                if not (g or self.authed() or _key_ok("phone", self.headers.get("X-Hemmet-Key"))):
+                    return self._json({"error": "nej"}, 403)
+                v = SEARCHES.get((q.get("id") or [""])[0])
+                if not v:
+                    return self._json({"error": "sökningen finns inte"}, 404)
+                if v["state"] == "running" and time.time() - v.get("started", v["at"]) > 60:
+                    v.update(state="done", err="datorn svarade inte")
+                if v["state"] == "new" and time.time() - v["at"] > 30 and not pc_online():
+                    v.update(state="done", err="datorn är avstängd")
+                return self._json({"state": v["state"], "results": v["results"], "err": v["err"], "q": v["q"]})
             if path == "/api/torrent/next":
                 # datorn hämtar det som väntar (och säger samtidigt att den lever)
                 if not _key_ok("pc", self.headers.get("X-Hemmet-Key") or q.get("key", [""])[0]):
@@ -2501,7 +2529,15 @@ class Handler(SimpleHTTPRequestHandler):
                                 except Exception:
                                     continue
                             out.append(o)
-                return self._json({"items": out, "cmds": [c for c in cmds if time.time() - c.get("at", 0) < 600]})
+                with SEARCH_LOCK:
+                    srch = []
+                    for sid, v in SEARCHES.items():
+                        if v["state"] == "new":
+                            v["state"] = "running"; v["started"] = time.time()
+                            srch.append({"id": sid, "q": v["q"]})
+                    hurry = any(v["state"] == "running" or time.time() - v["at"] < 60 for v in SEARCHES.values())
+                return self._json({"items": out, "cmds": [c for c in cmds if time.time() - c.get("at", 0) < 600],
+                                   "searches": srch, "hurry": hurry})
             if path == "/api/torrent/status":
                 if not (self.authed() or _key_ok("phone", self.headers.get("X-Hemmet-Key"))):
                     return self._json({"error": "nej"}, 403)
@@ -2782,6 +2818,46 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json({"error": "okänt"}, 400)
             pc_cmd(d["cmd"])
             return self._json({"ok": True, "pc_online": pc_online()})
+        if path == "/api/search":
+            g = guest_by_key(self.headers.get("X-Guest-Key"))
+            if not (g or self.authed() or _key_ok("phone", self.headers.get("X-Hemmet-Key"))):
+                return self._json({"error": "nej"}, 403)
+            n = int(self.headers.get("Content-Length") or 0)
+            d = json.loads(self.rfile.read(n) or b"{}") if 0 < n < 2000 else {}
+            qq = str(d.get("q") or "").strip()
+            if len(qq) < 2:
+                return self._json({"error": "skriv minst två tecken"}, 400)
+            sid, err = search_new(qq, g["name"] if g else "Mikael")
+            if err:
+                return self._json({"error": err}, 429)
+            return self._json({"id": sid, "pc_online": pc_online()})
+        if path == "/api/torrent/web":
+            # Mikael i appen (inloggad): lägg till från sökningen
+            if not self.authed():
+                return self._json({"error": "logga in"}, 401)
+            n = int(self.headers.get("Content-Length") or 0)
+            d = json.loads(self.rfile.read(n) or b"{}") if 0 < n < 20000 else {}
+            it, err = torrent_add(d, "Mikael")
+            if err:
+                return self._json({"error": err}, 400)
+            return self._json({"ok": True, "id": it["id"], "pc_online": pc_online()})
+        if path == "/api/search/result":
+            # från datorn: {"id", "results": [...], "err"}
+            if not _key_ok("pc", self.headers.get("X-Hemmet-Key")):
+                return self._json({"error": "nej"}, 403)
+            n = int(self.headers.get("Content-Length") or 0)
+            d = json.loads(self.rfile.read(n) or b"{}") if 0 < n < 2_000_000 else {}
+            with SEARCH_LOCK:
+                v = SEARCHES.get(str(d.get("id")))
+                if v:
+                    res = []
+                    for r in (d.get("results") or [])[:60]:
+                        if isinstance(r, dict) and r.get("link"):
+                            res.append({"name": str(r.get("name") or "")[:200], "size": int(r.get("size") or 0),
+                                        "seeds": int(r.get("seeds") or 0), "site": str(r.get("site") or "")[:60],
+                                        "link": str(r.get("link"))[:4000]})
+                    v.update(state="done", results=res, err=str(d.get("err") or "")[:200])
+            return self._json({"ok": True})
         if path == "/api/torrent/done":
             # från datorn: {"id": "...", "ok": true/false, "err": "..."}
             if not _key_ok("pc", self.headers.get("X-Hemmet-Key")):

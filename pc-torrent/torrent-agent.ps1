@@ -158,6 +158,38 @@ function Add-Torrent($it) {
     if ($code -ne "200") { throw ("qBittorrent tog inte emot den (" + $code + ")") }
 }
 
+# Sökning med qBittorrents egen sökfunktion (de sök-tillägg som är installerade och påslagna i qBittorrent)
+function Do-Search($sr) {
+    $res = @(); $err = ""
+    try {
+        if (-not (Start-Qb)) { throw "qBittorrent svarar inte" }
+        $body = "pattern=" + [uri]::EscapeDataString($sr.q) + "&plugins=enabled&category=all"
+        $st = Invoke-RestMethod -Uri ((Api) + "/search/start") -Method Post -Body $body -ContentType "application/x-www-form-urlencoded" -TimeoutSec 10
+        $sid = $st.id
+        for ($i = 0; $i -lt 40; $i++) {
+            Start-Sleep -Milliseconds 700
+            $s2 = Invoke-RestMethod -Uri ((Api) + "/search/status?id=" + $sid) -TimeoutSec 6
+            $one = @($s2)[0]
+            if ($one.status -eq "Stopped") { break }
+            if ($i -ge 14 -and [int]$one.total -ge 40) { break }      # tillräckligt många träffar
+        }
+        $r = Invoke-RestMethod -Uri ((Api) + "/search/results?id=" + $sid + "&limit=200") -TimeoutSec 10
+        try { Invoke-WebRequest -Uri ((Api) + "/search/delete") -Method Post -Body ("id=" + $sid) -ContentType "application/x-www-form-urlencoded" -UseBasicParsing -TimeoutSec 5 | Out-Null } catch {}
+        foreach ($x in $r.results) {
+            $site = ""; try { $site = ([uri]$x.siteUrl).Host } catch {}
+            $res += @{ name = $x.fileName; size = $x.fileSize; seeds = $x.nbSeeders; site = $site; link = $x.fileUrl }
+        }
+        $res = @($res | Sort-Object -Property @{ Expression = { [int]$_.seeds }; Descending = $true } | Select-Object -First 60)
+        if (-not $res.Count) {
+            $pl = @(Invoke-RestMethod -Uri ((Api) + "/search/plugins") -TimeoutSec 6 | Where-Object { $_.enabled })
+            if (-not $pl.Count) { $err = "Inga sökmotorer är installerade i qBittorrent (Sök > Sökinsticksmoduler)" }
+        }
+        Log ("sökning: " + $sr.q + " (" + $res.Count + " träffar)")
+    } catch { $err = $_.Exception.Message; Log ("sökning misslyckades: " + $err) }
+    $b = @{ id = $sr.id; results = $res; err = $err } | ConvertTo-Json -Depth 4 -Compress
+    Invoke-RestMethod -Uri "$base/api/search/result" -Method Post -Headers $hdr -ContentType "application/json; charset=utf-8" -Body ([Text.Encoding]::UTF8.GetBytes($b)) -TimeoutSec 20 | Out-Null
+}
+
 function Report-Progress {
     try {
         $list = Invoke-RestMethod -Uri ((Api) + "/torrents/info?tag=hemmet") -TimeoutSec 6
@@ -185,6 +217,7 @@ Log "startar"
 try { Ensure-Api } catch { Log ("kunde inte ställa in qBittorrent: " + $_.Exception.Message) }
 $n = 0
 while ($true) {
+    $r = $null
     try {
         $state = if (Qb-Running) { "on" } else { "off" }
         $slowQ = if ($script:weSlowed) { "&slow=1" } else { "" }
@@ -199,6 +232,7 @@ while ($true) {
                 }
             } catch { Log ("fel (" + $c.cmd + "): " + $_.Exception.Message) }
         }
+        foreach ($sr in $r.searches) { Do-Search $sr }
         foreach ($it in $r.items) {
             $ok = $true; $err = ""
             try { Add-Torrent $it; Log ("lade till: " + $it.name + $(if ($it.save_path) { " -> " + $it.save_path } else { "" })) }
@@ -215,5 +249,6 @@ while ($true) {
     } catch {
         # inget nät eller servern startar om: försök igen om en stund
     }
-    Start-Sleep -Seconds 5
+    # någon söker eller väntar på något: fråga oftare, annars var femte sekund
+    if ($r -and $r.hurry) { Start-Sleep -Milliseconds 1500 } else { Start-Sleep -Seconds 5 }
 }

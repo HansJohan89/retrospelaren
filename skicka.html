@@ -51,6 +51,11 @@ textarea:focus{outline:2px solid var(--a);border-color:transparent}
 .help li{margin:6px 0 0 18px}
 .bad{color:var(--bad)}
 .hide{display:none}
+.srow{display:flex;gap:8px}.srow input{flex:1;min-width:0;border:1px solid var(--line);background:var(--bg);color:var(--t);border-radius:14px;padding:0 14px;min-height:48px;font:16px system-ui,sans-serif}
+.srow input:focus{outline:2px solid var(--a);border-color:transparent}.srow .btn{flex:none}
+.res{display:flex;gap:10px;align-items:center;padding:11px 0;border-top:1px solid var(--line)}.res:first-child{border-top:0}
+.res .rn{flex:1;min-width:0}.res .rt{font-size:14px;font-weight:600;word-break:break-word}.res .rm{font-size:12.5px;color:var(--m);margin-top:2px}
+.res .btn{flex:none;min-height:40px;font-size:14px;padding:0 14px}
 .qbrow{display:flex;align-items:center;justify-content:space-between;gap:12px}.qbrow .btn{flex:none;min-width:120px}
 .qbt{font-weight:700}
 .btn.big1{min-height:120px;font-size:22px;border-radius:30px;box-shadow:0 10px 30px rgba(240,166,58,.25)}
@@ -78,6 +83,11 @@ textarea:focus{outline:2px solid var(--a);border-color:transparent}
     <button class="btn" id="pick">Välj .torrent-fil</button>
     <button class="btn" id="manual">Skriv in själv</button>
     <input type="file" id="file" class="file" accept=".torrent,application/x-bittorrent">
+  </div>
+  <div class="card" style="margin-top:14px">
+    <div class="lbl">Sök</div>
+    <form id="sform" class="srow"><input id="sq" type="search" placeholder="Vad letar du efter?" autocomplete="off" enterkeyhint="search"><button class="btn" id="sbtn">Sök</button></form>
+    <div id="sres"></div>
   </div>
   <div class="card hide" id="mcard" style="margin-top:12px">
     <textarea id="mag" placeholder="Klistra in en magnetlänk (magnet:?xt=…)" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
@@ -159,14 +169,37 @@ async function qbCmd(c){
   catch(e){ toast("Det gick inte: " + e.message); }
   setTimeout(() => { b.disabled = false; load(); }, 9000);
 }
+// ---- sökning (qBittorrents egen sökning på datorn) ----
+const fmtSize = b => !b ? "" : b >= 1e9 ? (b / 1073741824).toFixed(1).replace(".", ",") + " GB" : Math.round(b / 1048576) + " MB";
+let SRES = [];
+$("#sform").onsubmit = async ev => {
+  ev.preventDefault();
+  const qv = $("#sq").value.trim(); if (qv.length < 2) return;
+  $("#sq").blur(); const out = $("#sres"); out.innerHTML = `<div class="help" style="margin-top:10px">Söker…</div>`;
+  try {
+    const st = await api("/api/search", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ q: qv }) });
+    if (!st.pc_online) out.innerHTML = `<div class="help" style="margin-top:10px">Datorn är avstängd – sökningen görs när den slås på.</div>`;
+    for (let i = 0; i < 60; i++){
+      await new Promise(r => setTimeout(r, 1500));
+      const j = await api("/api/search?id=" + st.id);
+      if (j.state !== "done") { if (st.pc_online) out.innerHTML = `<div class="help" style="margin-top:10px">Söker…</div>`; continue; }
+      SRES = j.results || [];
+      out.innerHTML = j.err ? `<div class="help bad" style="margin-top:10px">${esc(j.err)}</div>` : !SRES.length ? `<div class="help" style="margin-top:10px">Inga träffar.</div>`
+        : `<div style="margin-top:6px">` + SRES.map((r, k) => `<div class="res"><div class="rn"><div class="rt">${esc(r.name)}</div><div class="rm">${esc([fmtSize(r.size), r.seeds + " delare", r.site].filter(Boolean).join(" · "))}</div></div><button class="btn" data-k="${k}">Ladda ner</button></div>`).join("") + `</div>`;
+      out.querySelectorAll("button[data-k]").forEach(b => b.onclick = () => { const r = SRES[+b.dataset.k]; b.disabled = true; b.textContent = "Skickad"; sendIt({ url: r.link, name: r.name }); });
+      return;
+    }
+    out.innerHTML = `<div class="help bad" style="margin-top:10px">Sökningen tog för lång tid.</div>`;
+  } catch(e){ out.innerHTML = `<div class="help bad" style="margin-top:10px">${esc(e.message)}</div>`; }
+};
 let busy = false;
 async function sendIt(o){
   if (busy) return; busy = true;
   const go = $("#go"); go.disabled = true; go.textContent = "Skickar…";
   try {
-    const name = o.torrent ? o.name : nameOf(o.magnet), to = target(name);
+    const name = o.name || (o.torrent ? "" : nameOf(o.magnet)), to = target(name);
     const body = { folder: to, name };
-    if (o.torrent) body.torrent = o.torrent; else body.magnet = o.magnet;
+    if (o.torrent) body.torrent = o.torrent; else if (o.url) body.url = o.url; else body.magnet = o.magnet;
     const j = await api("/api/guest/torrent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     toast((j.pc_online ? "Skickat till " : "Skickat – laddas ner när datorn slås på · ") + to + (name ? ": " + name : ""));
     $("#mag").value = ""; $("#mcard").classList.add("hide"); torrentB64 = ""; $("#file").value = "";
