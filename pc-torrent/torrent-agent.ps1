@@ -159,33 +159,55 @@ function Add-Torrent($it) {
 }
 
 # Sökning med qBittorrents egen sökfunktion (de sök-tillägg som är installerade och påslagna i qBittorrent)
+# Anrop till qBittorrent med curl.exe (samma som när torrents läggs till) - ger tolkad JSON, kastar vid fel
+function Qb-Call($path, $form) {
+    $tmp = Join-Path $env:TEMP "hemmet-qb.json"
+    $a = @("-s", "-S", "--max-time", "15", "-o", $tmp, "-w", "%{http_code}")
+    if ($form) {   # bara ASCII på kommandoraden, så å/ä/ö kommer fram rätt
+        $a += @("--data", (($form.Keys | ForEach-Object { $_ + "=" + [uri]::EscapeDataString([string]$form[$_]) }) -join "&"))
+    }
+    $a += ((Api) + $path)
+    if (Test-Path $tmp) { Remove-Item $tmp -Force -ErrorAction SilentlyContinue }
+    $code = (& curl.exe @a 2>$null | Out-String).Trim()
+    $txt = ""; if (Test-Path $tmp) { $txt = [IO.File]::ReadAllText($tmp, [Text.Encoding]::UTF8) }
+    if ($code -ne "200") { throw ("qBittorrent " + $path.Split("?")[0] + " gav " + $code + " " + $txt.Substring(0, [Math]::Min(120, $txt.Length))) }
+    if (-not $txt.Trim()) { return $null }
+    return ($txt | ConvertFrom-Json)
+}
+
 function Do-Search($sr) {
-    $res = @(); $err = ""
+    $res = @(); $err = ""; $step = ""
     try {
+        $step = "start"
         if (-not (Start-Qb)) { throw "qBittorrent svarar inte" }
-        $body = "pattern=" + [uri]::EscapeDataString($sr.q) + "&plugins=enabled&category=all"
-        $st = Invoke-RestMethod -Uri ((Api) + "/search/start") -Method Post -Body $body -ContentType "application/x-www-form-urlencoded" -TimeoutSec 10
-        $sid = $st.id
+        $st = Qb-Call "/search/start" ([ordered]@{ pattern = $sr.q; plugins = "enabled"; category = "all" })
+        $sid = [string]$st.id
+        if (-not $sid) { throw ("inget sök-id från qBittorrent: " + ($st | ConvertTo-Json -Compress)) }
+        $step = "status " + $sid
         for ($i = 0; $i -lt 40; $i++) {
             Start-Sleep -Milliseconds 700
-            $s2 = Invoke-RestMethod -Uri ((Api) + "/search/status?id=" + $sid) -TimeoutSec 6
+            $s2 = Qb-Call ("/search/status?id=" + $sid)
             $one = @($s2)[0]
             if ($one.status -eq "Stopped") { break }
             if ($i -ge 14 -and [int]$one.total -ge 40) { break }      # tillräckligt många träffar
         }
-        $r = Invoke-RestMethod -Uri ((Api) + "/search/results?id=" + $sid + "&limit=200") -TimeoutSec 10
-        try { Invoke-WebRequest -Uri ((Api) + "/search/delete") -Method Post -Body ("id=" + $sid) -ContentType "application/x-www-form-urlencoded" -UseBasicParsing -TimeoutSec 5 | Out-Null } catch {}
+        $step = "results " + $sid
+        $r = Qb-Call ("/search/results?id=" + $sid + "&limit=200")
+        $step = "efter"
+        try { Qb-Call "/search/delete" @{ id = $sid } | Out-Null } catch {}
         foreach ($x in $r.results) {
+            if ([string]$x.fileName -like "Jackett:*" -or -not $x.fileUrl) { continue }   # felrader från insticksmoduler
             $site = ""; try { $site = ([uri]$x.siteUrl).Host } catch {}
             $res += @{ name = $x.fileName; size = $x.fileSize; seeds = $x.nbSeeders; site = $site; link = $x.fileUrl }
         }
         $res = @($res | Sort-Object -Property @{ Expression = { [int]$_.seeds }; Descending = $true } | Select-Object -First 60)
         if (-not $res.Count) {
-            $pl = @(Invoke-RestMethod -Uri ((Api) + "/search/plugins") -TimeoutSec 6 | Where-Object { $_.enabled })
+            $step = "plugins"
+            $pl = @(Qb-Call "/search/plugins" | ForEach-Object { $_ } | Where-Object { $_.enabled })
             if (-not $pl.Count) { $err = "Inga sökmotorer är installerade i qBittorrent (Sök > Sökinsticksmoduler)" }
         }
         Log ("sökning: " + $sr.q + " (" + $res.Count + " träffar)")
-    } catch { $err = $_.Exception.Message; Log ("sökning misslyckades: " + $err) }
+    } catch { $err = $_.Exception.Message; Log ("sökning misslyckades (" + $step + "): " + $err) }
     $b = @{ id = $sr.id; results = $res; err = $err } | ConvertTo-Json -Depth 4 -Compress
     Invoke-RestMethod -Uri "$base/api/search/result" -Method Post -Headers $hdr -ContentType "application/json; charset=utf-8" -Body ([Text.Encoding]::UTF8.GetBytes($b)) -TimeoutSec 20 | Out-Null
 }
