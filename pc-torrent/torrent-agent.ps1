@@ -221,7 +221,7 @@ while ($true) {
     try {
         $state = if (Qb-Running) { "on" } else { "off" }
         $slowQ = if ($script:weSlowed) { "&slow=1" } else { "" }
-        $r = Invoke-RestMethod -Uri "$base/api/torrent/next?qb=$state$slowQ" -Headers $hdr -TimeoutSec 25
+        $r = Invoke-RestMethod -Uri "$base/api/torrent/next?v=2&qb=$state$slowQ" -Headers $hdr -TimeoutSec 25
         foreach ($c in $r.cmds) {
             try {
                 switch ($c.cmd) {

@@ -2529,10 +2529,14 @@ class Handler(SimpleHTTPRequestHandler):
                                 except Exception:
                                     continue
                             out.append(o)
+                agent_v = int(((q.get("v") or ["0"])[0] or "0") if ((q.get("v") or ["0"])[0] or "0").isdigit() else 0)
                 with SEARCH_LOCK:
                     srch = []
                     for sid, v in SEARCHES.items():
                         if v["state"] == "new":
+                            if agent_v < 2:
+                                v.update(state="done", err="Programmet på datorn är en äldre version som inte kan söka – kör installera.bat på datorn")
+                                continue
                             v["state"] = "running"; v["started"] = time.time()
                             srch.append({"id": sid, "q": v["q"]})
                     hurry = any(v["state"] == "running" or time.time() - v["at"] < 60 for v in SEARCHES.values())
