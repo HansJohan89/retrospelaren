@@ -162,7 +162,9 @@ function Add-Torrent($it) {
 # Anrop till qBittorrent med curl.exe (samma som när torrents läggs till) - ger tolkad JSON, kastar vid fel
 function Qb-Call($path, $form) {
     $tmp = Join-Path $env:TEMP "hemmet-qb.json"
-    $a = @("-s", "-S", "--max-time", "15", "-o", $tmp, "-w", "%{http_code}")
+    # qBittorrent sparar sökningar per inloggningssession (kaka), så samma kaka måste skickas med varje gång
+    $jar = Join-Path $env:TEMP "hemmet-qb-kaka.txt"
+    $a = @("-s", "-S", "--max-time", "15", "-b", $jar, "-c", $jar, "-o", $tmp, "-w", "%{http_code}")
     if ($form) {   # bara ASCII på kommandoraden, så å/ä/ö kommer fram rätt
         $a += @("--data", (($form.Keys | ForEach-Object { $_ + "=" + [uri]::EscapeDataString([string]$form[$_]) }) -join "&"))
     }
