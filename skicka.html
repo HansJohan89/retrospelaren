@@ -248,8 +248,8 @@ $("#file").onchange = () => {
 
 const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent);
 $("#howto").innerHTML = ios
-  ? `<ol><li>Tryck på <b>Dela</b> (rutan med pilen) i Safari.</li><li>Välj <b>Lägg till på hemskärmen</b>.</li><li>Kopiera en magnetlänk, öppna <b>Till Plex</b> och tryck på den stora knappen (tryck <b>Klistra in</b> om iPhone frågar).</li></ol>`
-  : `<ol><li>Tryck på menyn <b>⋮</b> i Chrome och välj <b>Lägg till på startskärmen</b> (Installera).</li><li>Sedan: håll inne på en magnetlänk, välj <b>Dela länk</b> och <b>Till Plex</b> – den skickas direkt.</li><li>Eller kopiera länken och tryck på den stora knappen här.</li></ol>`;
+  ? `<ol><li>Tryck på <b>Dela</b> (rutan med pilen) i Safari.</li><li>Välj <b>Lägg till på hemskärmen</b>.</li><li>Öppna <b>Till Plex</b> och sök. Har du en magnetlänk: kopiera den och tryck <b>Har du redan en länk?</b> → <b>Klistra in och skicka</b>.</li></ol>`
+  : `<ol><li>Tryck på menyn <b>⋮</b> i Chrome och välj <b>Lägg till på startskärmen</b> (Installera).</li><li>Sedan: håll inne på en magnetlänk, välj <b>Dela länk</b> och <b>Till Plex</b> – den skickas direkt.</li><li>Eller kopiera länken och tryck <b>Har du redan en länk?</b> → <b>Klistra in och skicka</b> här.</li></ol>`;
 load().then(() => {
   if (window.SHARED && KEY) return sendIt({ magnet: window.SHARED });
   if (matchMedia("(pointer:fine)").matches) $("#sq").focus();   // på datorn: skriv direkt (inte i telefonen, där tangentbordet skulle hoppa upp)
