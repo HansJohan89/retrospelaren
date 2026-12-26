@@ -97,15 +97,64 @@ function Plex-Scan($savePath, $name) {
     foreach ($d in $x.MediaContainer.Directory) {
         foreach ($l in $d.Location) { $lp = ([string]$l.path).TrimEnd('\', '/').ToLower(); if ($sp -and ($sp -eq $lp -or $sp.StartsWith($lp + "\") -or $lp.StartsWith($sp + "\"))) { $hit = $d } }
     }
+    if ($hit -and -not (Plex-SectionOk $hit)) { Log ("Plex: når inte hårddisken, skannar inte " + $hit.title); return }
     if ($hit) {
         $p = if ($name) { Join-Path $savePath $name } else { $savePath }
         Plex-Get ("/library/sections/" + $hit.key + "/refresh?path=" + [uri]::EscapeDataString($p)) | Out-Null
         Log ("Plex: letar efter nytt i " + $hit.title)
     } else {
         $type = if ($sp -match "serie|tv|show") { "show" } else { "movie" }
-        foreach ($d in $x.MediaContainer.Directory) { if ($d.type -eq $type) { Plex-Get ("/library/sections/" + $d.key + "/refresh") | Out-Null; Log ("Plex: uppdaterar " + $d.title) } }
+        foreach ($d in $x.MediaContainer.Directory) { if ($d.type -eq $type -and (Plex-SectionOk $d)) { Plex-Get ("/library/sections/" + $d.key + "/refresh") | Out-Null; Log ("Plex: uppdaterar " + $d.title) } }
     }
 }
+function Plex-Put($path) {
+    $tok = Plex-Token; if (-not $tok) { throw "ingen Plex-token" }
+    $sep = if ($path.Contains("?")) { "&" } else { "?" }
+    Invoke-WebRequest -Uri ("http://127.0.0.1:32400" + $path + $sep + "X-Plex-Token=" + $tok) -Method Put -UseBasicParsing -TimeoutSec 10 | Out-Null
+}
+# Når vi alla mappar i ett Plex-bibliotek? (annars ska Plex inte skanna - då tror den att filerna är borta)
+function Plex-SectionOk($d) {
+    foreach ($l in $d.Location) { if (-not (Test-Path -LiteralPath ([string]$l.path))) { return $false } }
+    return $true
+}
+
+# Engångsfix (bett om 2026-12-26):
+#  1) Stäng av "Töm papperskorgen automatiskt efter varje skanning", så att filmer som tillfälligt saknas
+#     (hårddisken borta) bara blir otillgängliga i stället för att tas bort och läggas till igen som nya.
+#  2) Filmerna som lades till på nytt 2026-11-08 får tillbaka ett riktigt "Tillagd": filens datum på hårddisken.
+$script:plexFixFile = Join-Path $PSScriptRoot "plex-datum-fixat.txt"
+function Plex-Fix {
+    if (Test-Path $script:plexFixFile) { return }
+    if (-not (Plex-Token)) { return }
+    $x = Plex-Get "/library/sections"; if (-not $x) { return }
+    $movies = @($x.MediaContainer.Directory | Where-Object { $_.type -eq "movie" })
+    foreach ($d in $movies) { if (-not (Plex-SectionOk $d)) { return } }      # vänta tills hårddisken går att nå
+    Plex-Put "/:/prefs?autoEmptyTrash=0"
+    Log "Plex: tömmer inte längre papperskorgen automatiskt efter skanning"
+    $from = [DateTimeOffset]::new([datetime]"2026-11-08 00:00").ToUnixTimeSeconds()
+    $to = $from + 86400 + 7200
+    $fixed = 0; $skip = 0
+    foreach ($d in $movies) {
+        $all = Plex-Get ("/library/sections/" + $d.key + "/all?type=1")
+        foreach ($v in @($all.MediaContainer.Video)) {
+            $at = [long]$v.addedAt
+            if ($at -lt $from -or $at -gt $to) { continue }
+            $file = [string](@(@($v.Media)[0].Part)[0].file)
+            if (-not $file -or -not (Test-Path -LiteralPath $file)) { $skip++; continue }
+            $fi = Get-Item -LiteralPath $file
+            $t = $fi.LastWriteTime; if ($fi.CreationTime -lt $t) { $t = $fi.CreationTime }
+            $u = [DateTimeOffset]::new($t).ToUnixTimeSeconds()
+            if ($u -ge $at) { $skip++; continue }                               # filen är inte äldre - inget att vinna
+            try {
+                Plex-Put ("/library/sections/" + $d.key + "/all?type=1&id=" + $v.ratingKey + "&addedAt.value=" + $u + "&addedAt.locked=1")
+                $fixed++
+            } catch { $skip++ }
+        }
+    }
+    Log ("Plex: rättade Tillagd-datum på " + $fixed + " filmer (" + $skip + " hoppades över)")
+    Set-Content -Path $script:plexFixFile -Value ((Get-Date -Format "yyyy-MM-dd HH:mm") + " rättade " + $fixed + ", hoppade över " + $skip) -Encoding UTF8
+}
+
 function Plex-Playing {
     try { $x = Plex-Get "/status/sessions"; if ($x) { return [int]$x.MediaContainer.size -gt 0 } } catch {}
     return $false
@@ -270,6 +319,7 @@ while ($true) {
             Report-Progress
         }
         if ($n % 3 -eq 0) { try { Stream-Guard } catch {} }
+        if ($n % 60 -eq 2) { try { Plex-Fix } catch { Log ("Plex-fix: " + $_.Exception.Message) } }
     } catch {
         # inget nät eller servern startar om: försök igen om en stund
     }
