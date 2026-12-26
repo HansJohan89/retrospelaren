@@ -1183,7 +1183,7 @@ function pvDraw(){
   const qbTxt = !PV.pc_online ? "Datorn är avstängd" : PV.qb === "on" ? "qBittorrent är igång" : PV.qb === "off" ? "qBittorrent är avstängt" : "Okänt – kör installera.bat på datorn igen";
   box.innerHTML = `<div class="card"><div class="lbl">qBittorrent på datorn</div><div class="setrow"><div><div class="t">${esc(qbTxt)}</div><div class="s">${!PV.pc_online ? "Väntar tills datorn slås på" : PV.slow ? "Går långsamt just nu – något spelas i Plex" : "Går långsamt av sig själv när något spelas i Plex"}</div></div></div>
       <div class="row">${PV.qb === "on" ? `<button class="btn" onclick="pvCmd('stop')">Stäng av</button><button class="btn" onclick="pvCmd('pause')">Pausa alla</button><button class="btn" onclick="pvCmd('resume')">Fortsätt alla</button>` : `<button class="btn pri" onclick="pvCmd('start')" ${PV.pc_online ? "" : "disabled"}>Starta</button>${PV.qb === "" && PV.pc_online ? `<button class="btn" onclick="pvCmd('stop')">Stäng av</button>` : ""}`}</div></div>
-    <div class="card"><div class="lbl">Sök</div><form class="row" onsubmit="pvSearch(event)" style="margin:0"><input class="in" id="pvQ" placeholder="Vad letar du efter?" style="flex:1" enterkeyhint="search" value="${esc(PVS.q || "")}"><button class="btn pri">Sök</button></form><div id="pvRes">${PVS.html || ""}</div></div>
+    <div class="card"><div class="lbl">Sök</div><form class="row" onsubmit="pvSearch(event)" style="margin:0"><input class="in" id="pvQ" placeholder="Vad letar du efter?" style="flex:1" enterkeyhint="search" value="${esc(PVS.q || "")}"><button class="btn pri">Sök</button></form><div class="row" id="pvCats" style="margin:10px 0 0;gap:6px;flex-wrap:wrap">${[["all","Allt"],["movies","Film"],["tv","TV"],["anime","Anime"]].map(([v,t]) => `<button class="btn${(PVS.cat || "all") === v ? " pri" : ""}" style="flex:none;min-height:36px;padding:0 14px" onclick="pvCat('${v}')">${t}</button>`).join("")}</div><div id="pvRes">${PVS.html || ""}</div></div>
     <div class="card"><div class="lbl">Nedladdningar</div>${(PV.recent || []).length ? PV.recent.map(pvItem).join("") + `<div class="row"><button class="btn" onclick="pvClear()">Rensa klara</button></div>` : `<div class="hint">Inget än. Dela en magnetlänk till Hemmet-appen så laddas den ner här.</div>`}</div>
     <div class="card"><div class="lbl">Låt andra skicka</div><div class="hint">Varje person får en egen länk till en enkel sida (Android och iPhone). Där trycker man på en knapp så skickas magnetlänken man kopierat, och man ser hur långt den kommit.</div>
       <div class="row" style="margin-top:12px"><input class="in" id="pvName" placeholder="Namn, t.ex. Anna" style="flex:1"><button class="btn pri" onclick="pvAdd()">Skapa länk</button></div>
@@ -1196,12 +1196,16 @@ const PVS = { q: "", html: "", res: [] };
 const pvSize = b => !b ? "" : b >= 1e9 ? (b / 1073741824).toFixed(1).replace(".", ",") + " GB" : Math.round(b / 1048576) + " MB";
 const pvSeries = n => /\bS\d{1,2}\s?E\d{1,3}\b|\bS\d{1,2}\b|season|säsong|\b\d{1,2}x\d{2}\b|complete.series/i.test(n || "");
 function pvRes(h){ PVS.html = h; const el = $("#pvRes"); if (el) el.innerHTML = h; }
+function pvCat(v){
+  PVS.cat = v; PVS.q = ($("#pvQ") || {}).value || PVS.q; pvDraw();
+  if ((PVS.q || "").trim().length >= 2) pvSearch({ preventDefault(){} });
+}
 async function pvSearch(ev){
   ev.preventDefault();
   const qv = ($("#pvQ").value || "").trim(); if (qv.length < 2) return;
   PVS.q = qv; $("#pvQ").blur(); pvRes(`<div class="hint" style="margin-top:10px">Söker…</div>`);
   try {
-    const st = await (await fetch("/api/search", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ q: qv }) })).json();
+    const st = await (await fetch("/api/search", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ q: qv, cat: PVS.cat || "all" }) })).json();
     if (st.error) return pvRes(`<div class="hint" style="margin-top:10px">${esc(st.error)}</div>`);
     if (!st.pc_online) pvRes(`<div class="hint" style="margin-top:10px">Datorn är avstängd – sökningen görs när den slås på.</div>`);
     for (let i = 0; i < 60; i++){

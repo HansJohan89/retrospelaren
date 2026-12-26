@@ -254,21 +254,31 @@ function Do-Search($sr) {
     try {
         $step = "start"
         if (-not (Start-Qb)) { throw "qBittorrent svarar inte" }
-        $st = Qb-Call "/search/start" ([ordered]@{ pattern = $sr.q; plugins = "enabled"; category = "all" })
-        $sid = [string]$st.id
-        if (-not $sid) { throw ("inget sök-id från qBittorrent: " + ($st | ConvertTo-Json -Compress)) }
-        $step = "status " + $sid
+        # bara rörligt: en sökning per kategori (film, tv, anime) samtidigt, sedan ihopslaget
+        $cats = if (@("movies", "tv", "anime") -contains [string]$sr.cat) { @([string]$sr.cat) } else { @("movies", "tv", "anime") }
+        $ids = @()
+        foreach ($c in $cats) {
+            $st = Qb-Call "/search/start" ([ordered]@{ pattern = $sr.q; plugins = "enabled"; category = $c })
+            if ($st.id -ne $null) { $ids += [string]$st.id }
+        }
+        if (-not $ids.Count) { throw "inget sök-id från qBittorrent" }
+        $step = "status"
         for ($i = 0; $i -lt 40; $i++) {
             Start-Sleep -Milliseconds 700
-            $s2 = Qb-Call ("/search/status?id=" + $sid)
-            $one = @($s2)[0]
-            if ($one.status -eq "Stopped") { break }
-            if ($i -ge 14 -and [int]$one.total -ge 40) { break }      # tillräckligt många träffar
+            $running = 0; $total = 0
+            foreach ($sid in $ids) { $one = @(Qb-Call ("/search/status?id=" + $sid))[0]; if ($one.status -ne "Stopped") { $running++ }; $total += [int]$one.total }
+            if (-not $running) { break }
+            if ($i -ge 14 -and $total -ge 60) { break }      # tillräckligt många träffar
         }
-        $step = "results " + $sid
-        $r = Qb-Call ("/search/results?id=" + $sid + "&limit=200")
+        $step = "results"
+        $rows = @(); $seen = @{}
+        foreach ($sid in $ids) {
+            $rr = Qb-Call ("/search/results?id=" + $sid + "&limit=200")
+            foreach ($x in $rr.results) { $u = [string]$x.fileUrl; if ($u -and -not $seen.ContainsKey($u)) { $seen[$u] = 1; $rows += $x } }
+            try { Qb-Call "/search/delete" @{ id = $sid } | Out-Null } catch {}
+        }
+        $r = @{ results = $rows }
         $step = "efter"
-        try { Qb-Call "/search/delete" @{ id = $sid } | Out-Null } catch {}
         foreach ($x in $r.results) {
             if ([string]$x.fileName -like "Jackett:*" -or -not $x.fileUrl) { continue }   # felrader från insticksmoduler
             $site = ""; try { $site = ([uri]$x.siteUrl).Host } catch {}

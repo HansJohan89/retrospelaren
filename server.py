@@ -370,7 +370,9 @@ def guest_by_key(k):
 SEARCHES = {}                     # id -> {"q", "by", "at", "state": new|running|done, "results", "err"}
 SEARCH_LOCK = threading.Lock()
 
-def search_new(q, by):
+SEARCH_CATS = ("movies", "tv", "anime")   # bara rörligt; "all" betyder alla tre
+
+def search_new(q, by, cat="all"):
     import secrets as _sec
     with SEARCH_LOCK:
         for k in [k for k, v in SEARCHES.items() if time.time() - v["at"] > 900]:
@@ -379,7 +381,7 @@ def search_new(q, by):
         if by != "Mikael" and len(recent) >= 30:
             return None, "max 30 sökningar i timmen"
         sid = _sec.token_hex(5)
-        SEARCHES[sid] = {"q": q[:120], "by": by, "at": time.time(), "state": "new", "results": [], "err": ""}
+        SEARCHES[sid] = {"q": q[:120], "cat": cat if cat in SEARCH_CATS else "all", "by": by, "at": time.time(), "state": "new", "results": [], "err": ""}
     return sid, None
 
 ITEM_KEYS = ("id", "name", "state", "at", "done_at", "err", "folder", "by", "progress", "eta", "speed", "dl_state", "size")
@@ -2538,7 +2540,7 @@ class Handler(SimpleHTTPRequestHandler):
                                 v.update(state="done", err="Programmet på datorn är en äldre version som inte kan söka – kör installera.bat på datorn")
                                 continue
                             v["state"] = "running"; v["started"] = time.time()
-                            srch.append({"id": sid, "q": v["q"]})
+                            srch.append({"id": sid, "q": v["q"], "cat": v.get("cat", "all")})
                     hurry = any(v["state"] == "running" or time.time() - v["at"] < 60 for v in SEARCHES.values())
                 return self._json({"items": out, "cmds": [c for c in cmds if time.time() - c.get("at", 0) < 600],
                                    "searches": srch, "hurry": hurry})
@@ -2831,7 +2833,7 @@ class Handler(SimpleHTTPRequestHandler):
             qq = str(d.get("q") or "").strip()
             if len(qq) < 2:
                 return self._json({"error": "skriv minst två tecken"}, 400)
-            sid, err = search_new(qq, g["name"] if g else "Mikael")
+            sid, err = search_new(qq, g["name"] if g else "Mikael", str(d.get("cat") or "all"))
             if err:
                 return self._json({"error": err}, 429)
             return self._json({"id": sid, "pc_online": pc_online()})
