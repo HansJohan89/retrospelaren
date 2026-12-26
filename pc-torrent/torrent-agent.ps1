@@ -227,6 +227,16 @@ function Add-ViaPlugin($it) {
             $h = [string]$new[0].hash
             if ($it.save_path) { Qb-Call "/torrents/setLocation" ([ordered]@{ hashes = $h; location = $it.save_path }) | Out-Null }
             Qb-Call "/torrents/addTags" ([ordered]@{ hashes = $h; tags = ("hemmet,h-" + $it.id) }) | Out-Null
+            # efter flytten blir den annars stående ("avstannad") tills man trycker tvångsstart: vänta ut flytten, sätt igång och fråga efter delare igen
+            for ($j = 0; $j -lt 20; $j++) { $st = [string](@(Qb-Call ("/torrents/info?hashes=" + $h))[0].state); if ($st -ne "moving") { break }; Start-Sleep -Milliseconds 500 }
+            foreach ($p in @("start", "resume")) { try { Qb-Call ("/torrents/" + $p) @{ hashes = $h } | Out-Null; break } catch {} }
+            try { Qb-Call "/torrents/reannounce" @{ hashes = $h } | Out-Null } catch {}
+            Start-Sleep -Seconds 20
+            $st = [string](@(Qb-Call ("/torrents/info?hashes=" + $h))[0].state)
+            if ($st -match "^(stalledDL|metaDL|stoppedDL|pausedDL|queuedDL)$") {
+                Qb-Call "/torrents/setForceStart" ([ordered]@{ hashes = $h; value = "true" }) | Out-Null
+                Log ("satte igång med tvång (stod som " + $st + ")")
+            }
             return
         }
     }
