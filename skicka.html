@@ -60,6 +60,7 @@ textarea:focus{outline:2px solid var(--a);border-color:transparent}
 .srow input:focus{outline:2px solid var(--a);border-color:transparent}.srow .btn{flex:none}
 .res{display:flex;gap:10px;align-items:center;padding:11px 0;border-top:1px solid var(--line)}.res:first-child{border-top:0}
 .res .rn{flex:1;min-width:0}.res .rt{font-size:14px;font-weight:600;word-break:break-word}.res .rm{font-size:12.5px;color:var(--m);margin-top:2px}
+.pick{padding:0 0 12px}.pick .chips{margin-bottom:8px}.pk2{display:flex;gap:8px}.pk2 .btn{min-height:44px;font-size:15px}
 .res .btn{flex:none;min-height:40px;font-size:14px;padding:0 14px}
 .qbrow{display:flex;align-items:center;justify-content:space-between;gap:12px}.qbrow .btn{flex:none;min-width:120px}
 .qbt{font-weight:700}
@@ -82,11 +83,11 @@ textarea:focus{outline:2px solid var(--a);border-color:transparent}
 
 <div id="main" class="hide">
   <form id="sform" class="sbig"><input id="sq" type="search" placeholder="Sök film eller serie…" autocomplete="off" enterkeyhint="search"><button class="btn pri" id="sbtn" aria-label="Sök">Sök</button></form>
-  <div class="chips small" id="chips"></div>
   <div id="sres"></div>
   <details class="card more" id="more">
     <summary>Har du redan en länk?</summary>
-    <button class="btn" id="go" style="width:100%;margin-top:12px">Klistra in och skicka</button>
+    <div class="chips small" id="chips" style="margin-top:12px"></div>
+    <button class="btn" id="go" style="width:100%;margin-top:10px">Klistra in och skicka</button>
     <div class="row alt">
       <button class="btn" id="pick">Välj .torrent-fil</button>
       <button class="btn" id="manual">Skriv in själv</button>
@@ -186,18 +187,34 @@ $("#sform").onsubmit = async ev => {
       SRES = j.results || [];
       out.innerHTML = j.err ? `<div class="help bad" style="margin-top:10px">${esc(j.err)}</div>` : !SRES.length ? `<div class="help" style="margin-top:10px">Inga träffar.</div>`
         : `<div style="margin-top:6px">` + SRES.map((r, k) => `<div class="res"><div class="rn"><div class="rt">${esc(r.name)}</div><div class="rm">${esc([fmtSize(r.size), r.seeds + " delare", r.site].filter(Boolean).join(" · "))}</div></div><button class="btn" data-k="${k}">Ladda ner</button></div>`).join("") + `</div>`;
-      out.querySelectorAll("button[data-k]").forEach(b => b.onclick = () => { const r = SRES[+b.dataset.k]; b.disabled = true; b.textContent = "Skickad"; sendIt({ url: r.link, name: r.name }); });
+      out.querySelectorAll("button[data-k]").forEach(b => b.onclick = () => pickFolder(b));
       return;
     }
     out.innerHTML = `<div class="help bad" style="margin-top:10px">Sökningen tog för lång tid.</div>`;
   } catch(e){ out.innerHTML = `<div class="help bad" style="margin-top:10px">${esc(e.message)}</div>`; }
 };
+// "Ladda ner" på en träff: välj Film eller Serier (gissat och förvalt), sedan Skicka
+function pickFolder(b){
+  const k = +b.dataset.k, r = SRES[k], row = b.closest(".res");
+  out_close(); 
+  let f = isSeries(r.name) && FOLDERS.includes("Serier") ? "Serier" : FOLDERS.includes("Film") ? "Film" : FOLDERS[0];
+  const box = document.createElement("div"); box.className = "pick";
+  const draw = () => {
+    box.innerHTML = `<div class="chips small">` + FOLDERS.map(x => `<button class="chip${x === f ? " on" : ""}" data-f="${esc(x)}">${esc(x)}</button>`).join("") +
+      `</div><div class="pk2"><button class="btn" data-x>Avbryt</button><button class="btn pri" data-s>Ladda ner</button></div>`;
+    box.querySelectorAll(".chip").forEach(c => c.onclick = () => { f = c.dataset.f; draw(); });
+    box.querySelector("[data-x]").onclick = () => { box.remove(); b.classList.remove("hide"); };
+    box.querySelector("[data-s]").onclick = () => { box.remove(); b.classList.remove("hide"); b.disabled = true; b.textContent = "Skickad"; sendIt({ url: r.link, name: r.name, folder: f }); };
+  };
+  draw(); b.classList.add("hide"); row.after(box);
+}
+function out_close(){ document.querySelectorAll("#sres .pick").forEach(p => { p.previousElementSibling?.querySelector("button[data-k]")?.classList.remove("hide"); p.remove(); }); }
 let busy = false;
 async function sendIt(o){
   if (busy) return; busy = true;
   const go = $("#go"); go.disabled = true; go.textContent = "Skickar…";
   try {
-    const name = o.name || (o.torrent ? "" : nameOf(o.magnet)), to = target(name);
+    const name = o.name || (o.torrent ? "" : nameOf(o.magnet)), to = o.folder || target(name);
     const body = { folder: to, name };
     if (o.torrent) body.torrent = o.torrent; else if (o.url) body.url = o.url; else body.magnet = o.magnet;
     const j = await api("/api/guest/torrent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
