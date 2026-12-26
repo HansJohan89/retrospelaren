@@ -211,7 +211,7 @@ function pickFolder(b){
       `</div><div class="pk2"><button class="btn" data-x>Avbryt</button><button class="btn pri" data-s>Ladda ner</button></div>`;
     box.querySelectorAll(".chip").forEach(c => c.onclick = () => { f = c.dataset.f; draw(); });
     box.querySelector("[data-x]").onclick = () => { box.remove(); b.classList.remove("hide"); };
-    box.querySelector("[data-s]").onclick = () => { box.remove(); b.classList.remove("hide"); b.disabled = true; b.textContent = "Skickad"; sendIt({ url: r.link, name: r.name, folder: f }); };
+    box.querySelector("[data-s]").onclick = () => { box.remove(); b.classList.remove("hide"); b.disabled = true; b.textContent = "Skickad"; sendIt({ url: r.link, name: r.name, folder: f, engine: r.engine }); };
   };
   draw(); b.classList.add("hide"); row.after(box);
 }
@@ -223,7 +223,7 @@ async function sendIt(o){
   try {
     const name = o.name || (o.torrent ? "" : nameOf(o.magnet)), to = o.folder || target(name);
     const body = { folder: to, name };
-    if (o.torrent) body.torrent = o.torrent; else if (o.url) body.url = o.url; else body.magnet = o.magnet;
+    if (o.torrent) body.torrent = o.torrent; else if (o.url) { body.url = o.url; body.engine = o.engine || ""; } else body.magnet = o.magnet;
     const j = await api("/api/guest/torrent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     toast((j.pc_online ? "Skickat till " : "Skickat – laddas ner när datorn slås på · ") + to + (name ? ": " + name : ""));
     $("#mag").value = ""; $("#mcard").classList.add("hide"); torrentB64 = ""; $("#file").value = "";

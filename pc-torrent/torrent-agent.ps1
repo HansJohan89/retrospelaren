@@ -215,8 +215,27 @@ $scannedFile = Join-Path $PSScriptRoot "plex-klara.txt"
 $script:scanned = @{}
 if (Test-Path $scannedFile) { Get-Content $scannedFile | ForEach-Object { if ($_) { $script:scanned[$_] = $true } } }
 
+# Träff från en sökmotor vars länk är en sida (inte en torrent): qBittorrent låter sökmotorn själv hämta den,
+# sedan flyttas den nya torrenten till rätt mapp och märks som vanligt
+function Add-ViaPlugin($it) {
+    $before = @{}; foreach ($t in @(Qb-Call "/torrents/info" | ForEach-Object { $_ })) { $before[[string]$t.hash] = 1 }
+    Qb-Call "/search/downloadTorrent" ([ordered]@{ torrentUrl = $it.magnet; pluginName = $it.engine }) | Out-Null
+    for ($i = 0; $i -lt 45; $i++) {
+        Start-Sleep -Seconds 1
+        $new = @(Qb-Call "/torrents/info?sort=added_on&reverse=true&limit=10" | ForEach-Object { $_ } | Where-Object { -not $before.ContainsKey([string]$_.hash) })
+        if ($new.Count) {
+            $h = [string]$new[0].hash
+            if ($it.save_path) { Qb-Call "/torrents/setLocation" ([ordered]@{ hashes = $h; location = $it.save_path }) | Out-Null }
+            Qb-Call "/torrents/addTags" ([ordered]@{ hashes = $h; tags = ("hemmet,h-" + $it.id) }) | Out-Null
+            return
+        }
+    }
+    throw "qBittorrent kunde inte hämta den från " + $it.engine
+}
+
 function Add-Torrent($it) {
     if (-not (Start-Qb)) { throw "qBittorrent svarar inte" }
+    if ($it.engine -and ([string]$it.magnet).StartsWith("http")) { Add-ViaPlugin $it; return }
     $a = @("-s", "-o", "NUL", "-w", "%{http_code}")
     if ($it.magnet) { $a += @("--form-string", ("urls=" + $it.magnet)) }
     else {
@@ -282,7 +301,7 @@ function Do-Search($sr) {
         foreach ($x in $r.results) {
             if ([string]$x.fileName -like "Jackett:*" -or -not $x.fileUrl) { continue }   # felrader från insticksmoduler
             $site = ""; try { $site = ([uri]$x.siteUrl).Host } catch {}
-            $res += @{ name = $x.fileName; size = $x.fileSize; seeds = $x.nbSeeders; site = $site; link = $x.fileUrl }
+            $res += @{ name = $x.fileName; size = $x.fileSize; seeds = $x.nbSeeders; site = $site; link = $x.fileUrl; engine = [string]$x.engineName }
         }
         # Ordning: flest av sökorden i namnet först, sedan flest delare
         $words = @(([string]$sr.q).ToLower() -split '[\s._\-]+' | Where-Object { $_ } | Select-Object -Unique)

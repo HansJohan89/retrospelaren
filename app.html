@@ -1223,7 +1223,7 @@ async function pvGet(k, btn){
   const r = PVS.res[k]; if (!r) return;
   btn.disabled = true; btn.textContent = "Skickad";
   const folder = pvSeries(r.name) ? "Serier" : "Film";
-  const j = await (await fetch("/api/torrent/web", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: r.link, name: r.name, folder }) })).json();
+  const j = await (await fetch("/api/torrent/web", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: r.link, name: r.name, folder, engine: r.engine || "" }) })).json();
   toast(j.ok ? "Laddas ner till " + folder : "Det gick inte: " + (j.error || ""));
   PVS.html = $("#pvRes") ? $("#pvRes").innerHTML : PVS.html; setTimeout(pvLoad, 4000);
 }

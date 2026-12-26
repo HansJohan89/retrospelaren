@@ -336,6 +336,7 @@ def torrent_add(d, by):
     mag = str(d.get("magnet") or d.get("url") or "")
     if mag.startswith("magnet:?") or mag.startswith("http://") or mag.startswith("https://"):
         it["magnet"] = mag[:8000]           # magnetlänk eller adress till en .torrent-fil (från sökningen)
+        it["engine"] = re.sub(r"[^A-Za-z0-9_]", "", str(d.get("engine") or ""))[:40]   # sökmotorn som hittade den (dess sida måste läsas av qBittorrent)
     elif d.get("torrent"):
         try:
             raw = base64.b64decode(d["torrent"])
@@ -2523,7 +2524,7 @@ class Handler(SimpleHTTPRequestHandler):
                     out = []
                     for it in qq:
                         if it.get("state") == "new":
-                            o = {"id": it["id"], "name": it.get("name", ""), "magnet": it.get("magnet"), "save_path": it.get("save_path") or ""}
+                            o = {"id": it["id"], "name": it.get("name", ""), "magnet": it.get("magnet"), "engine": it.get("engine") or "", "save_path": it.get("save_path") or ""}
                             if it.get("file"):
                                 try:
                                     with open(os.path.join(TORRENT_DIR, it["file"]), "rb") as f:
@@ -2861,7 +2862,7 @@ class Handler(SimpleHTTPRequestHandler):
                         if isinstance(r, dict) and r.get("link"):
                             res.append({"name": str(r.get("name") or "")[:200], "size": int(r.get("size") or 0),
                                         "seeds": int(r.get("seeds") or 0), "site": str(r.get("site") or "")[:60],
-                                        "link": str(r.get("link"))[:4000]})
+                                        "link": str(r.get("link"))[:4000], "engine": str(r.get("engine") or "")[:40]})
                     v.update(state="done", results=res, err=str(d.get("err") or "")[:200])
             return self._json({"ok": True})
         if path == "/api/torrent/done":
