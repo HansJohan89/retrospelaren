@@ -1171,7 +1171,7 @@ function pvFmtEta(e){ if (!e || e >= 8640000) return ""; const h = Math.floor(e 
 function pvItem(it){
   const p = it.progress != null ? Math.round(it.progress * 100) : null;
   const done = p === 100 || /UP$|^uploading|^stalledUP|^queuedUP|^stoppedUP|^pausedUP/i.test(it.dl_state || "");
-  let st = it.state === "new" ? "väntar på datorn" : it.state === "error" ? "gick inte" : done ? "klar" : p != null ? p + " %" : "tillagd";
+  let st = it.state === "new" ? "väntar på datorn" : it.state === "error" ? "gick inte" : done ? "klar" : !p && /^(metaDL|stalledDL|queuedDL|checking|allocating)/i.test(it.dl_state || "") ? "startar…" : p != null ? p + " %" : "tillagd";
   if (!done && it.state === "added" && /^(stopped|paused)DL/i.test(it.dl_state || "")) st = "pausad · " + (p ?? 0) + " %";
   const sub = [it.by, it.folder, !done && it.speed ? (it.speed / 1048576).toFixed(1) + " MB/s" : "", !done ? pvFmtEta(it.eta) : ""].filter(Boolean).join(" · ");
   return `<div style="padding:10px 0;border-top:1px solid var(--line)"><div style="display:flex;justify-content:space-between;gap:10px"><div class="t" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(it.name || "Utan namn")}</div><div class="s" style="flex:none;${done ? "color:var(--ok,#7bd88f)" : it.state === "error" ? "color:#ff8a7a" : ""}">${esc(st)}</div></div>
@@ -1219,13 +1219,31 @@ async function pvSearch(ev){
     pvRes(`<div class="hint" style="margin-top:10px">Sökningen tog för lång tid.</div>`);
   } catch(e){ pvRes(`<div class="hint" style="margin-top:10px">Det gick inte: ${esc(e.message)}</div>`); }
 }
-async function pvGet(k, btn){
+// "Ladda ner" på en träff: välj Film/Serier (gissat och förvalt) och skicka
+function pvGet(k, btn){
   const r = PVS.res[k]; if (!r) return;
-  btn.disabled = true; btn.textContent = "Skickad";
-  const folder = pvSeries(r.name) ? "Serier" : "Film";
-  const j = await (await fetch("/api/torrent/web", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: r.link, name: r.name, folder, engine: r.engine || "" }) })).json();
-  toast(j.ok ? "Laddas ner till " + folder : "Det gick inte: " + (j.error || ""));
-  PVS.html = $("#pvRes") ? $("#pvRes").innerHTML : PVS.html; setTimeout(pvLoad, 4000);
+  document.querySelectorAll("#pvRes .pvpick").forEach(x => x.remove());
+  let f = pvSeries(r.name) ? "Serier" : "Film";
+  const box = document.createElement("div"); box.className = "pvpick"; box.style.cssText = "padding:0 0 12px";
+  const draw = () => {
+    box.innerHTML = `<div class="row" style="gap:8px;margin:0 0 8px">${["Film", "Serier"].map(x => `<button class="btn${x === f ? " pri" : ""}" style="flex:1;min-height:40px" data-f="${x}">${x}</button>`).join("")}</div>
+      <div class="row" style="gap:8px;margin:0"><button class="btn" style="flex:1;min-height:44px" data-x>Avbryt</button><button class="btn pri" style="flex:1;min-height:44px" data-s>Ladda ner</button></div>`;
+    box.querySelectorAll("[data-f]").forEach(c => c.onclick = () => { f = c.dataset.f; draw(); });
+    box.querySelector("[data-x]").onclick = () => box.remove();
+    box.querySelector("[data-s]").onclick = () => pvSend(r, f);
+  };
+  draw(); btn.closest(".setrow").after(box);
+}
+async function pvSend(r, folder){
+  PVS.res = []; PVS.q = "";
+  pvRes(`<div style="margin-top:10px;border:2px solid var(--a,#f0a63a);border-radius:16px;padding:12px 14px"><div class="t" style="white-space:normal;word-break:break-word">✓ ${esc(r.name)}</div><div class="s" style="margin-top:4px">Skickas till ${esc(folder)} – du ser hur det går under Nedladdningar.</div></div>`);
+  if ($("#pvQ")) $("#pvQ").value = "";
+  try {
+    const j = await (await fetch("/api/torrent/web", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: r.link, name: r.name, folder, engine: r.engine || "" }) })).json();
+    if (!j.ok) pvRes(`<div class="hint" style="margin-top:10px">Det gick inte: ${esc(j.error || "")}</div>`);
+  } catch(e){ pvRes(`<div class="hint" style="margin-top:10px">Det gick inte: ${esc(e.message)}</div>`); }
+  setTimeout(pvLoad, 3000);
+  setTimeout(() => { if ((PVS.html || "").includes("✓")) pvRes(""); }, 20000);
 }
 async function pvClear(){ await fetch("/api/torrent/clear", { method: "POST" }); pvLoad(); }
 async function pvCmd(c){

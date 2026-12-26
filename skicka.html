@@ -53,7 +53,7 @@ textarea:focus{outline:2px solid var(--a);border-color:transparent}
 .hide{display:none}
 .sbig{display:flex;gap:8px;margin:6px 0 12px}.sbig input{flex:1;min-width:0;border:2px solid var(--a);background:var(--card);color:var(--t);border-radius:20px;padding:0 18px;min-height:62px;font:18px system-ui,sans-serif;box-shadow:0 10px 30px rgba(240,166,58,.18)}
 .sbig input:focus{outline:none;box-shadow:0 0 0 4px rgba(240,166,58,.3)}.sbig input{width:auto}#sbtn{flex:0 0 auto;width:auto;min-height:62px;border-radius:20px;padding:0 20px;font-size:17px}
-#scats{margin:0 0 10px}#sres{margin:4px 0 14px}#sres:empty{display:none}#sres>div:not(.help){background:var(--card);border-radius:22px;padding:4px 16px}
+#scats{margin:0 0 10px}#sres{margin:4px 0 14px}.sent{background:var(--card);border:2px solid var(--a);border-radius:22px;padding:14px 16px;font-size:15px;line-height:1.35}#sres:empty{display:none}#sres>div:not(.help){background:var(--card);border-radius:22px;padding:4px 16px}
 .more summary{cursor:pointer;font-weight:600;color:var(--m);list-style:none}.more summary::-webkit-details-marker{display:none}
 .more summary::after{content:" ›";display:inline-block;transition:transform .2s}.more[open] summary::after{transform:rotate(90deg)}
 .srow{display:flex;gap:8px}.srow input{flex:1;min-width:0;border:1px solid var(--line);background:var(--bg);color:var(--t);border-radius:14px;padding:0 14px;min-height:48px;font:16px system-ui,sans-serif}
@@ -134,7 +134,7 @@ function eta(e){ if (!e || e >= 8640000) return ""; const h = Math.floor(e / 360
 function item(it){
   const p = it.progress != null ? Math.round(it.progress * 100) : null;
   const done = p === 100 || /UP$/i.test(it.dl_state || "");
-  const st = it.state === "new" ? ["Väntar på datorn", ""] : it.state === "error" ? ["Gick inte", "bad"] : done ? ["Klar ✓", "ok"] : [p != null ? p + " %" : "Tillagd", ""];
+  const st = it.state === "new" ? ["Väntar på datorn", ""] : it.state === "error" ? ["Gick inte", "bad"] : done ? ["Klar ✓", "ok"] : [!p && /^(metaDL|stalledDL|queuedDL|checking|allocating)/i.test(it.dl_state || "") ? "Startar…" : p != null ? p + " %" : "Tillagd", ""];
   return `<div class="item"><div class="top"><span class="n">${esc(it.name || "Utan namn")}</span><span class="s ${st[1]}">${esc(st[0])}</span></div>
     ${p != null && !done && it.state === "added" ? `<div class="bar"><i style="width:${p}%"></i></div>` : ""}
     <div class="help" style="font-size:12.5px">${esc([it.folder, !done ? eta(it.eta) : ""].filter(Boolean).join(" · "))}</div></div>`;
@@ -211,7 +211,12 @@ function pickFolder(b){
       `</div><div class="pk2"><button class="btn" data-x>Avbryt</button><button class="btn pri" data-s>Ladda ner</button></div>`;
     box.querySelectorAll(".chip").forEach(c => c.onclick = () => { f = c.dataset.f; draw(); });
     box.querySelector("[data-x]").onclick = () => { box.remove(); b.classList.remove("hide"); };
-    box.querySelector("[data-s]").onclick = () => { box.remove(); b.classList.remove("hide"); b.disabled = true; b.textContent = "Skickad"; sendIt({ url: r.link, name: r.name, folder: f, engine: r.engine }); };
+    box.querySelector("[data-s]").onclick = () => {
+      // klart: sökresultatet försvinner och ersätts av en tydlig bekräftelse, listan Nedladdningar visas
+      SRES = []; $("#sq").value = "";
+      $("#sres").innerHTML = `<div class="sent">✓ <b>${esc(r.name)}</b><div class="help" style="margin-top:4px">Laddas ner till ${esc(f)}. Du ser hur det går under Nedladdningar.</div></div>`;
+      sendIt({ url: r.link, name: r.name, folder: f, engine: r.engine }).then(() => setTimeout(() => $("#mine").closest(".card").scrollIntoView({ behavior: "smooth", block: "center" }), 600));
+    };
   };
   draw(); b.classList.add("hide"); row.after(box);
 }
