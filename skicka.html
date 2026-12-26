@@ -51,6 +51,11 @@ textarea:focus{outline:2px solid var(--a);border-color:transparent}
 .help li{margin:6px 0 0 18px}
 .bad{color:var(--bad)}
 .hide{display:none}
+.sbig{display:flex;gap:8px;margin:6px 0 12px}.sbig input{flex:1;min-width:0;border:2px solid var(--a);background:var(--card);color:var(--t);border-radius:20px;padding:0 18px;min-height:62px;font:18px system-ui,sans-serif;box-shadow:0 10px 30px rgba(240,166,58,.18)}
+.sbig input:focus{outline:none;box-shadow:0 0 0 4px rgba(240,166,58,.3)}.sbig .btn{flex:none;min-height:62px;border-radius:20px;padding:0 20px;font-size:17px}
+#sres{margin:4px 0 14px}#sres:empty{display:none}#sres>div:not(.help){background:var(--card);border-radius:22px;padding:4px 16px}
+.more summary{cursor:pointer;font-weight:600;color:var(--m);list-style:none}.more summary::-webkit-details-marker{display:none}
+.more summary::after{content:" ›";display:inline-block;transition:transform .2s}.more[open] summary::after{transform:rotate(90deg)}
 .srow{display:flex;gap:8px}.srow input{flex:1;min-width:0;border:1px solid var(--line);background:var(--bg);color:var(--t);border-radius:14px;padding:0 14px;min-height:48px;font:16px system-ui,sans-serif}
 .srow input:focus{outline:2px solid var(--a);border-color:transparent}.srow .btn{flex:none}
 .res{display:flex;gap:10px;align-items:center;padding:11px 0;border-top:1px solid var(--line)}.res:first-child{border-top:0}
@@ -76,23 +81,22 @@ textarea:focus{outline:2px solid var(--a);border-color:transparent}
 </div>
 
 <div id="main" class="hide">
-  <button class="btn pri big1" id="go">Klistra in och skicka</button>
-  <div class="hint1">Kopiera en magnetlänk och tryck på knappen. Film eller serie väljs av sig själv.</div>
+  <form id="sform" class="sbig"><input id="sq" type="search" placeholder="Sök film, serie eller match…" autocomplete="off" enterkeyhint="search"><button class="btn pri" id="sbtn" aria-label="Sök">Sök</button></form>
   <div class="chips small" id="chips"></div>
-  <div class="row alt">
-    <button class="btn" id="pick">Välj .torrent-fil</button>
-    <button class="btn" id="manual">Skriv in själv</button>
-    <input type="file" id="file" class="file" accept=".torrent,application/x-bittorrent">
-  </div>
-  <div class="card" style="margin-top:14px">
-    <div class="lbl">Sök</div>
-    <form id="sform" class="srow"><input id="sq" type="search" placeholder="Vad letar du efter?" autocomplete="off" enterkeyhint="search"><button class="btn" id="sbtn">Sök</button></form>
-    <div id="sres"></div>
-  </div>
-  <div class="card hide" id="mcard" style="margin-top:12px">
-    <textarea id="mag" placeholder="Klistra in en magnetlänk (magnet:?xt=…)" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
-    <button class="btn pri" id="send" style="margin-top:10px">Skicka</button>
-  </div>
+  <div id="sres"></div>
+  <details class="card more" id="more">
+    <summary>Har du redan en länk?</summary>
+    <button class="btn" id="go" style="width:100%;margin-top:12px">Klistra in och skicka</button>
+    <div class="row alt">
+      <button class="btn" id="pick">Välj .torrent-fil</button>
+      <button class="btn" id="manual">Skriv in själv</button>
+      <input type="file" id="file" class="file" accept=".torrent,application/x-bittorrent">
+    </div>
+    <div class="hide" id="mcard" style="margin-top:12px">
+      <textarea id="mag" placeholder="Klistra in en magnetlänk (magnet:?xt=…)" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+      <button class="btn pri" id="send" style="margin-top:10px">Skicka</button>
+    </div>
+  </details>
   <div class="card" style="margin-top:16px">
     <div class="lbl">Det du skickat</div>
     <div id="mine"><div class="help">Inget än.</div></div>
@@ -246,7 +250,10 @@ const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent);
 $("#howto").innerHTML = ios
   ? `<ol><li>Tryck på <b>Dela</b> (rutan med pilen) i Safari.</li><li>Välj <b>Lägg till på hemskärmen</b>.</li><li>Kopiera en magnetlänk, öppna <b>Till Plex</b> och tryck på den stora knappen (tryck <b>Klistra in</b> om iPhone frågar).</li></ol>`
   : `<ol><li>Tryck på menyn <b>⋮</b> i Chrome och välj <b>Lägg till på startskärmen</b> (Installera).</li><li>Sedan: håll inne på en magnetlänk, välj <b>Dela länk</b> och <b>Till Plex</b> – den skickas direkt.</li><li>Eller kopiera länken och tryck på den stora knappen här.</li></ol>`;
-load().then(() => { if (window.SHARED && KEY) sendIt({ magnet: window.SHARED }); });
+load().then(() => {
+  if (window.SHARED && KEY) return sendIt({ magnet: window.SHARED });
+  if (matchMedia("(pointer:fine)").matches) $("#sq").focus();   // på datorn: skriv direkt (inte i telefonen, där tangentbordet skulle hoppa upp)
+});
 setInterval(() => { if (!document.hidden) load(); }, 8000);
 </script>
 </body>
