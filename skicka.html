@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="Till Plex">
 <link rel="apple-touch-icon" href="/assets/skicka-icon.png">
 <link rel="icon" href="/assets/skicka-icon.png">
-<title>Skicka till Plex</title>
+<title>Vad vill du se?</title>
 <script>
   // länken (?k=…) sparas, så att sidan fungerar även när den öppnas från hemskärmen eller via Dela
   (function(){
@@ -72,7 +72,7 @@ textarea:focus{outline:2px solid var(--a);border-color:transparent}
 </style>
 </head>
 <body>
-<h1>Skicka till Plex</h1>
+<h1>Vad vill du se?</h1>
 <div class="sub" id="hej">Laddar…</div>
 <div class="st"><span class="dot" id="dot"></span><span id="pc">Kollar datorn…</span></div>
 <div class="card hide" id="qbcard">
@@ -81,7 +81,7 @@ textarea:focus{outline:2px solid var(--a);border-color:transparent}
 </div>
 
 <div id="main" class="hide">
-  <form id="sform" class="sbig"><input id="sq" type="search" placeholder="Sök film, serie eller match…" autocomplete="off" enterkeyhint="search"><button class="btn pri" id="sbtn" aria-label="Sök">Sök</button></form>
+  <form id="sform" class="sbig"><input id="sq" type="search" placeholder="Sök film eller serie…" autocomplete="off" enterkeyhint="search"><button class="btn pri" id="sbtn" aria-label="Sök">Sök</button></form>
   <div class="chips small" id="chips"></div>
   <div id="sres"></div>
   <details class="card more" id="more">
@@ -98,12 +98,8 @@ textarea:focus{outline:2px solid var(--a);border-color:transparent}
     </div>
   </details>
   <div class="card" style="margin-top:16px">
-    <div class="lbl">Det du skickat</div>
+    <div class="lbl">Nedladdningar</div>
     <div id="mine"><div class="help">Inget än.</div></div>
-  </div>
-  <div class="card">
-    <div class="lbl">Lägg den på hemskärmen</div>
-    <div class="help" id="howto"></div>
   </div>
 </div>
 <div id="nokey" class="card hide"><div class="bad" style="font-weight:700;margin-bottom:6px">Länken saknas eller gäller inte längre.</div><div class="help">Be om en ny länk och öppna den här i telefonen.</div></div>
@@ -145,7 +141,7 @@ async function load(){
   if (!KEY){ $("#hej").textContent = ""; $("#nokey").classList.remove("hide"); $(".st").classList.add("hide"); return; }
   try {
     const j = await api("/api/guest/me");
-    $("#hej").textContent = "Hej " + j.name + "! Det du skickar hamnar i Plex.";
+    $("#hej").textContent = "Hej " + j.name + "!";
     $("#main").classList.remove("hide");
     $("#dot").classList.toggle("on", !!j.pc_online);
     $("#pc").textContent = j.pc_online ? "Datorn är på och tar emot" : "Datorn är avstängd – det laddas ner när den slås på";
@@ -246,10 +242,6 @@ $("#file").onchange = () => {
   if (m) window.SHARED = m;
 })();
 
-const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent);
-$("#howto").innerHTML = ios
-  ? `<ol><li>Tryck på <b>Dela</b> (rutan med pilen) i Safari.</li><li>Välj <b>Lägg till på hemskärmen</b>.</li><li>Öppna <b>Till Plex</b> och sök. Har du en magnetlänk: kopiera den och tryck <b>Har du redan en länk?</b> → <b>Klistra in och skicka</b>.</li></ol>`
-  : `<ol><li>Tryck på menyn <b>⋮</b> i Chrome och välj <b>Lägg till på startskärmen</b> (Installera).</li><li>Sedan: håll inne på en magnetlänk, välj <b>Dela länk</b> och <b>Till Plex</b> – den skickas direkt.</li><li>Eller kopiera länken och tryck <b>Har du redan en länk?</b> → <b>Klistra in och skicka</b> här.</li></ol>`;
 load().then(() => {
   if (window.SHARED && KEY) return sendIt({ magnet: window.SHARED });
   if (matchMedia("(pointer:fine)").matches) $("#sq").focus();   // på datorn: skriv direkt (inte i telefonen, där tangentbordet skulle hoppa upp)
