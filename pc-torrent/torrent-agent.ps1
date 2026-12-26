@@ -284,7 +284,13 @@ function Do-Search($sr) {
             $site = ""; try { $site = ([uri]$x.siteUrl).Host } catch {}
             $res += @{ name = $x.fileName; size = $x.fileSize; seeds = $x.nbSeeders; site = $site; link = $x.fileUrl }
         }
-        $res = @($res | Sort-Object -Property @{ Expression = { [int]$_.seeds }; Descending = $true } | Select-Object -First 60)
+        # Ordning: flest av sökorden i namnet först, sedan flest delare
+        $words = @(([string]$sr.q).ToLower() -split '[\s._\-]+' | Where-Object { $_ } | Select-Object -Unique)
+        foreach ($x in $res) {
+            $nm = ' ' + ((([string]$x.name).ToLower()) -replace '[._\-\[\]\(\)]+', ' ') + ' '
+            $x.hits = @($words | Where-Object { $nm.Contains($_) }).Count
+        }
+        $res = @($res | Sort-Object -Property @{ Expression = { [int]$_.hits }; Descending = $true }, @{ Expression = { [int]$_.seeds }; Descending = $true } | Select-Object -First 60)
         if (-not $res.Count) {
             $step = "plugins"
             $pl = @(Qb-Call "/search/plugins" | ForEach-Object { $_ } | Where-Object { $_.enabled })
