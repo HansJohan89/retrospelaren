@@ -292,6 +292,11 @@ class Timeline:
             or any(isinstance(v, dict) and (_f(v.get("fade"), 0) > 0 or (v.get("effect") or {}).get("type")) for v in (sc.get("lights") or {}).values()) \
             or _f((sc.get("music") or {}).get("fade"), 0) > 0 or bool(sc.get("alarm"))
         run = Run(sc, time.time())
+        if fresh and not timed:
+            # från en sensor (jalusin) och utan tidslinje: gör det den ska och är sedan klar. Den står inte
+            # kvar som "aktiv" i apparna (nästa jalusihändelse tar ändå över, utan att något sätts tillbaka).
+            self._apply(run, sc, "start", force=True)
+            return
         if mode == "restore":
             run.snap = self._snapshot(sc)
             if not timed:

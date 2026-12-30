@@ -27,6 +27,9 @@ class Jalusi:
         self.state = None
         self.changed_at = 0.0
         self.battery = None
+        self.last_adv = 0.0
+        self.pending = None
+        self._pending_timer = None
 
     @property
     def enabled(self):
@@ -41,6 +44,8 @@ class Jalusi:
         while True:
             try:
                 asyncio.run(self._scan())
+                time.sleep(1)                       # vakthunden avslutade: starta om direkt
+                continue
             except Exception as e:
                 self.log("(varning: Bluetooth-lyssningen avbröts: %s. Försöker igen om 15 s.)" % e)
             time.sleep(15)
@@ -50,6 +55,7 @@ class Jalusi:
         import bthome
 
         def handle(device, adv):
+            self.last_adv = time.monotonic()          # Bluetooth lever (vilken enhet som helst räknas)
             if self.mac and device.address.upper() != self.mac:
                 return
             data = (adv.service_data or {}).get(bthome.BTHOME_UUID)
@@ -73,11 +79,21 @@ class Jalusi:
 
         scanner = BleakScanner(detection_callback=handle)
         await scanner.start()
-        if self.mac:
+        if self.mac and not getattr(self, "_listen_logged", False):
+            self._listen_logged = True
             self.log("Lyssnar efter jalusisensorn %s." % self.mac)
+        # Vakthund: Bluetooth-lyssningen kan tystna utan fel (då händer inget när jalusin öppnas).
+        # Hörs ingen Bluetooth-enhet alls på 90 s startas lyssningen om, och den startas ändå om var 20:e minut.
+        t0 = self.last_adv = time.monotonic()
         try:
             while True:
-                await asyncio.sleep(3600)
+                await asyncio.sleep(15)
+                now = time.monotonic()
+                if now - self.last_adv > 90:
+                    self.log("(varning: Bluetooth har varit tyst i 90 s – startar om lyssningen efter jalusisensorn)")
+                    break
+                if now - t0 > 1200:
+                    break
         finally:
             await scanner.stop()
 
@@ -126,8 +142,25 @@ class Jalusi:
                 self._save()
                 self.log("Jalusin är %s." % ("öppen" if is_open else "stängd"))
                 return
-        if is_open == self.state or now - self.changed_at < self.debounce_s:
+        if is_open == self.state:
+            self.pending = None
             return
+        if now - self.changed_at < self.debounce_s:
+            # för tätt efter förra ändringen: tas om när spärrtiden gått (annars kunde jalusin bli
+            # "fast" i fel läge, t.ex. öppna-stäng-öppna snabbt gav ingenting alls)
+            self.pending = is_open
+            if not getattr(self, "_pending_timer", None):
+                def later():
+                    self._pending_timer = None
+                    p = getattr(self, "pending", None)
+                    if p is not None:
+                        self.pending = None
+                        self.feed(p)
+                self._pending_timer = threading.Timer(self.debounce_s - (now - self.changed_at) + 0.2, later)
+                self._pending_timer.daemon = True
+                self._pending_timer.start()
+            return
+        self.pending = None
         self.state = is_open
         self.changed_at = now
         self._save()
