@@ -285,6 +285,7 @@ def live_bump():
         LIVE["seq"] += 1
         LIVE_COND.notify_all()
 NEST_BEAT = {"at": 0.0}
+SCREEN_LAYOUT = {}                        # var delarna sitter på Blaupunkt-skärmen just nu (appens tryck-och-ändra)
 SCREEN_BEAT = {"at": time.time()}         # när Blaupunkt-sidan på Pi:n senast hörde av sig (hubben startar om Chromium annars)           # när appen på Nest Hub senast hörde av sig (hubben kollar att den syns)
 # ---------- torrentlänkar från telefonen till datorn ----------
 # Telefonappen (kopplad med en egen nyckel) lämnar magnetlänkar och .torrent-filer här;
@@ -2637,6 +2638,8 @@ class Handler(SimpleHTTPRequestHandler):
                 if q.get("ping"):
                     NEST_BEAT["at"] = time.time()
                 return self._json({"at": NEST_BEAT["at"], "now": time.time()})
+            if path == "/api/screenlayout":
+                return self._json(dict(SCREEN_LAYOUT, age=(time.time() - SCREEN_LAYOUT["at"]) if SCREEN_LAYOUT.get("at") else None))
             if path == "/api/hublog":
                 if not self.authed():
                     return self._json({"error": "inloggning krävs"}, 401)
@@ -2979,7 +2982,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json({"error": "Spotify svarade %s: %s" % (e.code, e.read()[:200].decode("utf-8", "replace"))}, 502)
             except Exception as e:
                 return self._json({"error": str(e)}, 400)
-        if path not in ("/api/sched-toggle", "/api/scrcol", "/api/organ", "/api/remind", "/api/ambgrid", "/api/gamepad-map", "/api/hublog", "/api/clipstate", "/api/login", "/api/state", "/api/sonos-now", "/api/tradfri-list", "/api/deck", "/api/deck/live", "/api/sonos-art", "/api/plex"):
+        if path not in ("/api/screenlayout", "/api/sched-toggle", "/api/scrcol", "/api/organ", "/api/remind", "/api/ambgrid", "/api/gamepad-map", "/api/hublog", "/api/clipstate", "/api/login", "/api/state", "/api/sonos-now", "/api/tradfri-list", "/api/deck", "/api/deck/live", "/api/sonos-art", "/api/plex"):
             return self._json({"error": "hittades inte"}, 404)
         limit = DECK_MAX_BYTES if path == "/api/deck" else 2500 * 1024 if path == "/api/sonos-art" else 512 * 1024
         try:
@@ -3071,6 +3074,21 @@ class Handler(SimpleHTTPRequestHandler):
                     ORGAN_COND.notify_all()
                 want = time.time() - ORGAN["want"] < 20
             return self._json({"want": want})
+        if path == "/api/screenlayout":
+            # Blaupunkt-skärmen berättar vilken sida den visar och var delarna sitter (andelar av skärmen)
+            parts = []
+            for x in (data.get("parts") or [])[:40]:
+                if isinstance(x, dict) and re.fullmatch(r"[a-zA-Z0-9_-]{1,24}", str(x.get("k") or "")):
+                    try:
+                        parts.append({"k": x["k"], "x": round(float(x["x"]), 4), "y": round(float(x["y"]), 4),
+                                      "w": round(float(x["w"]), 4), "h": round(float(x["h"]), 4)})
+                    except (KeyError, TypeError, ValueError):
+                        pass
+            fit = data.get("fit") if isinstance(data.get("fit"), dict) else {}
+            SCREEN_LAYOUT.clear()
+            SCREEN_LAYOUT.update({"page": str(data.get("page") or "")[:20], "parts": parts, "at": time.time(),
+                                  "fit": {str(k)[:20]: v for k, v in list(fit.items())[:10] if isinstance(v, (int, float, bool, str))}})
+            return self._json({"ok": True})
         if path == "/api/hublog":
             # Hubbens och skärmens logg (det viktiga): skrivs ut här så att den syns i Railways logg
             lines = data.get("lines") if isinstance(data.get("lines"), list) else []

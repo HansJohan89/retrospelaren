@@ -101,6 +101,17 @@ textarea.in{padding:10px 13px}
 .shot{position:relative;width:100%;aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:#000;border:1px solid var(--line2)}
 .shot img{width:100%;height:100%;object-fit:contain;display:block}
 .shot .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--mut);font-size:13px;padding:20px}
+.hotlayer{position:absolute;inset:0}
+.hot{position:absolute;border:1.5px dashed rgba(232,163,61,.55);border-radius:6px;background:rgba(232,163,61,.06);padding:0;color:#fff;cursor:pointer;display:flex;align-items:flex-start;justify-content:flex-start;overflow:hidden}
+.hot span{font-size:10px;font-weight:700;background:rgba(14,15,17,.78);padding:1px 5px;border-radius:0 0 5px 0;white-space:nowrap;opacity:.9}
+.hot:active,.hot:hover{background:rgba(232,163,61,.22);border-style:solid}
+.scrMenu{flex-wrap:wrap;margin-top:8px}.scrMenu .chip .ic{width:16px;height:16px}
+.stepper{display:flex;align-items:center;gap:10px}.stepper .btn{min-width:44px;min-height:40px;padding:0;font-size:20px}.stepper b{min-width:22px;text-align:center;font-size:17px}
+.warnbox{background:rgba(255,90,79,.12);border:1px solid rgba(255,90,79,.35);color:#ffb3ad;border-radius:12px;padding:10px 12px;font-size:13.5px;margin:10px 0 4px;cursor:pointer}
+.nowtag{font-size:11px;font-weight:700;color:var(--accInk);background:var(--acc);border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:1px}
+.pgname{display:flex;align-items:center;gap:12px;min-width:0;flex:1;cursor:pointer}.pgname .ic{width:22px;height:22px;flex:none;color:var(--mut)}
+.feedg{margin:6px 0 10px}.feedg>span{display:block;font-size:12.5px;color:var(--mut);margin-bottom:5px}.feedg .chips{flex-wrap:wrap}
+.scrSheet .sub{margin-top:14px}.scrSheet .slab{margin-top:12px}.scrSheet .chips{flex-wrap:wrap}
 .shotmeta{display:flex;justify-content:space-between;color:var(--mut);font-size:12.5px;margin-top:8px}
 .big2{display:grid;grid-template-columns:1fr 1fr;gap:9px}
 .tile{display:flex;align-items:center;gap:10px;min-height:58px;padding:0 14px;border-radius:14px;border:1px solid var(--line2);background:var(--card2);color:var(--tx);font-weight:650;font-size:14px;text-align:left}
@@ -559,7 +570,7 @@ async function shotTick(now){
   if (TAB === "skarm" && !document.hidden){
     send("screen-shot");
     try { const m = await getJ("/api/screenshot?meta=1"); if (m.at && m.at !== D.shotAt){ D.shotAt = m.at; const img = $("#shotImg"); if (img){ img.src = "/api/screenshot?t=" + m.at; } } } catch(e){}
-    renderShotMeta();
+    renderShotMeta(); scrLayoutTick();
   }
   shotT = setTimeout(shotTick, now ? 1500 : 4000);
 }
@@ -569,13 +580,213 @@ function renderShotMeta(){
   el.innerHTML = `<span>${age == null ? "Väntar på första bilden…" : age < 8 ? "Live" : "Uppdaterad för " + (age < 120 ? age + " s" : Math.round(age / 60) + " min") + " sedan"}</span><span>${hubOnline() ? "" : "Hubben svarar inte"}</span>`;
   const ph = $("#shotPh"); if (ph) ph.classList.toggle("hidden", !!D.shotAt);
 }
+// ======================================================================
+// SKÄRMEN: tryck på en del av bilden av Blaupunkt-skärmen och ändra den direkt.
+// Inställningarna är desamma som skärmen alltid haft (sparas som en djup patch i serverns
+// inställningar, och skärmen i skåpet tar dem direkt). Standardvärdena är skärmens egna.
+// ======================================================================
+const SCR_DEF = {
+  look: { brand:"BLAUPUNKT", fontT:"Limelight", fontB:"Special Elite", size:100, titleSize:100, bodySize:100, edgeSize:100, coverSize:100, upper:false, cover:"square", dial:true,
+    tBold:false, tItalic:false, tUnder:false, bBold:false, bItalic:false, bUnder:false, oBold:false, oItalic:false, oUnder:false, eBold:false, eItalic:false, eUnder:false,
+    format:"4:3", scale:100, offX:0, offY:0 },
+  edge: { date:true, week:true, clock:true, wx:true, steps:true, stepsGoal:10000, place:"Falun" },
+  fx: { bright:50, contrast:55, sat:50, vsat:50, blur:15, persist:20, curve:50, vignette:55, glare:40, scan:45, flicker:20, snow:6, hum:18, jitter:8, wobble:0, roll:8, interf:12, ghost:8, chroma:0 },
+  idle: { wx:true, news:true, test:true, secs:40, artSecs:15, richOnly:true, fb:true, plex:false, busLive:true, feeds:["svt-top"] },
+  bus: { on:true, signOrig:true, sz:{ size:100, head:100, line:100, dest:100, time:100, icon:100, pad:100, rows:4, fit:true } },
+  photo: { on:true, secs:12 }, home: { on:true, clock:true, wx:true, bus:true, news:true, aik:true, photo:false },
+  vizRot: { 1:true, 2:true, 3:true, 4:true, 5:true, 6:true, 7:true, 8:true },
+  info: true, crt: true, warm: true, autoChannel: false
+};
+const SCR_PRESETS = {
+  ren:    { bright:50, contrast:50, blur:5,  persist:5,  curve:30, vignette:25, glare:20, scan:15, flicker:0,  snow:0,  hum:0,  jitter:0,  wobble:0,  roll:0,  interf:0,  ghost:0,  chroma:0 },
+  ny:     { bright:50, contrast:55, blur:15, persist:20, curve:50, vignette:55, glare:40, scan:45, flicker:20, snow:6, hum:18, jitter:8, wobble:0, roll:8, interf:12, ghost:8, chroma:0 },
+  sliten: { bright:45, contrast:62, blur:35, persist:45, curve:65, vignette:75, glare:45, scan:55, flicker:45, snow:20, hum:45, jitter:22, wobble:22, roll:28, interf:35, ghost:30, chroma:14 },
+  dalig:  { bright:48, contrast:58, blur:42, persist:35, curve:60, vignette:65, glare:40, scan:50, flicker:50, snow:55, hum:60, jitter:42, wobble:48, roll:50, interf:70, ghost:55, chroma:25 }
+};
+const SCR_FONTS_T = ["Limelight","Monoton","Poiret One","Righteous","Abril Fatface","Playfair Display","Bebas Neue","Federo","Josefin Sans","Pacifico","Lobster","Yesteryear",
+  "Alfa Slab One","Bungee","Rye","Cinzel Decorative","Fredericka the Great","Vast Shadow","Big Shoulders Display","Shrikhand","Vollkorn","Ultra"];
+const SCR_FONTS_B = ["Special Elite","Courier Prime","Cutive Mono","Josefin Sans","Jost","Oswald","Libre Baskerville","Bebas Neue",
+  "VT323","Space Mono","IBM Plex Mono","Inconsolata","Rubik","JetBrains Mono","Archivo Narrow"];
+const SCR_FEEDS = [["SVT", [["svt-top","Senaste"],["svt-in","Inrikes"],["svt-ut","Utrikes"],["svt-ek","Ekonomi"],["svt-vet","Vetenskap"],["svt-kul","Kultur"],["svt-sport","Sport"],["svt-dalarna","Dalarna"]]],
+  ["Sveriges Radio", [["sr-ekot","Ekot"]]], ["DN", [["dn-top","Senaste"],["dn-sv","Sverige"],["dn-ut","Världen"],["dn-ek","Ekonomi"],["dn-kul","Kultur"],["dn-sport","Sport"]]],
+  ["Aftonbladet", [["ab-top","Senaste"],["ab-sport","Sportbladet"],["ab-noje","Nöjesbladet"]]], ["Expressen", [["ex-top","Nyheter"],["ex-sport","Sport"],["ex-noje","Nöje"]]],
+  ["SvD", [["svd-top","Senaste"]]], ["Fotbollskanalen", [["fk-top","Senaste"]]]];
+const FX_NAMES = { bright:"Ljusstyrka", contrast:"Kontrast", sat:"Färgmättnad", vsat:"Mättnad i klipp och sändningar", blur:"Mjukhet", persist:"Efterglöd", curve:"Välvning",
+  vignette:"Vinjett", glare:"Glasreflex", scan:"Linjer", flicker:"Flimmer", snow:"Brus (snö)", hum:"Brumband", jitter:"Skakning", wobble:"Vågiga linjer",
+  roll:"Bildrullning", interf:"Tillfälliga störningar", ghost:"Spökbild", chroma:"Färgfransar" };
+
+// ---- läsa och skriva inställningar ----
+function sget(path){
+  const ks = path.split(".");
+  let v = D.S, d = SCR_DEF;
+  for (const k of ks){ v = v == null ? undefined : v[k]; d = d == null ? undefined : d[k]; }
+  return v === undefined ? d : v;
+}
+const SCR_SEND = { pend: {}, t: 0 };
+function sset(path, val, quiet){
+  const ks = path.split(".");
+  D.S = D.S || {};
+  let o = D.S;
+  ks.slice(0, -1).forEach(k => { if (o[k] == null || typeof o[k] !== "object" || Array.isArray(o[k])) o[k] = {}; o = o[k]; });
+  o[ks[ks.length - 1]] = val;
+  // en patch med bara det som ändrats (skärmen och andra appar skriver inte över varandra)
+  let p = SCR_SEND.pend;
+  ks.slice(0, -1).forEach(k => { if (p[k] == null || typeof p[k] !== "object" || Array.isArray(p[k])) p[k] = {}; p = p[k]; });
+  p[ks[ks.length - 1]] = val;
+  clearTimeout(SCR_SEND.t);
+  SCR_SEND.t = setTimeout(scrFlush, 300);
+  if (!quiet) setTimeout(() => shotTick(true), 900);
+}
+async function scrFlush(){
+  const patch = SCR_SEND.pend; SCR_SEND.pend = {};
+  if (!Object.keys(patch).length) return;
+  try { await postJ("/api/state", { settingsPatch: patch }); }
+  catch(e){ toast("Kunde inte spara: " + e.message); }
+}
+
+// ---- kontroller (en rad var) ----
+const scrId = p => "f_" + p.replace(/[^a-z0-9]/gi, "_");
+const sOn = path => { const v = sget(path); return v !== false && v != null && v !== 0 && v !== ""; };
+function fTog(path, label, sub){
+  return `<div class="setrow" onclick="scrTog('${path}')"><div><div class="t">${esc(label)}</div>${sub ? `<div class="s">${esc(sub)}</div>` : ""}</div><button class="sw${sOn(path) ? " on" : ""}" id="${scrId(path)}" aria-label="${esc(label)}"></button></div>`;
+}
+function scrTog(path){
+  sset(path, !sOn(path));
+  document.querySelectorAll("#" + scrId(path)).forEach(b => b.classList.toggle("on", sOn(path)));
+}
+function fRng(path, label, min, max, unit, step){
+  const v = +sget(path);
+  return `<div class="slab"><span>${esc(label)}</span><b id="${scrId(path)}">${v}${unit || ""}</b></div>
+    <input type="range" class="range" min="${min}" max="${max}" step="${step || 1}" value="${v}" oninput="$('#${scrId(path)}').textContent=this.value+'${unit || ""}';sset('${path}',+this.value,true)" onchange="shotTick(true)">`;
+}
+function fStep(path, label, min, max, sub){
+  const v = +sget(path);
+  return `<div class="setrow"><div><div class="t">${esc(label)}</div>${sub ? `<div class="s">${sub}</div>` : ""}</div><div class="stepper">
+    <button class="btn" onclick="scrStep('${path}',-1,${min},${max})">−</button><b id="${scrId(path)}">${v}</b><button class="btn" onclick="scrStep('${path}',1,${min},${max})">+</button></div></div>`;
+}
+function scrStep(path, d, min, max){ const v = Math.max(min, Math.min(max, +sget(path) + d)); sset(path, v); const b = $("#" + scrId(path)); if (b) b.textContent = v; }
+function fSeg(path, label, opts){
+  const v = String(sget(path));
+  return `<div class="sub">${esc(label)}</div><div class="chips" id="${scrId(path)}">${opts.map(([k, t]) => `<button class="chip${String(k) === v ? " on" : ""}" onclick="scrSeg('${path}','${k}',this)">${esc(t)}</button>`).join("")}</div>`;
+}
+function scrSeg(path, k, el){ const num = typeof SCR_DEF_get(path) === "number"; sset(path, num ? +k : k); el.parentNode.querySelectorAll(".chip").forEach(c => c.classList.toggle("on", c === el)); }
+function SCR_DEF_get(path){ let d = SCR_DEF; for (const k of path.split(".")) d = d == null ? undefined : d[k]; return d; }
+function fSel(path, label, list){
+  const v = sget(path);
+  return `<div class="sub">${esc(label)}</div><select class="in" onchange="sset('${path}',this.value)">${list.map(f => `<option${f === v ? " selected" : ""}>${esc(f)}</option>`).join("")}</select>`;
+}
+function fTxt(path, label){
+  return `<div class="sub">${esc(label)}</div><input class="in" value="${esc(sget(path))}" onchange="sset('${path}',this.value)">`;
+}
+function fStyle(pre, label){
+  const b = k => { const p = "look." + pre + k, on = !!sget(p); return `<button class="chip${on ? " on" : ""}" onclick="sset('${p}',!sget('${p}'));this.classList.toggle('on')">${{ Bold:"Fet", Italic:"Kursiv", Under:"Understruken" }[k]}</button>`; };
+  return `<div class="sub">${esc(label)}</div><div class="chips">${b("Bold")}${b("Italic")}${b("Under")}</div>`;
+}
+const fMore = (sec, label) => `<div class="row"><button class="btn" onclick="scrMore('${sec}','${esc(label)}')">${esc(label)} ›</button></div>`;
+function scrMore(sec, label){
+  openSheet(`<div class="grab"></div><h3>${esc(label)}</h3><iframe class="pframe" src="/?panel=${encodeURIComponent(sec)}" title="${esc(label)}" style="min-height:62vh"></iframe>`);
+}
+const fHint = t => `<div class="hint">${t}</div>`;
+
+// ---- delarna på skärmen och vad som går att ändra i dem ----
+const SCR_PARTS = {
+  edge:  ["Datum och klocka", () => fTog("edge.date", "Datum") + fTog("edge.week", "Veckonummer") + fTog("edge.clock", "Klocka") +
+           fRng("look.edgeSize", "Storlek", 50, 160, " %") + fStyle("e", "Stil") +
+           fHint("Ju större datum och klocka är, desto mindre plats blir det kvar åt resten av sidan.")],
+  edgeB: ["Nederkanten", () => fTog("edge.wx", "Vädret nederst") + fTog("edge.steps", "Stegräknaren") +
+           `<div class="sub">Stegmål</div><input class="in" type="number" step="500" min="1000" value="${+sget("edge.stepsGoal")}" onchange="sset('edge.stepsGoal',+this.value)">`],
+  wx:    ["Vädret", () => fTog("idle.wx", "Visa vädersidan") + `<div class="setrow"><div><div class="t">Ort</div><div class="s">${esc(sget("edge.place") || "–")}</div></div></div>` + fMore("idle:vader,kanter", "Byt ort")],
+  sign:  ["Hållplatsskylten", () => { const z = (D.layout && D.layout.fit) || {};
+           return (z.signShown != null && z.signShown < Math.min(z.signWant, z.signAll || 99) ? `<div class="warnbox">Bara ${z.signShown} av ${z.signWant} avgångar får plats just nu. Minska datum och klocka, skyltens storlek eller luften mellan raderna.</div>` : "") +
+           fTog("bus.on", "Visa skylten") + fStep("bus.sz.rows", "Avgångar", 1, 10) +
+           fRng("bus.sz.size", "Hela skylten", 50, 200, " %") + fRng("bus.sz.head", "Hållplatsnamnet", 50, 200, " %") +
+           fRng("bus.sz.dest", "Vart bussen går", 50, 250, " %") + fRng("bus.sz.time", "Avgångstiden", 50, 250, " %") +
+           fRng("bus.sz.line", "Linjenumret", 50, 250, " %") + fRng("bus.sz.icon", "Bussikonen", 0, 250, " %") + fRng("bus.sz.pad", "Luft mellan raderna", 30, 250, " %") +
+           fTog("bus.sz.fit", "Krymp texten så att alla avgångar får plats") + fTog("bus.signOrig", "Dalatrafiks färger", "Av: skylten följer bildrörets färgläge") +
+           `<div class="setrow"><div><div class="t">Hållplats</div><div class="s">${esc(sget("bus.name") || "Ingen vald")}${sget("bus.toName") ? " → " + esc(sget("bus.toName")) : ""}</div></div></div>` +
+           fMore("idle:buss", "Byt hållplats") +
+           `<div class="row"><button class="btn" onclick="scrSignReset()">Återställ skylten</button></div>`; }],
+  news:  ["Nyheterna", () => fTog("idle.news", "Visa nyhetssidan") + fRng("idle.artSecs", "Byt artikel efter", 6, 60, " s") +
+           fTog("idle.richOnly", "Bara artiklar med bild och text") + `<div class="sub">Källor</div>` + scrFeeds() + fMore("idle:nyheter", "Egna källor")],
+  table: ["Fotboll och hockey", () => fTog("idle.fb", "Visa AIK:s tabeller") + fMore("idle:sport", "Fler inställningar för sport")],
+  photo: ["Foton", () => fTog("photo.on", "Visa foton") + fRng("photo.secs", "Byt foto efter", 5, 60, " s") + fMore("idle:foton", "Album")],
+  plex:  ["Film från Plex", () => fTog("idle.plex", "Visa filmtips") + fMore("idle:plex", "Fler inställningar")],
+  info:  ["Låten som spelas", () => fTog("info", "Visa låtinformation") + fRng("look.titleSize", "Titel", 60, 160, " %") + fRng("look.bodySize", "Artist och album", 60, 160, " %") +
+           fRng("look.coverSize", "Omslag", 50, 200, " %") + fSeg("look.cover", "Omslag", [["square","Fyrkant"],["vinyl","Vinylskiva"],["none","Dölj"]]) +
+           fTog("look.upper", "Titel och artist med versaler") + fTog("look.dial", "Radioskalan")],
+  viz:   ["Kanal (visualisering)", () => `<div class="sub">Kanal nu</div><div class="chips">${Object.entries(VIZ).map(([n, t]) => `<button class="chip${String(D.S.viz) === n ? " on" : ""}" onclick="setViz(${n});scrPart('viz')">${t}</button>`).join("")}</div>` +
+           fTog("autoChannel", "Byt kanal vid ny låt") + `<div class="sub">Kanaler som byts mellan</div>` +
+           Object.entries(VIZ).map(([n, t]) => fTog("vizRot." + n, t)).join("")],
+  crt:   ["Bildrör och färg", () => `<div class="sub">Färgläge</div><div class="chips">${Object.entries(PALS).map(([k, t]) => `<button class="chip${D.S.palette === k ? " on" : ""}" onclick="setPal('${k}');scrPart('crt')">${t}</button>`).join("")}</div>` +
+           `<div class="sub">Färdiga lägen</div><div class="chips">${[["ren","Ren"],["ny","Som ny"],["sliten","Sliten"],["dalig","Dålig mottagning"]].map(([k, t]) => `<button class="chip" onclick="scrPreset('${k}')">${t}</button>`).join("")}</div>` +
+           `<div class="sub">Bilden</div>` + ["bright","contrast","sat","vsat","blur","persist","curve","vignette","glare","scan"].map(k => fRng("fx." + k, FX_NAMES[k], 0, 100)).join("") +
+           `<div class="sub">Störningar</div>` + ["snow","flicker","hum","jitter","wobble","roll","interf","ghost","chroma"].map(k => fRng("fx." + k, FX_NAMES[k], 0, 100)).join("") +
+           fTog("crt", "Linjer, vinjett och reflex") + fTog("warm", "Uppvärmning vid start, slocknar till en punkt")],
+  text:  ["Text och utseende", () => fTxt("look.brand", "Märkning") + fSel("look.fontT", "Rubrikernas typsnitt", SCR_FONTS_T) + fSel("look.fontB", "Brödtextens typsnitt", SCR_FONTS_B) +
+           fRng("look.titleSize", "Rubriker", 60, 160, " %") + fRng("look.bodySize", "Brödtext", 60, 160, " %") + fRng("look.size", "Övrig text (väder, nyheter m.m.)", 60, 160, " %") +
+           fRng("look.edgeSize", "Datum och klocka", 50, 160, " %") + fStyle("t", "Rubriker") + fStyle("b", "Brödtext") + fStyle("o", "Övrig text") + fStyle("e", "Datum och klocka")],
+  frame: ["Bildens plats i möbeln", () => fSeg("look.format", "Format", [["4:3","4:3"],["16:9","16:9"],["fill","Fyll skärmen"]]) +
+           fRng("look.scale", "Storlek", 40, 130, " %") + fRng("look.offX", "Sidled", -30, 30, " %") + fRng("look.offY", "Höjdled", -30, 30, " %") +
+           fHint("Används för att passa bilden exakt bakom glaset i möbeln.")]
+};
+SCR_PARTS.wxDays = SCR_PARTS.hours = SCR_PARTS.wx; SCR_PARTS.dial = SCR_PARTS.info;
+const SCR_MENU = [["edge","Datum och klocka","timer"],["wx","Vädret","sun"],["sign","Hållplatsskylten","bus"],["news","Nyheterna","news"],["table","Fotboll och hockey","ball"],
+  ["photo","Foton","image"],["info","Låten som spelas","music"],["viz","Kanal","wave"],["crt","Bildrör och färg","palette"],["text","Text och utseende","text"],["frame","Bildens plats","tv"]];
+function scrPart(k){
+  const p = SCR_PARTS[k]; if (!p) return;
+  openSheet(`<div class="grab"></div><h3>${esc(p[0])}</h3><div class="scrSheet">${p[1]()}</div><div class="hint" style="text-align:center">Ändringarna syns på skärmen direkt.</div>`);
+}
+function scrFeeds(){
+  const on = new Set(sget("idle.feeds") || []);
+  return SCR_FEEDS.map(([src, list]) => `<div class="feedg"><span>${esc(src)}</span><div class="chips">${list.map(([k, t]) =>
+    `<button class="chip${on.has(k) ? " on" : ""}" onclick="scrFeed('${k}',this)">${esc(t)}</button>`).join("")}</div></div>`).join("");
+}
+function scrFeed(k, el){
+  const cur = (sget("idle.feeds") || []).slice(), i = cur.indexOf(k);
+  if (i >= 0) cur.splice(i, 1); else cur.push(k);
+  sset("idle.feeds", cur); el.classList.toggle("on", i < 0);
+}
+function scrPreset(k){ const p = SCR_PRESETS[k]; Object.entries(p).forEach(([f, v]) => sset("fx." + f, v, true)); shotTick(true); scrPart("crt"); toast("Bildröret: " + { ren:"ren", ny:"som ny", sliten:"sliten", dalig:"dålig mottagning" }[k]); }
+function scrSignReset(){ const d = SCR_DEF.bus.sz; Object.entries(d).forEach(([f, v]) => sset("bus.sz." + f, v, true)); shotTick(true); scrPart("sign"); }
+
+// ---- sidorna som visas i tur när inget spelar ----
+const SCR_PAGES = [["wx","Väder och buss","sun","idle.wx"],["news","Nyheter","news","idle.news"],["fotboll","Fotboll och hockey","ball","idle.fb"],["hem","Hemskärm","home","home.on"],
+  ["foto","Foton","image","photo.on"],["plex","Film från Plex","film","idle.plex"],["test","Testbild","tv","idle.test"]];
+function scrPagesHtml(){
+  const cur = D.layout && D.layout.page;
+  return SCR_PAGES.map(([k, t, i, path]) => { const on = sOn(path);
+    return `<div class="setrow"><div class="pgname" onclick="send('page:${k}');toast('Visar ${esc(t)}')">${ic(i)}<div><div class="t">${esc(t)}${cur === k || (k === "fotboll" && cur === "hockey") ? ' <span class="nowtag">visas nu</span>' : ""}</div><div class="s">Tryck för att visa nu</div></div></div>
+      <button class="sw${on ? " on" : ""}" id="${scrId(path)}" onclick="scrTog('${path}')" aria-label="${esc(t)}"></button></div>`; }).join("") +
+    fRng("idle.secs", "Varje sida visas i", 10, 180, " s");
+}
+
+// ---- tryckytor ovanpå bilden av skärmen ----
+const SCR_PAGE_NAMES = { wx:"Väder och buss", news:"Nyheter", fotboll:"Fotboll", hockey:"Hockey", hem:"Hemskärm", foto:"Foton", plex:"Film", test:"Testbild", buss:"Bussen kommer", musik:"Musik" };
+function scrHotHtml(){
+  const L = D.layout; if (!L || !L.parts || !hubOnline()) return "";
+  return L.parts.filter(p => SCR_PARTS[p.k]).map(p => `<button class="hot" style="left:${(p.x * 100).toFixed(2)}%;top:${(p.y * 100).toFixed(2)}%;width:${(p.w * 100).toFixed(2)}%;height:${(p.h * 100).toFixed(2)}%" onclick="event.stopPropagation();scrPart('${p.k}')" aria-label="${esc(SCR_PARTS[p.k][0])}"><span>${esc(SCR_PARTS[p.k][0])}</span></button>`).join("");
+}
+async function scrLayoutTick(){
+  try { const j = await getJ("/api/screenlayout"); if (j && j.parts){ const ch = JSON.stringify(j.parts) + j.page !== JSON.stringify((D.layout || {}).parts) + (D.layout || {}).page; D.layout = j; if (ch) scrRefresh(); } } catch(e){}
+}
+function scrRefresh(){
+  const h = $("#shotHot"); if (h) h.innerHTML = scrHotHtml();
+  const pn = $("#scrPageNow"); if (pn) pn.textContent = D.layout && D.layout.page ? "Visar: " + (SCR_PAGE_NAMES[D.layout.page] || D.layout.page) : "";
+  const pl = $("#scrPages"); if (pl && !pl.contains(document.activeElement)) pl.innerHTML = scrPagesHtml();
+  const w = $("#scrWarn"); if (w){ const z = (D.layout && D.layout.fit) || {};
+    w.innerHTML = z.signShown != null && z.signShown < Math.min(z.signWant, z.signAll || 99) ? `<div class="warnbox" onclick="scrPart('sign')">Skylten visar bara ${z.signShown} av ${z.signWant} avgångar – tryck för att ändra</div>` : ""; }
+}
+
 function renderSkarm(){
   const S = D.S || {};
   const p = $("#p-skarm");
   p.innerHTML = `<div class="cols"><div>
-    <div class="card"><div class="lbl">Just nu på skärmen</div>
-      <div class="shot" onclick="shotTick(true)"><img id="shotImg" alt="" ${D.shotAt ? `src="/api/screenshot?t=${D.shotAt}"` : ""}><div class="ph" id="shotPh">Hubben tar en bild av Blaupunkt-skärmen medan appen är öppen.</div></div>
+    <div class="card"><div class="lbl">Just nu på skärmen <span class="mut" id="scrPageNow"></span></div>
+      <div class="shot" onclick="shotTick(true)"><img id="shotImg" alt="" ${D.shotAt ? `src="/api/screenshot?t=${D.shotAt}"` : ""}><div class="ph" id="shotPh">Hubben tar en bild av Blaupunkt-skärmen medan appen är öppen.</div><div class="hotlayer" id="shotHot">${scrHotHtml()}</div></div>
       <div class="shotmeta" id="shotMeta"></div>
+      <div id="scrWarn"></div>
+      <div class="hint" style="margin-top:6px">Tryck på en del av bilden för att ändra den, eller välj här:</div>
+      <div class="chips scrMenu">${SCR_MENU.map(([k, t, i]) => `<button class="chip" onclick="scrPart('${k}')">${ic(i)}${esc(t)}</button>`).join("")}</div>
       <div class="sub">Skärmen är ${D.st.screen === "off" ? "släckt" : "tänd"}</div>
       <div class="row"><button class="btn big${D.st.screen !== "off" ? " pri" : ""}" onclick="D.st.screen='on';send('screen-on');toast('Skärmen tänds');renderSkarm()">${ic("power")} Tänd</button><button class="btn big${D.st.screen === "off" ? " pri" : ""}" onclick="D.st.screen='off';send('screen-off');toast('Skärmen släcks');renderSkarm()">Släck</button><button class="btn sq" onclick="send('playpause')" aria-label="Spela/paus">${ic("play")}</button></div>
     </div>
@@ -595,20 +806,13 @@ function renderSkarm(){
       <div class="row"><button class="btn" onclick="send('hl:stop')">${ic("x")} Stäng klippet</button></div>
     </div>
   </div><div>
-    <div class="card"><div class="lbl">Visa sidan</div>
-      <div class="big2">${PAGES.map(([k, t, i]) => `<button class="tile" onclick="send('page:${k}');toast('${t}')">${ic(i)}<span>${t}</span></button>`).join("")}</div>
-      <div class="row"><button class="btn" onclick="send('page:next')">Nästa sida</button></div>
-    </div>
-    <div class="card"><div class="lbl">Kanal</div>
-      <div class="chips">${Object.entries(VIZ).map(([n, t]) => `<button class="chip${String(S.viz) === n ? " on" : ""}" onclick="setViz(${n})">${t}</button>`).join("")}</div>
-      <div class="sub">Färgläge</div>
-      <div class="chips">${Object.entries(PALS).map(([k, t]) => `<button class="chip${S.palette === k ? " on" : ""}" onclick="setPal('${k}')">${t}</button>`).join("")}</div>
-    </div>
+    <div class="card"><div class="lbl">Sidor i tur när inget spelar</div><div id="scrPages">${scrPagesHtml()}</div>
+      <div class="row"><button class="btn" onclick="send('page:next')">Nästa sida</button></div></div>
     <div class="card"><div class="lbl">Stream Controller <button class="more" onclick="togglePad()">${store.get("pad", false) ? "Dölj" : "Visa"}</button></div>
       ${store.get("pad", false) ? `<iframe class="padframe" src="/app-pad" title="Stream Controller"></iframe>` : `<div class="hint">Knapparna och vreden som på den riktiga kontrollen. Tryck Visa.</div>`}
     </div>
   </div></div>`;
-  renderSkarmLive(); renderShotMeta();
+  renderSkarmLive(); renderShotMeta(); scrRefresh(); scrLayoutTick();
 }
 function togglePad(){ store.set("pad", !store.get("pad", false)); renderSkarm(); }
 function setViz(n){ send("viz:" + n); D.S.viz = n; renderSkarm(); toast(VIZ[n]); }
@@ -1260,7 +1464,11 @@ async function pvShare(k){ const g = PV.guests.find(x => x.key === k); if (!g) r
   const text = "Här är din länk för att skicka filmer och serier till Plex. Öppna den i telefonen och lägg sidan på hemskärmen.";
   try { if (navigator.share) return await navigator.share({ title: "Skicka till Plex", text, url }); } catch(e){ return; }
   try { await navigator.clipboard.writeText(text + " " + url); toast("Länken är kopierad"); } catch(e){ prompt("Kopiera länken:", url); } }
-function openInst(id){ SETPAGE = id; if (TAB !== "inst") showTab("inst"); else renderInst(); window.scrollTo(0, 0); }
+const INST_TO_PART = { vader:"wx", buss:"sign", nyheter:"news", sport:"table", plex:"plex", foton:"photo", bildror:"crt", utseende:"text", skarm:"frame", kanal:"viz" };
+function openInst(id){
+  if (id === "sidor"){ showTab("skarm"); setTimeout(() => { const e = $("#scrPages"); if (e) e.scrollIntoView({ behavior:"smooth", block:"center" }); }, 200); return; }
+  if (INST_TO_PART[id] && !NEST){ scrPart(INST_TO_PART[id]); return; }
+  SETPAGE = id; if (TAB !== "inst") showTab("inst"); else renderInst(); window.scrollTo(0, 0); }
 function renderSetPage(p){
   const r = SETP.flatMap(([, rows]) => rows).find(x => x[0] === SETPAGE);
   if (!r){ SETPAGE = null; return renderInst(); }

@@ -4488,6 +4488,37 @@ function hideHighlights(quick, keepAudio){
 // i väckningen, och inte medan radion spelar i den här webbläsaren (då skulle ljudet avbrytas).
 // livstecken från skärmen i skåpet: kraschar Chromium (Aw, Snap!) slutar det, och hubben startar om webbläsaren
 if (LITE) setInterval(() => { fetch("/api/screenbeat?ping=1&fps=" + PERF.fps + "&low=" + (PERF.low ? 1 : 0), { cache:"no-store" }).catch(() => {}); }, 20000);
+// Appens tryck-och-ändra: skärmen i skåpet talar om vilken sida som visas och var delarna sitter
+// (andelar av skärmen), så att appen kan lägga tryckytor ovanpå sin bild av skärmen.
+const LAYOUT_PARTS = [
+  ["edge", "#edges"], ["edgeB", "#edgesB"],
+  ["wx", "#pgWx.on .wxL"], ["wxDays", "#pgWx.on .wxDays"], ["hours", "#pgWx.on .wxHoursFull"],
+  ["sign", "#board .pg.on .sign"], ["news", "#board .pg.on .art"], ["table", "#board .pg.on .fbBox"],
+  ["photo", "#pgHome.on .tile.tphoto, #photo.on"], ["plex", "#pgPlex.on"],
+  ["info", "#info:not(.out)"], ["dial", "#dial"], ["viz", "#viz"]
+];
+function layoutNow(){
+  const W0 = innerWidth, H0 = innerHeight, parts = [];
+  for (const [k, sel] of LAYOUT_PARTS){
+    let el = null; try { el = document.querySelector(sel); } catch(e){}
+    if (!el || !el.offsetParent && el.id !== "viz") continue;
+    if (k === "viz" && (BOARD.page || !state.playing)) continue;        // ljusorgeln bara när musiken syns
+    if (k === "dial" && (BOARD.page || !S.look.dial)) continue;
+    if ((k === "edge" || k === "edgeB") && !el.innerHTML.trim()) continue;
+    const r = el.getBoundingClientRect(); if (r.width < 8 || r.height < 8) continue;
+    parts.push({ k, x: r.left / W0, y: r.top / H0, w: r.width / W0, h: r.height / H0 });
+  }
+  const sign = document.querySelector("#board .pg.on .sign ul");
+  const fit = sign ? { signShown: sign.children.length, signWant: (S.bus.sz && S.bus.sz.rows) || 4,
+    signAll: (DEP.items || []).length, tight: !!document.querySelector("#pgWx.on.tight") } : {};
+  return { page: BOARD.page || (state.playing ? "musik" : ""), parts, fit };
+}
+if (LITE) setInterval(() => {
+  const j = JSON.stringify(layoutNow());
+  if (j === layoutNow.last && Date.now() - (layoutNow.at || 0) < 30000) return;
+  layoutNow.last = j; layoutNow.at = Date.now();
+  fetch("/api/screenlayout", { method:"POST", headers:{ "Content-Type":"application/json" }, body:j }).catch(() => {});
+}, 2500);
 function watchVersion(){
   let mine = "";
   const check = async () => {
