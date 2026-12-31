@@ -233,6 +233,7 @@ body.hidecursor,body.hidecursor *{cursor:none!important}
 .sign .bdg svg{filter:var(--logo-fx,none)}
 .bus.sign ul{padding:.4vh 2vh;gap:0;display:flex;flex-direction:column}
 .bus.sign.fill li{flex:1 0 auto;align-content:center}
+.bus.sign li.noico{grid-template-columns:auto minmax(0,1fr) auto}
 .bus.sign li{font-size:1.05em;display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;gap:1.4vh;padding:calc(1vh * var(--sgP,1)) 0;border-bottom:max(1px,.22vh) solid var(--dt)}
 .bus.sign li:last-child{border-bottom:none}
 .bus.sign .bdg svg{width:calc(1.75em * var(--sgB,1));height:calc(1.75em * var(--sgB,1));display:block}
@@ -2270,7 +2271,7 @@ function renderBus(max){
     const late = !d.canceled && d.rt && d.sched && new Date(d.rt) - new Date(d.sched) >= 120e3 ? ` <small>(${hhmm(new Date(d.sched))})</small>` : "";
     // Med vald hållplats att åka till står den hållplatsen på raden, annars vart bussen går; till höger bara avgångstiden
     const ds = b.to ? esc(stopName(b.toName)) : esc(stopName(d.dest));
-    return `<li class="${d.canceled ? "x" : min <= 3 ? "soon" : ""}">${busBadge(d.mode)}<span class="ln">${esc(d.line)}</span><span class="ds">${ds}</span><span class="tm">${when}${late}</span></li>`;
+    return `<li class="${d.canceled ? "x" : min <= 3 ? "soon" : ""}${S.bus.sz && S.bus.sz.ico === false ? " noico" : ""}">${S.bus.sz && S.bus.sz.ico === false ? "" : busBadge(d.mode)}<span class="ln">${esc(d.line)}</span><span class="ds">${ds}</span><span class="tm">${when}${late}</span></li>`;
   });
   return wrap(rows.length ? `<ul>${rows.join("")}</ul>` : `<div class="msg">${DEP.at ? (b.to ? "Inga resor hittades." : "Inga avgångar de närmaste tolv timmarna.") : "Hämtar avgångar..."}</div>`);
 }

@@ -600,7 +600,7 @@ const SCR_DEF = {
   edge: { date:true, week:true, clock:true, wx:true, steps:true, stepsGoal:10000, place:"Falun" },
   fx: { bright:50, contrast:55, sat:50, vsat:50, blur:15, persist:20, curve:50, vignette:55, glare:40, scan:45, flicker:20, snow:6, hum:18, jitter:8, wobble:0, roll:8, interf:12, ghost:8, chroma:0 },
   idle: { wx:true, news:true, test:true, secs:40, artSecs:15, richOnly:true, fb:true, plex:false, busLive:true, feeds:["svt-top"] },
-  bus: { on:true, signOrig:true, liveJump:true, liveStay:true, liveWx:true, liveMusic:true, live2d:false, liveArea:3500, sz:{ size:100, head:100, line:100, dest:100, time:100, icon:100, pad:100, rows:4, fit:true, bHead:true, bLine:true, bDest:true, bTime:true } },
+  bus: { on:true, signOrig:true, liveJump:true, liveStay:true, liveWx:true, liveMusic:true, live2d:false, liveArea:3500, sz:{ ico:true, size:100, head:100, line:100, dest:100, time:100, icon:100, pad:100, rows:4, fit:true, bHead:true, bLine:true, bDest:true, bTime:true } },
   foot: { src:"espn", mins:60 },
   photo: { on:true, secs:12, orig:false, albums:"" }, home: { on:true, clock:true, wx:true, bus:true, news:true, aik:true, photo:false },
   vizRot: { 1:true, 2:true, 3:true, 4:true, 5:true, 6:true, 7:true, 8:true },
@@ -715,7 +715,7 @@ const SCR_PARTS = {
            `<div class="sub">Stil</div>` + [["bLine","Linjenumret"],["bTime","Avgångstiden"],["bDest","Vart bussen går"],["bHead","Hållplatsnamnet"]].map(([k, t]) => scrBoldRow("bus.sz." + k, t)).join("") +
            fRng("bus.sz.size", "Hela skylten", 50, 200, " %") + fRng("bus.sz.head", "Hållplatsnamnet", 50, 200, " %") +
            fRng("bus.sz.dest", "Vart bussen går", 50, 250, " %") + fRng("bus.sz.time", "Avgångstiden", 50, 250, " %") +
-           fRng("bus.sz.line", "Linjenumret", 50, 250, " %") + fRng("bus.sz.icon", "Bussikonen", 0, 250, " %") + fRng("bus.sz.pad", "Luft mellan raderna", 30, 250, " %") +
+           fRng("bus.sz.line", "Linjenumret", 50, 250, " %") + fTog("bus.sz.ico", "Bussikonen") + fRng("bus.sz.icon", "Bussikonens storlek", 20, 250, " %") + fRng("bus.sz.pad", "Luft mellan raderna", 30, 250, " %") +
            fTog("bus.sz.fit", "Krymp texten så att alla avgångar får plats") + fTog("bus.signOrig", "Dalatrafiks färger", "Av: skylten följer bildrörets färgläge") +
            `<div class="setrow"><div><div class="t">Hållplats</div><div class="s">${esc(sget("bus.name") || "Ingen vald")}${sget("bus.toName") ? " → " + esc(sget("bus.toName")) : ""}</div></div></div>` +
            `<div class="sub">Byt hållplats</div><div class="row" style="margin-top:0"><input class="in" id="stopQ" placeholder="Sök, t.ex. Gamla Herrhagen" style="flex:1" onkeydown="if(event.key==='Enter')scrStops('')"><button class="btn" onclick="scrStops('')">Sök</button></div><div id="stopRes"></div>` +
