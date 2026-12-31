@@ -2203,17 +2203,19 @@ function renderBusLivePage(){
 function blUpdate(d){
   BL.d = d;
   const on = blOn();
-  if (on && !BL.was) BL.jump = true;            // bussen har just kommit inom 5 minuter: visa bussvyn
+  if (on && !BL.was && S.bus.liveJump !== false) BL.jump = true;   // bussen har just kommit inom området: visa bussvyn
   if (on !== BL.was){ BL.was = on; document.querySelectorAll("#board .pg").forEach(el => { el._h = ""; }); renderBoard(); }
   if (BL.map) BL.map.update(on ? d : null);
 }
 // kartan följer hålet på den sida som syns; texterna räknas ner varje sekund
 function blFrame(){
   const lay = $("#blLayer"); if (!lay) return;
-  const pg = BOARD.page === "buss" ? $("#pgBus") : BOARD.page === "wx" ? $("#pgWx") : null;
+  const pg = BOARD.page === "buss" ? $("#pgBus") : BOARD.page === "wx" && S.bus.liveWx !== false ? $("#pgWx") : null;
   const hole = blOn() && pg && pg.classList.contains("on") ? pg.querySelector(".blHole") : null;
   if (!hole){ lay.style.display = "none"; return; }
-  if (!BL.map){ const h = document.createElement("div"); lay.append(h); BL.map = BusMap.make(h, { theme:"bp" }); BL.map.update(BL.d); }
+  const flat = S.bus.live2d === true;
+  if (BL.map && BL.flat !== flat){ try { BL.map.host.remove(); } catch(e){} BL.map = null; }       // bytt mellan 2D och 3D i appen
+  if (!BL.map){ const h = document.createElement("div"); lay.append(h); BL.flat = flat; BL.map = BusMap.make(h, { theme:"bp", flat }); BL.map.update(BL.d); }
   const P = lay.getBoundingClientRect(), R = hole.getBoundingClientRect(), k = lay.offsetWidth ? P.width / lay.offsetWidth : 1;
   const m = BL.map.host;
   m.style.left = (R.left - P.left) / k + "px"; m.style.top = (R.top - P.top) / k + "px";
@@ -2282,7 +2284,7 @@ function renderWxPage(){
   }
   const sr = D2.sunrise?.[0] ? hhmm(new Date(D2.sunrise[0])) : "–", ss = D2.sunset?.[0] ? hhmm(new Date(D2.sunset[0])) : "–";
   const bus = S.bus.on;
-  const art = blOn() ? blHoleHtml(true) : renderWxNews();
+  const art = blOn() && S.bus.liveWx !== false ? blHoleHtml(true) : renderWxNews();
   const bottom = bus ? `<div class="wxB wxBN">${art}${renderBus()}</div>` : `<div class="wxB wxBN noSign">${art}</div>`;
   return `<div class="wxA"><div class="wxL">
       <div class="wxNow">${wxIcon(W2.c, W2.day)}<span class="tmp">${Math.round(W2.t)}°</span>
@@ -3962,7 +3964,7 @@ function showIdlePage(name){
   const pages = idlePages(); if (!pages.length) return;
   const cur = pages.indexOf(BOARD.page);
   const idx = name === "next" ? (cur + 1) % pages.length : pages.indexOf(name);
-  if (idx < 0){ osd("Sidan är inte påslagen"); return; }
+  if (idx < 0){ osd(name === "buss" ? "Ingen buss på väg just nu" + (BL.d && BL.d.next ? " – nästa: " + BL.d.next.line + " om " + Math.max(0, Math.round((BL.d.next.eta * 1000 - Date.now()) / 60e3)) + " min" : "") : "Sidan är inte påslagen"); return; }
   BOARD.idx = idx - 1; BOARD.until = 0;   // boardStep tar nästa i tur vid nästa bildruta
 }
 if (!PANEL && !PREVIEW) setInterval(pollCmd, 300);
@@ -4518,7 +4520,7 @@ if (LITE && !PREVIEW) setInterval(() => { fetch("/api/screenbeat?ping=1&fps=" + 
 const LAYOUT_PARTS = [
   ["edge", "#edges"], ["edgeB", "#edgesB"],
   ["wx", "#pgWx.on .wxL"], ["wxDays", "#pgWx.on .wxDays"], ["hours", "#pgWx.on .wxHoursFull"],
-  ["sign", "#board .pg.on .sign"], ["news", "#board .pg.on .art"], ["table", "#board .pg.on .fbBox"],
+  ["sign", "#board .pg.on .sign"], ["buslive", "#board .pg.on .blHole"], ["news", "#board .pg.on .art"], ["table", "#board .pg.on .fbBox"],
   ["photo", "#pgHome.on .tile.tphoto, #photo.on"], ["plex", "#pgPlex.on"],
   ["info", "#info:not(.out)"], ["dial", "#dial"], ["viz", "#viz"]
 ];

@@ -284,6 +284,7 @@ body.idle #ambCover{display:block;position:fixed;inset:0;z-index:96}
     <symbol id="i-palette" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18c1.2 0 1.8-.8 1.8-1.7 0-1.2-1-1.6-1-2.7 0-1 .8-1.6 1.8-1.6H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10.5" cy="7.5" r="1.2"/><circle cx="15" cy="7.5" r="1.2"/></symbol>
     <symbol id="i-wave" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M2 12h3l2-6 3 12 3-9 2 5 2-2h5"/></symbol>
     <symbol id="i-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="i-map" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M9 4.5 3.5 6.5v13L9 17.5l6 2 5.5-2v-13L15 6.5z"/><path d="M9 4.5v13M15 6.5v13"/></symbol>
     <symbol id="i-bus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="4.5" y="3.5" width="15" height="14" rx="2.5"/><path d="M4.5 11.5h15M8 20.5v-3M16 20.5v-3"/></symbol>
     <symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></symbol>
     <symbol id="i-image" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9.5" r="1.8"/><path d="m21 16-5-5-9 9"/></symbol>
@@ -599,7 +600,7 @@ const SCR_DEF = {
   edge: { date:true, week:true, clock:true, wx:true, steps:true, stepsGoal:10000, place:"Falun" },
   fx: { bright:50, contrast:55, sat:50, vsat:50, blur:15, persist:20, curve:50, vignette:55, glare:40, scan:45, flicker:20, snow:6, hum:18, jitter:8, wobble:0, roll:8, interf:12, ghost:8, chroma:0 },
   idle: { wx:true, news:true, test:true, secs:40, artSecs:15, richOnly:true, fb:true, plex:false, busLive:true, feeds:["svt-top"] },
-  bus: { on:true, signOrig:true, sz:{ size:100, head:100, line:100, dest:100, time:100, icon:100, pad:100, rows:4, fit:true, bHead:true, bLine:true, bDest:true, bTime:true } },
+  bus: { on:true, signOrig:true, liveJump:true, liveWx:true, live2d:false, liveArea:3500, sz:{ size:100, head:100, line:100, dest:100, time:100, icon:100, pad:100, rows:4, fit:true, bHead:true, bLine:true, bDest:true, bTime:true } },
   foot: { src:"espn", mins:60 },
   photo: { on:true, secs:12, orig:false, albums:"" }, home: { on:true, clock:true, wx:true, bus:true, news:true, aik:true, photo:false },
   vizRot: { 1:true, 2:true, 3:true, 4:true, 5:true, 6:true, 7:true, 8:true },
@@ -678,7 +679,7 @@ function fSeg(path, label, opts){
   const v = String(sget(path));
   return `<div class="sub">${esc(label)}</div><div class="chips" id="${scrId(path)}">${opts.map(([k, t]) => `<button class="chip${String(k) === v ? " on" : ""}" onclick="scrSeg('${path}','${k}',this)">${esc(t)}</button>`).join("")}</div>`;
 }
-function scrSeg(path, k, el){ const num = typeof SCR_DEF_get(path) === "number"; sset(path, num ? +k : k); el.parentNode.querySelectorAll(".chip").forEach(c => c.classList.toggle("on", c === el)); }
+function scrSeg(path, k, el){ const d = SCR_DEF_get(path), num = typeof d === "number"; sset(path, typeof d === "boolean" ? k === "true" : num ? +k : k); el.parentNode.querySelectorAll(".chip").forEach(c => c.classList.toggle("on", c === el)); }
 function SCR_DEF_get(path){ let d = SCR_DEF; for (const k of path.split(".")) d = d == null ? undefined : d[k]; return d; }
 function fSel(path, label, list){
   const v = sget(path);
@@ -710,6 +711,7 @@ const SCR_PARTS = {
   sign:  ["Hållplatsskylten", () => { const z = ((D.prevLayout || D.layout) || {}).fit || {};
            return (z.signShown != null && z.signShown < Math.min(z.signWant, z.signAll || 99) ? `<div class="warnbox">Bara ${z.signShown} av ${z.signWant} avgångar får plats just nu. Minska datum och klocka, skyltens storlek eller luften mellan raderna.</div>` : "") +
            fTog("bus.on", "Visa skylten") + fStep("bus.sz.rows", "Avgångar", 1, 10) +
+           `<div class="row"><button class="btn" onclick="scrPart('buslive')">${ic("map")}Bussen live på karta ›</button></div>` +
            `<div class="sub">Stil</div>` + [["bLine","Linjenumret"],["bTime","Avgångstiden"],["bDest","Vart bussen går"],["bHead","Hållplatsnamnet"]].map(([k, t]) => scrBoldRow("bus.sz." + k, t)).join("") +
            fRng("bus.sz.size", "Hela skylten", 50, 200, " %") + fRng("bus.sz.head", "Hållplatsnamnet", 50, 200, " %") +
            fRng("bus.sz.dest", "Vart bussen går", 50, 250, " %") + fRng("bus.sz.time", "Avgångstiden", 50, 250, " %") +
@@ -720,6 +722,15 @@ const SCR_PARTS = {
            `<div class="sub">Bara resor till (valfritt)</div><div class="row" style="margin-top:0"><input class="in" id="stopQ2" placeholder="t.ex. Falun Knutpunkten" style="flex:1" onkeydown="if(event.key==='Enter')scrStops('2')"><button class="btn" onclick="scrStops('2')">Sök</button></div><div id="stopRes2"></div>` +
            (sget("bus.to") ? `<div class="row"><button class="btn" onclick="sset('bus.to','');sset('bus.toName','');scrPart('sign')">Visa alla avgångar igen</button></div>` : "") +
            `<div class="row"><button class="btn" onclick="scrSignReset()">Återställ skylten</button></div>`; }],
+  buslive: ["Bussen live på karta", () =>
+           `<div id="blStat" class="hint">Kollar var bussen är…</div>` +
+           `<div class="row"><button class="btn pri" onclick="send('page:buss');toast('Visar bussen om den är på väg')">Visa bussen nu</button></div>` +
+           fTog("idle.busLive", "Sidan Bussen kommer", "En egen sida med stor karta medan bussen är på väg") +
+           fTog("bus.liveJump", "Hoppa dit automatiskt när bussen närmar sig") +
+           fTog("bus.liveWx", "Kartan på vädersidan", "I stället för nyheten, medan bussen är på väg") +
+           fSeg("bus.live2d", "Karta", [["false","3D, snett ovanifrån"],["true","Platt"]]) +
+           fRng("bus.liveArea", "Visa bussen när den är så här långt bort", 500, 15000, " m", 500) +
+           fHint("Bussen syns på kartan när den är på väg och har GPS. Längre avstånd = kartan visas tidigare.")],
   news:  ["Nyheterna", () => fTog("idle.news", "Visa nyhetssidan") + fRng("idle.artSecs", "Byt artikel efter", 6, 60, " s") +
            fTog("idle.richOnly", "Bara artiklar med bild och text", "Gäller även sportnyheterna") + `<div class="sub">Källor</div>` + scrFeeds() + scrOwnFeeds()],
   table: ["Fotboll och hockey", () => fTog("idle.fb", "Visa AIK:s sidor (fotboll och hockey)") +
@@ -749,10 +760,20 @@ const SCR_PARTS = {
            fHint("Används för att passa bilden exakt bakom glaset i möbeln.")]
 };
 SCR_PARTS.wxDays = SCR_PARTS.hours = SCR_PARTS.wx; SCR_PARTS.dial = SCR_PARTS.info;
-const SCR_MENU = [["edge","Datum och klocka","timer"],["wx","Vädret","sun"],["sign","Hållplatsskylten","bus"],["news","Nyheterna","news"],["table","Fotboll och hockey","ball"],
+const SCR_MENU = [["edge","Datum och klocka","timer"],["wx","Vädret","sun"],["sign","Hållplatsskylten","bus"],["buslive","Bussen live på karta","map"],["news","Nyheterna","news"],["table","Fotboll och hockey","ball"],
   ["photo","Foton","image"],["hem","Hemskärmen","home"],["info","Låten som spelas","music"],["viz","Kanal","wave"],["crt","Bildrör och färg","palette"],["text","Text och utseende","text"],["frame","Bildens plats","tv"]];
+async function scrBusStat(){
+  const el = $("#blStat"); if (!el) return;
+  try {
+    const d = await getJ("/api/buslive");
+    const mins = t => Math.max(0, Math.round((t * 1000 - Date.now()) / 60e3));
+    el.innerHTML = d.active ? `<b style="color:var(--acc)">Bussen är på väg nu</b> – linje ${esc(d.line)}, ${d.dist != null ? (d.dist < 1000 ? Math.round(d.dist) + " m" : (d.dist / 1000).toFixed(1).replace(".", ",") + " km") + " bort" : ""}`
+      : d.next ? `Ingen buss på kartan just nu. Nästa: linje ${esc(d.next.line)} om ${mins(d.next.eta)} min${d.next.gps ? " (har GPS)" : ""}.` : esc(d.why || "Ingen buss den närmaste tiden.");
+  } catch(e){ el.textContent = "Kunde inte kolla bussen just nu."; }
+}
 function scrPart(k){
   const p = SCR_PARTS[k]; if (!p) return;
+  if (k === "buslive") setTimeout(scrBusStat, 50);
   if (TAB !== "skarm" && !NEST){ showTab("skarm"); }
   PREV_FORCE = SCR_PART_PAGE[k] || ""; prevSend();
   if (PREV_FORCE && PREV_FORCE !== (D.layout && D.layout.page)){ const pn = $("#scrPageNow"); if (pn) pn.textContent = "Förhandsvisar: " + (SCR_PAGE_NAMES[PREV_FORCE] || PREV_FORCE); }
@@ -810,7 +831,7 @@ function scrPreset(k){ const p = SCR_PRESETS[k]; Object.entries(p).forEach(([f, 
 function scrSignReset(){ const d = SCR_DEF.bus.sz; Object.entries(d).forEach(([f, v]) => sset("bus.sz." + f, v, true)); shotTick(true); scrPart("sign"); }
 
 // ---- förhandsvisningen: samma sida som skärmen, fast i appen och utan fördröjning ----
-const SCR_PART_PAGE = { sign:"wx", wx:"wx", wxDays:"wx", hours:"wx", table:"fotboll", photo:"foto", hem:"hem", plex:"plex", info:"musik", dial:"musik", viz:"musik" };
+const SCR_PART_PAGE = { buslive:"wx", sign:"wx", wx:"wx", wxDays:"wx", hours:"wx", table:"fotboll", photo:"foto", hem:"hem", plex:"plex", info:"musik", dial:"musik", viz:"musik" };
 let PREV_FORCE = "", PREV_T = 0;
 function prevPage(){ return PREV_FORCE || (D.layout && D.layout.page) || "wx"; }
 function prevSend(ask){
@@ -841,7 +862,7 @@ function scrReal(){ store.set("realShot", !store.get("realShot", false)); render
 function scrSheetClosed(){ $("#sheet").classList.remove("half"); $("#sheetBg").classList.remove("clear"); if (PREV_FORCE){ PREV_FORCE = ""; prevSend(); if (typeof scrRefresh === "function") scrRefresh(); } }
 
 // ---- sidorna som visas i tur när inget spelar ----
-const SCR_PAGES = [["wx","Väder och buss","sun","idle.wx"],["news","Nyheter","news","idle.news"],["fotboll","Fotboll och hockey","ball","idle.fb"],["hem","Hemskärm","home","home.on"],
+const SCR_PAGES = [["wx","Väder och buss","sun","idle.wx"],["buss","Bussen kommer (karta)","map","idle.busLive"],["news","Nyheter","news","idle.news"],["fotboll","Fotboll och hockey","ball","idle.fb"],["hem","Hemskärm","home","home.on"],
   ["foto","Foton","image","photo.on"],["plex","Film från Plex","film","idle.plex"],["test","Testbild","tv","idle.test"]];
 function scrPagesHtml(){
   const cur = D.layout && D.layout.page;

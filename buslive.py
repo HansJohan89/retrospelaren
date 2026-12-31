@@ -472,6 +472,10 @@ class BusLive:
     def state(self, bus):
         now = time.time()
         stop_ext, to_ext, name = (bus or {}).get("id"), (bus or {}).get("to"), (bus or {}).get("name", "")
+        try:     # hur långt bort (längs linjen) bussen visas på kartan, inställbart i appen
+            area_m = max(500, min(15000, int((bus or {}).get("liveArea") or AREA_M)))
+        except (TypeError, ValueError):
+            area_m = AREA_M
         if not stop_ext:
             return {"active": False, "why": "ingen hållplats"}
         if not self.key_static():
@@ -532,7 +536,7 @@ class BusLive:
                 out["dist"] = round(max(0.0, our_d - bd))
                 out["bus"] = {"lat": round(v["lat"], 6), "lon": round(v["lon"], 6), "bearing": v.get("bearing"), "speed": v.get("speed"), "ts": v.get("ts"), "off": round(off)}
                 departed = bd > our_d + 35 or (v.get("seq") is not None and v["seq"] > tr["seq"] and v.get("status") != 1 and bd > our_d - 20)
-                in_area = not departed and off < 400 and our_d - AREA_M <= bd
+                in_area = not departed and off < 400 and our_d - area_m <= bd
                 out["path"] = ln.cut(min(bd, our_d) - 400, our_d + 250)
                 self.watch_until = max(self.watch_until, now + 60)      # följ bussen så länge den syns i flödet
             elif now > ts + 120:
