@@ -178,6 +178,9 @@ body.hidecursor,body.hidecursor *{cursor:none!important}
 /* Timprognosen i full sidbredd, mellan vädret och den nedre raden */
 #pgWx .wxHoursFull{flex:none;font-size:.82em;margin-top:-.4vh}
 #pgWx .wxHoursFull .c{padding:.4vh 0}
+/* Trångt (för få avgångar får plats på skylten, t.ex. med stor klocka): timprognosen döljs så att skylten får höjden.
+   Klassen sattes redan, men ingen regel använde den, så inget hände */
+#pgWx.tight .wxHoursFull{display:none}
 /* Nedre raden: nyhet (bred) + hållplatsskylt, exakt samma högerkant som klockan och dagsprognosen ovanför */
 #pgWx .wxB{flex:1 1 auto;min-height:0;overflow:hidden}
 /* grid-template-rows:minmax(0,1fr) gör att raden (och skylten i den) krymps till det utrymme som
