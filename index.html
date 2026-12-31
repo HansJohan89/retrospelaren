@@ -202,6 +202,14 @@ body.hidecursor,body.hidecursor *{cursor:none!important}
 @keyframes blP{50%{opacity:.35}}
 .blHole .blLive{position:absolute;right:2.2vh;top:2.2vh;z-index:2}
 #blLayer{position:absolute;inset:0;z-index:2;pointer-events:none}
+/* Bussen kommer medan musik spelas: en liten karta där kön annars syns (nere till höger) */
+#blMini{position:absolute;bottom:calc(13.5% + var(--bb,0px));right:calc(5% + 1.4vh);width:24%;height:24%;z-index:3;display:none;border:max(1px,.2vh) solid var(--dim);border-radius:1.2vh;pointer-events:none}
+#blMini.on{display:block}
+#blMini .blCap{position:absolute;left:1.2vh;top:1vh;z-index:4;text-shadow:0 0 1vh #000,0 0 .4vh #000;white-space:nowrap}
+#blMini .blCap .m{font-family:var(--fT),serif;font-size:3.2vh;color:var(--ink)}
+#blMini .blCap .s{font-size:1.5vh;color:var(--mid)}
+#blMini .blLive{position:absolute;right:1.2vh;top:1.2vh;z-index:4;font-size:1.3vh}
+#queue.blhide{visibility:hidden}
 #blLayer .blm,#blLayer .bm3{position:absolute;border-radius:1.3vh}
 #board #pgBus.on{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:4vh}
 #pgBus .blHole .blCap{display:none}
@@ -538,6 +546,7 @@ select{font:inherit;font-size:14px;padding:6px 8px;border:1.5px solid var(--pane
       <div id="queue"></div>
       <div id="dial"><canvas id="dialC"></canvas></div>
       <div id="photo"></div>
+      <div id="blMini"><div class="blCap"><span class="m blMinT"></span> <span class="s blSubT"></span></div><div class="blLive">LIVE</div></div>
       <div id="blLayer"></div>
       <div id="board"><div class="pg" id="pgWx"></div><div class="pg" id="pgNews"></div><div class="pg" id="pgFb"></div><div class="pg" id="pgHk"></div><div class="pg" id="pgHome"></div><div class="pg" id="pgPlex"></div><div class="pg" id="pgBus"></div></div>
       <div id="hl"></div>
@@ -2211,7 +2220,10 @@ function blUpdate(d){
 function blFrame(){
   const lay = $("#blLayer"); if (!lay) return;
   const pg = BOARD.page === "buss" ? $("#pgBus") : BOARD.page === "wx" && S.bus.liveWx !== false ? $("#pgWx") : null;
-  const hole = blOn() && pg && pg.classList.contains("on") ? pg.querySelector(".blHole") : null;
+  let hole = blOn() && pg && pg.classList.contains("on") ? pg.querySelector(".blHole") : null;
+  const mini = $("#blMini"), useMini = !hole && blOn() && !BOARD.page && state.started && S.bus.liveMusic !== false;
+  if (mini && mini.classList.contains("on") !== useMini){ mini.classList.toggle("on", useMini); $("#queue").classList.toggle("blhide", useMini); }
+  if (useMini) hole = mini;
   if (!hole){ lay.style.display = "none"; return; }
   const flat = S.bus.live2d === true;
   if (BL.map && BL.flat !== flat){ try { BL.map.host.remove(); } catch(e){} BL.map = null; }       // bytt mellan 2D och 3D i appen
@@ -2220,7 +2232,7 @@ function blFrame(){
   const m = BL.map.host;
   m.style.left = (R.left - P.left) / k + "px"; m.style.top = (R.top - P.top) / k + "px";
   m.style.width = R.width / k + "px"; m.style.height = R.height / k + "px";
-  lay.style.display = ""; lay.style.opacity = getComputedStyle(pg).opacity;
+  lay.style.display = ""; lay.style.opacity = useMini ? getComputedStyle(mini).opacity : getComputedStyle(pg).opacity;
 }
 setInterval(() => {
   if (!blOn()) return;
@@ -4520,7 +4532,7 @@ if (LITE && !PREVIEW) setInterval(() => { fetch("/api/screenbeat?ping=1&fps=" + 
 const LAYOUT_PARTS = [
   ["edge", "#edges"], ["edgeB", "#edgesB"],
   ["wx", "#pgWx.on .wxL"], ["wxDays", "#pgWx.on .wxDays"], ["hours", "#pgWx.on .wxHoursFull"],
-  ["sign", "#board .pg.on .sign"], ["buslive", "#board .pg.on .blHole"], ["news", "#board .pg.on .art"], ["table", "#board .pg.on .fbBox"],
+  ["sign", "#board .pg.on .sign"], ["buslive", "#board .pg.on .blHole, #blMini.on"], ["news", "#board .pg.on .art"], ["table", "#board .pg.on .fbBox"],
   ["photo", "#pgHome.on .tile.tphoto, #photo.on"], ["plex", "#pgPlex.on"],
   ["info", "#info:not(.out)"], ["dial", "#dial"], ["viz", "#viz"]
 ];
