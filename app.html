@@ -102,6 +102,8 @@ textarea.in{padding:10px 13px}
 .shot img{width:100%;height:100%;object-fit:contain;display:block}
 .shot .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--mut);font-size:13px;padding:20px}
 .hotlayer{position:absolute;inset:0}
+.miniShot{position:sticky;top:-10px;z-index:2;margin:0 -18px 8px;padding:6px 18px 8px;background:#16181c}
+.miniShot img{display:block;width:100%;max-width:420px;margin:0 auto;aspect-ratio:16/9;object-fit:contain;background:#000;border-radius:10px;border:1px solid var(--line2)}
 .hot{position:absolute;border:1.5px dashed rgba(232,163,61,.55);border-radius:6px;background:rgba(232,163,61,.06);padding:0;color:#fff;cursor:pointer;display:flex;align-items:flex-start;justify-content:flex-start;overflow:hidden}
 .hot span{font-size:10px;font-weight:700;background:rgba(14,15,17,.78);padding:1px 5px;border-radius:0 0 5px 0;white-space:nowrap;opacity:.9}
 .hot:active,.hot:hover{background:rgba(232,163,61,.22);border-style:solid}
@@ -567,9 +569,9 @@ const PALS = { svartvit:"Svartvit", sepia:"Sepia", fosfor:"Grön fosfor", farg:"
 let shotT = 0;
 async function shotTick(now){
   clearTimeout(shotT);
-  if (TAB === "skarm" && !document.hidden){
+  if ((TAB === "skarm" || ($("#shotImg2") && $("#sheet").classList.contains("on"))) && !document.hidden){
     send("screen-shot");
-    try { const m = await getJ("/api/screenshot?meta=1"); if (m.at && m.at !== D.shotAt){ D.shotAt = m.at; const img = $("#shotImg"); if (img){ img.src = "/api/screenshot?t=" + m.at; } } } catch(e){}
+    try { const m = await getJ("/api/screenshot?meta=1"); if (m.at && m.at !== D.shotAt){ D.shotAt = m.at; ["#shotImg", "#shotImg2"].forEach(id => { const img = $(id); if (img) img.src = "/api/screenshot?t=" + m.at; }); } } catch(e){}
     renderShotMeta(); scrLayoutTick();
   }
   shotT = setTimeout(shotTick, now ? 1500 : 4000);
@@ -734,7 +736,8 @@ const SCR_MENU = [["edge","Datum och klocka","timer"],["wx","Vädret","sun"],["s
   ["photo","Foton","image"],["info","Låten som spelas","music"],["viz","Kanal","wave"],["crt","Bildrör och färg","palette"],["text","Text och utseende","text"],["frame","Bildens plats","tv"]];
 function scrPart(k){
   const p = SCR_PARTS[k]; if (!p) return;
-  openSheet(`<div class="grab"></div><h3>${esc(p[0])}</h3><div class="scrSheet">${p[1]()}</div><div class="hint" style="text-align:center">Ändringarna syns på skärmen direkt.</div>`);
+  setTimeout(() => shotTick(true), 50);
+  openSheet(`<div class="grab"></div><div class="miniShot"><img id="shotImg2" alt="" ${D.shotAt ? `src="/api/screenshot?t=${D.shotAt}"` : ""}></div><h3>${esc(p[0])}</h3><div class="scrSheet">${p[1]()}</div><div class="hint" style="text-align:center">Ändringarna syns på skärmen direkt.</div>`);
 }
 function scrFeeds(){
   const on = new Set(sget("idle.feeds") || []);
