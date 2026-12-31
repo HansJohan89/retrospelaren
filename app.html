@@ -594,8 +594,9 @@ const SCR_DEF = {
   edge: { date:true, week:true, clock:true, wx:true, steps:true, stepsGoal:10000, place:"Falun" },
   fx: { bright:50, contrast:55, sat:50, vsat:50, blur:15, persist:20, curve:50, vignette:55, glare:40, scan:45, flicker:20, snow:6, hum:18, jitter:8, wobble:0, roll:8, interf:12, ghost:8, chroma:0 },
   idle: { wx:true, news:true, test:true, secs:40, artSecs:15, richOnly:true, fb:true, plex:false, busLive:true, feeds:["svt-top"] },
-  bus: { on:true, signOrig:true, sz:{ size:100, head:100, line:100, dest:100, time:100, icon:100, pad:100, rows:4, fit:true } },
-  photo: { on:true, secs:12 }, home: { on:true, clock:true, wx:true, bus:true, news:true, aik:true, photo:false },
+  bus: { on:true, signOrig:true, sz:{ size:100, head:100, line:100, dest:100, time:100, icon:100, pad:100, rows:4, fit:true, bHead:true, bLine:true, bDest:true, bTime:true } },
+  foot: { src:"espn", mins:60 },
+  photo: { on:true, secs:12, orig:false, albums:"" }, home: { on:true, clock:true, wx:true, bus:true, news:true, aik:true, photo:false },
   vizRot: { 1:true, 2:true, 3:true, 4:true, 5:true, 6:true, 7:true, 8:true },
   info: true, crt: true, warm: true, autoChannel: false
 };
@@ -706,6 +707,7 @@ const SCR_PARTS = {
            fRng("bus.sz.size", "Hela skylten", 50, 200, " %") + fRng("bus.sz.head", "Hållplatsnamnet", 50, 200, " %") +
            fRng("bus.sz.dest", "Vart bussen går", 50, 250, " %") + fRng("bus.sz.time", "Avgångstiden", 50, 250, " %") +
            fRng("bus.sz.line", "Linjenumret", 50, 250, " %") + fRng("bus.sz.icon", "Bussikonen", 0, 250, " %") + fRng("bus.sz.pad", "Luft mellan raderna", 30, 250, " %") +
+           `<div class="sub">Fet stil</div><div class="chips">${[["bHead","Namnfältet"],["bLine","Linjenumret"],["bDest","Destinationen"],["bTime","Tiden"]].map(([k, t]) => `<button class="chip${sget("bus.sz." + k) !== false ? " on" : ""}" onclick="sset('bus.sz.${k}',!(sget('bus.sz.${k}')!==false));this.classList.toggle('on')">${t}</button>`).join("")}</div>` +
            fTog("bus.sz.fit", "Krymp texten så att alla avgångar får plats") + fTog("bus.signOrig", "Dalatrafiks färger", "Av: skylten följer bildrörets färgläge") +
            `<div class="setrow"><div><div class="t">Hållplats</div><div class="s">${esc(sget("bus.name") || "Ingen vald")}${sget("bus.toName") ? " → " + esc(sget("bus.toName")) : ""}</div></div></div>` +
            `<div class="sub">Byt hållplats</div><div class="row" style="margin-top:0"><input class="in" id="stopQ" placeholder="Sök, t.ex. Gamla Herrhagen" style="flex:1" onkeydown="if(event.key==='Enter')scrStops('')"><button class="btn" onclick="scrStops('')">Sök</button></div><div id="stopRes"></div>` +
@@ -713,10 +715,15 @@ const SCR_PARTS = {
            (sget("bus.to") ? `<div class="row"><button class="btn" onclick="sset('bus.to','');sset('bus.toName','');scrPart('sign')">Visa alla avgångar igen</button></div>` : "") +
            `<div class="row"><button class="btn" onclick="scrSignReset()">Återställ skylten</button></div>`; }],
   news:  ["Nyheterna", () => fTog("idle.news", "Visa nyhetssidan") + fRng("idle.artSecs", "Byt artikel efter", 6, 60, " s") +
-           fTog("idle.richOnly", "Bara artiklar med bild och text") + `<div class="sub">Källor</div>` + scrFeeds() + fMore("idle:nyheter", "Egna källor")],
-  table: ["Fotboll och hockey", () => fTog("idle.fb", "Visa AIK:s tabeller") + fMore("idle:sport", "Fler inställningar för sport")],
-  photo: ["Foton", () => fTog("photo.on", "Visa foton") + fRng("photo.secs", "Byt foto efter", 5, 60, " s") + fMore("idle:foton", "Album")],
-  plex:  ["Film från Plex", () => fTog("idle.plex", "Visa filmtips") + fMore("idle:plex", "Fler inställningar")],
+           fTog("idle.richOnly", "Bara artiklar med bild och text", "Gäller även sportnyheterna") + `<div class="sub">Källor</div>` + scrFeeds() + scrOwnFeeds()],
+  table: ["Fotboll och hockey", () => fTog("idle.fb", "Visa AIK:s sidor (fotboll och hockey)") +
+           fSeg("foot.src", "Fotbollskälla", [["espn","ESPN"],["highlightly","Highlightly"]]) +
+           `<div class="sub">Hämta nytt var (minuter)</div><input class="in" type="number" min="5" max="1440" step="5" value="${+sget("foot.mins")}" onchange="sset('foot.mins',+this.value)">`],
+  photo: ["Foton", () => fTog("photo.on", "Visa foton") + fRng("photo.secs", "Byt foto efter", 5, 60, " s") + fTog("photo.orig", "Originalfärger", "Av: fotona följer bildrörets färgläge") +
+           `<div class="sub">Album från Google Foto (delningslänkar, en per rad)</div><textarea class="in" rows="4" style="padding:10px;min-height:96px" onchange="sset('photo.albums',this.value)">${esc(sget("photo.albums") || "")}</textarea>`],
+  hem:   ["Hemskärmen", () => fTog("home.on", "Visa hemskärmen") + `<div class="sub">Rutor på hemskärmen</div>` +
+           [["clock","Klocka"],["wx","Väder"],["bus","Bussar"],["news","Nyheter"],["aik","AIK"],["photo","Foto"]].map(([k, t]) => fTog("home." + k, t)).join("")],
+  plex:  ["Film från Plex", () => fTog("idle.plex", "Visa filmtips bland osedda filmer")],
   info:  ["Låten som spelas", () => fTog("info", "Visa låtinformation") + fRng("look.titleSize", "Titel", 60, 160, " %") + fRng("look.bodySize", "Artist och album", 60, 160, " %") +
            fRng("look.coverSize", "Omslag", 50, 200, " %") + fSeg("look.cover", "Omslag", [["square","Fyrkant"],["vinyl","Vinylskiva"],["none","Dölj"]]) +
            fTog("look.upper", "Titel och artist med versaler") + fTog("look.dial", "Radioskalan")],
@@ -737,7 +744,7 @@ const SCR_PARTS = {
 };
 SCR_PARTS.wxDays = SCR_PARTS.hours = SCR_PARTS.wx; SCR_PARTS.dial = SCR_PARTS.info;
 const SCR_MENU = [["edge","Datum och klocka","timer"],["wx","Vädret","sun"],["sign","Hållplatsskylten","bus"],["news","Nyheterna","news"],["table","Fotboll och hockey","ball"],
-  ["photo","Foton","image"],["info","Låten som spelas","music"],["viz","Kanal","wave"],["crt","Bildrör och färg","palette"],["text","Text och utseende","text"],["frame","Bildens plats","tv"]];
+  ["photo","Foton","image"],["hem","Hemskärmen","home"],["info","Låten som spelas","music"],["viz","Kanal","wave"],["crt","Bildrör och färg","palette"],["text","Text och utseende","text"],["frame","Bildens plats","tv"]];
 function scrPart(k){
   const p = SCR_PARTS[k]; if (!p) return;
   setTimeout(() => shotTick(true), 50);
@@ -765,6 +772,14 @@ async function scrPlace(){
     $("#placeNow").textContent = r.name; toast("Vädret för " + r.name);
   } catch(e){ toast("Ortsökningen svarar inte"); }
 }
+function scrOwnFeeds(){
+  const own = sget("idle.ownFeeds") || [];
+  return `<div class="sub">Egna källor (RSS)</div>` + own.map((f, i) => `<div class="setrow"><div style="min-width:0"><div class="t">${esc(f.name || "Egen källa")}</div><div class="s" style="overflow:hidden;text-overflow:ellipsis">${esc(f.url)}</div></div><button class="btn" onclick="scrOwnDel(${i})">Ta bort</button></div>`).join("") +
+    `<div class="row" style="margin-top:6px"><input class="in" id="ownN" placeholder="Namn" style="flex:0 0 32%"><input class="in" id="ownU" placeholder="https://…/rss" style="flex:1"><button class="btn" onclick="scrOwnAdd()">Lägg till</button></div>`;
+}
+function scrOwnAdd(){ const n = $("#ownN").value.trim(), u = $("#ownU").value.trim(); if (!/^https?:\/\//.test(u)){ toast("Skriv en adress som börjar med https://"); return; }
+  sset("idle.ownFeeds", (sget("idle.ownFeeds") || []).concat([{ name: n || "Egen källa", url: u }])); scrPart("news"); }
+function scrOwnDel(i){ const a = (sget("idle.ownFeeds") || []).slice(); a.splice(i, 1); sset("idle.ownFeeds", a); scrPart("news"); }
 function scrFeeds(){
   const on = new Set(sget("idle.feeds") || []);
   return SCR_FEEDS.map(([src, list]) => `<div class="feedg"><span>${esc(src)}</span><div class="chips">${list.map(([k, t]) =>
