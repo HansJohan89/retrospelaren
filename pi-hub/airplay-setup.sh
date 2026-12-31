@@ -20,7 +20,7 @@ python3 -c "import pychromecast" 2>/dev/null || pip3 install --break-system-pack
 # Pi:ns skärmsläckare av: släckt HDMI = ingen signal = DX80:n visar sin egen skärm (hubben sköter vilan)
 command -v raspi-config >/dev/null && sudo raspi-config nonint do_blanking 1 || true
 # Tapo-lampor, t.ex. ljuslisten (hub/tapo.py): python-kasa (kräver Python 3.11 eller nyare)
-python3 -c "import kasa" 2>/dev/null || pip3 install --break-system-packages -q python-kasa || echo "VARNING: python-kasa gick inte att installera (Tapo-lamporna fungerar inte)"
+pip3 install --break-system-packages -q -U python-kasa || python3 -c "import kasa" 2>/dev/null || echo "VARNING: python-kasa gick inte att installera (Tapo-lamporna fungerar inte)"
 # Handkontrollen (hub/gamepad.py): läsa spelkontroller och para med Bluetooth
 python3 -c "import evdev" 2>/dev/null || sudo apt-get install -y python3-evdev
 HU=$(systemctl show -p User --value blaupunkt-hub 2>/dev/null); HU=${HU:-$USER}

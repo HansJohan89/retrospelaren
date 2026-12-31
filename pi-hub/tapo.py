@@ -151,7 +151,16 @@ class Tapo:
             return []
 
     def discover(self):
-        found = self._run(Discover.discover(credentials=self.creds, discovery_timeout=5), 30) or {}
+        def unsupported(err):
+            # en Tapo-lampa svarade men python-kasa kan inte prata med den (t.ex. ny programvara i lampan)
+            k = str(err)[:200]
+            if k not in getattr(self, "_unsup_logged", set()):
+                self._unsup_logged = getattr(self, "_unsup_logged", set()) | {k}
+                self.log("  (varning: Tapo: en lampa svarade men går inte att styra härifrån: %s)" % k)
+        try:
+            found = self._run(Discover.discover(credentials=self.creds, discovery_timeout=5, on_unsupported=unsupported), 30) or {}
+        except TypeError:
+            found = self._run(Discover.discover(credentials=self.creds, discovery_timeout=5), 30) or {}
         # sändningen i nätet missar ibland en lampa: fråga adresserna där de fanns förra gången direkt
         for host in self._known_hosts():
             if host not in found:
@@ -246,10 +255,15 @@ class Tapo:
             return {}
         net = me.rsplit(".", 1)[0]
 
+        answered = {}
+
         async def one(ip):
             try:
                 return ip, await Discover.discover_single(ip, credentials=self.creds, discovery_timeout=3)
-            except Exception:
+            except (asyncio.TimeoutError, TimeoutError):
+                return ip, None                       # ingen lampa på den adressen
+            except Exception as e:
+                answered[ip] = "%s: %s" % (type(e).__name__, str(e)[:160])   # något svarade, men det gick inte
                 return ip, None
 
         async def all_():
@@ -265,7 +279,14 @@ class Tapo:
             self.log("(varning: Tapo: genomsökningen av hemnätet misslyckades: %s)" % e)
             return {}
         out = {ip: dev for ip, dev in res if dev is not None}
-        self.log("  Tapo: sökte igenom %s.1–254: %s" % (net, ", ".join(sorted(out)) if out else "ingen Tapo-lampa svarade"))
+        try:
+            from importlib.metadata import version as _v
+            kv = _v("python-kasa")
+        except Exception:
+            kv = "?"
+        self.log("  Tapo: sökte igenom %s.1–254 (python-kasa %s): %s" % (net, kv, ", ".join(sorted(out)) if out else "ingen gick att koppla upp mot"))
+        for ip, e in sorted(answered.items()):
+            self.log("    %s svarade men: %s" % (ip, e))
         return out
 
     def lamp_list(self):
