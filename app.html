@@ -754,6 +754,7 @@ function scrPart(k){
   const p = SCR_PARTS[k]; if (!p) return;
   if (TAB !== "skarm" && !NEST){ showTab("skarm"); }
   PREV_FORCE = SCR_PART_PAGE[k] || ""; prevSend();
+  if (PREV_FORCE && PREV_FORCE !== (D.layout && D.layout.page)){ const pn = $("#scrPageNow"); if (pn) pn.textContent = "Förhandsvisar: " + (SCR_PAGE_NAMES[PREV_FORCE] || PREV_FORCE); }
   window.scrollTo({ top: 0, behavior: "smooth" });
   openSheet(`<div class="grab"></div><h3>${esc(p[0])}</h3><div class="scrSheet">${p[1]()}</div><div class="hint" style="text-align:center">Förhandsvisningen ovanför ändras direkt, skärmen i skåpet efter ett par sekunder.</div>`);
   $("#sheet").classList.add("half"); $("#sheetBg").classList.add("clear");
@@ -830,7 +831,7 @@ addEventListener("message", e => {
 });
 setInterval(() => { if (TAB === "skarm" && !document.hidden) prevSend("layout"); }, 1500);
 function scrReal(){ store.set("realShot", !store.get("realShot", false)); renderSkarm(); }
-function scrSheetClosed(){ $("#sheet").classList.remove("half"); $("#sheetBg").classList.remove("clear"); if (PREV_FORCE){ PREV_FORCE = ""; prevSend(); } }
+function scrSheetClosed(){ $("#sheet").classList.remove("half"); $("#sheetBg").classList.remove("clear"); if (PREV_FORCE){ PREV_FORCE = ""; prevSend(); if (typeof scrRefresh === "function") scrRefresh(); } }
 
 // ---- sidorna som visas i tur när inget spelar ----
 const SCR_PAGES = [["wx","Väder och buss","sun","idle.wx"],["news","Nyheter","news","idle.news"],["fotboll","Fotboll och hockey","ball","idle.fb"],["hem","Hemskärm","home","home.on"],
