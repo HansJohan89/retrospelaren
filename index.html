@@ -2246,9 +2246,8 @@ function renderBus(max){
     const late = !d.canceled && d.rt && d.sched && new Date(d.rt) - new Date(d.sched) >= 120e3 ? ` <small>(${hhmm(new Date(d.sched))})</small>` : "";
     // Med vald hållplats att åka till står den hållplatsen på raden, annars vart bussen går; till höger bara avgångstiden
     const ds = b.to ? esc(stopName(b.toName)) : esc(stopName(d.dest));
-    return `<li class="${d.canceled ? "x" : min <= 3 ? "soon" : ""}">${busBadge(d.mode)}<span class="ln">${esc(d.line)}</span><span class="ds">${one ? "" : ds}</span><span class="tm">${when}${late}</span></li>`;
+    return `<li class="${d.canceled ? "x" : min <= 3 ? "soon" : ""}">${busBadge(d.mode)}<span class="ln">${esc(d.line)}</span><span class="ds">${ds}</span><span class="tm">${when}${late}</span></li>`;
   });
-  if (one) return wrap(rows.length ? `<ul>${rows.join("")}</ul>` : "").replace('</span>' + logo + '</div>', `<span class="to">mot ${esc(dsOf(list[0]))}</span></span>${logo}</div>`);
   return wrap(rows.length ? `<ul>${rows.join("")}</ul>` : `<div class="msg">${DEP.at ? (b.to ? "Inga resor hittades." : "Inga avgångar de närmaste tolv timmarna.") : "Hämtar avgångar..."}</div>`);
 }
 // Dalatrafiks logotyp: läggs som fil i mappen assets (dalatrafik-logo.svg eller .png); visas i skyltens namnfält om den finns
