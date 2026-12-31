@@ -17,6 +17,7 @@ import colorsys
 import json
 import math
 import os
+import socket
 import sys
 import threading
 import time
@@ -24,6 +25,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOGIN = os.path.join(HERE, "tapo_login.json")
 HOSTS = os.path.join(HERE, "tapo_hosts.json")      # adresserna där lamporna fanns förra gången
+KNOWN = os.path.join(HERE, "tapo_lamps.json")      # lamporna som hittats någon gång (syns i listorna även när de inte svarar)
 # Listen byter rakt av vid varje kommando och hinner ca 5 i sekunden. För att det ska se mjukt ut
 # får varje steg bara vara litet: färg och ljus glider med högst den här farten (per sekund).
 RATE_DIM = 0.22             # ljusstyrka: andel av nuvarande nivå (relativt, så att svagt ljus inte hoppar)
@@ -106,6 +108,13 @@ class Tapo:
         if not login:
             return                 # ingen Tapo inställd: tyst
         self.creds = Credentials(login["user"], login["password"])
+        try:
+            with open(KNOWN, encoding="utf-8") as f:
+                for i in json.load(f):
+                    if isinstance(i, dict) and i.get("id"):
+                        self.info[i["id"]] = dict(i, offline=True)
+        except Exception:
+            pass
         self.loop = asyncio.new_event_loop()
         threading.Thread(target=self.loop.run_forever, daemon=True, name="tapo").start()
         threading.Thread(target=self._discover_loop, daemon=True, name="tapo-sök").start()
@@ -152,6 +161,11 @@ class Tapo:
                         found[host] = dev
                 except Exception:
                     pass
+        if not found and not self.lamps and time.time() - getattr(self, "_swept", 0) > 600:
+            # varken sändningen eller de gamla adresserna gav något (t.ex. ny IP-adress och routern
+            # släpper inte igenom sändningen): fråga varje adress i hemnätet direkt, högst var 10:e minut
+            self._swept = time.time()
+            found.update(self._sweep())
         n_new = 0
         ok_hosts = []
         for host, dev in found.items():
@@ -200,6 +214,12 @@ class Tapo:
             else:
                 old.dev = dev
             self.info[lid] = info
+        if self.lamps:
+            try:
+                with open(KNOWN, "w", encoding="utf-8") as f:
+                    json.dump([self.info[k] for k in self.lamps if k in self.info], f)
+            except Exception:
+                pass
         if ok_hosts:
             try:
                 with open(HOSTS, "w", encoding="utf-8") as f:
@@ -211,9 +231,42 @@ class Tapo:
                 self.on_new()
             except Exception:
                 pass
-        if not found and not self.lamps:
-            self.log("  Tapo: hittar inga Tapo-lampor i nätet än (är listen inkopplad och på samma wifi?)")
+        if not found and not self.lamps and time.time() - getattr(self, "_none_logged", 0) > 3600:
+            self._none_logged = time.time()      # en gång i timmen räcker (loggen fylldes annars av det här)
+            self.log("  Tapo: hittar inga Tapo-lampor i nätet (är listen inkopplad, och syns den i Tapo-appen?)")
         return n_new
+
+    def _sweep(self):
+        try:
+            sk = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            sk.connect(("192.0.2.1", 9))                 # skickar inget, ger bara den egna adressen
+            me = sk.getsockname()[0]
+            sk.close()
+        except Exception:
+            return {}
+        net = me.rsplit(".", 1)[0]
+
+        async def one(ip):
+            try:
+                return ip, await Discover.discover_single(ip, credentials=self.creds, discovery_timeout=3)
+            except Exception:
+                return ip, None
+
+        async def all_():
+            sem = asyncio.Semaphore(40)
+
+            async def lim(ip):
+                async with sem:
+                    return await one(ip)
+            return await asyncio.gather(*[lim("%s.%d" % (net, i)) for i in range(1, 255) if "%s.%d" % (net, i) != me])
+        try:
+            res = self._run(all_(), 120)
+        except Exception as e:
+            self.log("(varning: Tapo: genomsökningen av hemnätet misslyckades: %s)" % e)
+            return {}
+        out = {ip: dev for ip, dev in res if dev is not None}
+        self.log("  Tapo: sökte igenom %s.1–254: %s" % (net, ", ".join(sorted(out)) if out else "ingen Tapo-lampa svarade"))
+        return out
 
     def lamp_list(self):
         return [{k: v for k, v in i.items() if k not in ("host", "krange")} for i in self.info.values()]
