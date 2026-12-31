@@ -116,6 +116,7 @@ textarea.in{padding:10px 13px}
 .warnbox{background:rgba(255,90,79,.12);border:1px solid rgba(255,90,79,.35);color:#ffb3ad;border-radius:12px;padding:10px 12px;font-size:13.5px;margin:10px 0 4px;cursor:pointer}
 .nowtag{font-size:11px;font-weight:700;color:var(--accInk);background:var(--acc);border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:1px}
 .pgname{display:flex;align-items:center;gap:12px;min-width:0;flex:1;cursor:pointer}.pgname .ic{width:22px;height:22px;flex:none;color:var(--mut)}
+.boldrow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0}.boldrow>span{font-size:14.5px}.boldrow .chips{flex-wrap:nowrap}
 .feedg{margin:6px 0 10px}.feedg>span{display:block;font-size:12.5px;color:var(--mut);margin-bottom:5px}.feedg .chips{flex-wrap:wrap}
 .scrSheet .sub{margin-top:14px}.scrSheet .slab{margin-top:12px}.scrSheet .chips{flex-wrap:wrap}
 .shotmeta{display:flex;justify-content:space-between;color:var(--mut);font-size:12.5px;margin-top:8px}
@@ -709,10 +710,10 @@ const SCR_PARTS = {
   sign:  ["Hållplatsskylten", () => { const z = ((D.prevLayout || D.layout) || {}).fit || {};
            return (z.signShown != null && z.signShown < Math.min(z.signWant, z.signAll || 99) ? `<div class="warnbox">Bara ${z.signShown} av ${z.signWant} avgångar får plats just nu. Minska datum och klocka, skyltens storlek eller luften mellan raderna.</div>` : "") +
            fTog("bus.on", "Visa skylten") + fStep("bus.sz.rows", "Avgångar", 1, 10) +
+           `<div class="sub">Stil</div>` + [["bLine","Linjenumret"],["bTime","Avgångstiden"],["bDest","Vart bussen går"],["bHead","Hållplatsnamnet"]].map(([k, t]) => scrBoldRow("bus.sz." + k, t)).join("") +
            fRng("bus.sz.size", "Hela skylten", 50, 200, " %") + fRng("bus.sz.head", "Hållplatsnamnet", 50, 200, " %") +
            fRng("bus.sz.dest", "Vart bussen går", 50, 250, " %") + fRng("bus.sz.time", "Avgångstiden", 50, 250, " %") +
            fRng("bus.sz.line", "Linjenumret", 50, 250, " %") + fRng("bus.sz.icon", "Bussikonen", 0, 250, " %") + fRng("bus.sz.pad", "Luft mellan raderna", 30, 250, " %") +
-           `<div class="sub">Fet stil</div><div class="chips">${[["bHead","Namnfältet"],["bLine","Linjenumret"],["bDest","Destinationen"],["bTime","Tiden"]].map(([k, t]) => `<button class="chip${sget("bus.sz." + k) !== false ? " on" : ""}" onclick="sset('bus.sz.${k}',!(sget('bus.sz.${k}')!==false));this.classList.toggle('on')">${t}</button>`).join("")}</div>` +
            fTog("bus.sz.fit", "Krymp texten så att alla avgångar får plats") + fTog("bus.signOrig", "Dalatrafiks färger", "Av: skylten följer bildrörets färgläge") +
            `<div class="setrow"><div><div class="t">Hållplats</div><div class="s">${esc(sget("bus.name") || "Ingen vald")}${sget("bus.toName") ? " → " + esc(sget("bus.toName")) : ""}</div></div></div>` +
            `<div class="sub">Byt hållplats</div><div class="row" style="margin-top:0"><input class="in" id="stopQ" placeholder="Sök, t.ex. Gamla Herrhagen" style="flex:1" onkeydown="if(event.key==='Enter')scrStops('')"><button class="btn" onclick="scrStops('')">Sök</button></div><div id="stopRes"></div>` +
@@ -789,6 +790,12 @@ function scrOwnFeeds(){
 function scrOwnAdd(){ const n = $("#ownN").value.trim(), u = $("#ownU").value.trim(); if (!/^https?:\/\//.test(u)){ toast("Skriv en adress som börjar med https://"); return; }
   sset("idle.ownFeeds", (sget("idle.ownFeeds") || []).concat([{ name: n || "Egen källa", url: u }])); scrPart("news"); }
 function scrOwnDel(i){ const a = (sget("idle.ownFeeds") || []).slice(); a.splice(i, 1); sset("idle.ownFeeds", a); scrPart("news"); }
+// Normal / Fet / Extra fet (false / true / "x"), standard är fet
+function scrBoldRow(path, label){
+  const v = sget(path), cur = v === false ? "n" : v === "x" ? "x" : "b";
+  return `<div class="boldrow"><span>${esc(label)}</span><div class="chips">${[["n","Normal"],["b","Fet"],["x","Extra fet"]].map(([k, t]) =>
+    `<button class="chip${k === cur ? " on" : ""}" style="font-weight:${k === "n" ? 400 : k === "b" ? 700 : 800}" onclick="sset('${path}',${k === "n" ? "false" : k === "b" ? "true" : "'x'"});this.parentNode.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',c===this))">${t}</button>`).join("")}</div></div>`;
+}
 function scrFeeds(){
   const on = new Set(sget("idle.feeds") || []);
   return SCR_FEEDS.map(([src, list]) => `<div class="feedg"><span>${esc(src)}</span><div class="chips">${list.map(([k, t]) =>
