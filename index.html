@@ -4272,7 +4272,9 @@ function applyRemoteSettings(ns){
     step(() => { $("#spClient").value = S.clientId || ""; $("#autoCh").checked = !!S.autoChannel;
       $("#vizRotSeg").querySelectorAll("input[type=checkbox]").forEach(cb => { cb.checked = !S.vizRot || S.vizRot[cb.dataset.v] !== false; }); });
     // allt som påverkar vad som visas på tavlan: hämta om allt, det är billigt och säkert
-    if ([...changed].some(k => !VISUAL_KEYS.has(k))){
+    // skylten: bara utseendet ändrat (samma hållplats) ritas om direkt, utan att allt hämtas om
+    const sameStop = k => k === "bus" && old.bus && old.bus.id === S.bus.id && old.bus.to === S.bus.to && old.bus.on === S.bus.on;
+    if ([...changed].some(k => !VISUAL_KEYS.has(k) && !sameStop(k))){
       if (has("bus") && (!old.bus || old.bus.id !== S.bus.id || old.bus.to !== S.bus.to)) DEP = { items:[], at:0, err:"", nokey:false };
       [loadWeather, loadNews, loadPhotos, loadFootball, loadHockey, loadAikNews, loadPlex, loadDeps, loadSteps].forEach(f => step(f));
       BOARD.until = 0;
