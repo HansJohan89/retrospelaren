@@ -829,6 +829,11 @@ select{font:inherit;font-size:14px;padding:6px 8px;border:1.5px solid var(--pane
 if (location.pathname === "/callback" && (new URLSearchParams(location.search).get("state") || "").startsWith("app")) location.replace("/app" + location.search);
 // Appen visar delar av inställningspanelen med index.html?panel=<del,del>: då körs inget av skärmen
 const PANEL = new URLSearchParams(location.search).get("panel") || "";
+// Förhandsvisning i appen (?preview=1): ritar skärmen precis som i skåpet, men tar inga kommandon,
+// spelar inget och sparar inget. Appen skickar sina ändrade inställningar hit direkt, så att man
+// ser ändringen medan man drar i reglaget.
+const PREVIEW = new URLSearchParams(location.search).get("preview") === "1";
+let PREV_PAGE = "";
 if (PANEL) document.documentElement.classList.add("panelOnly");
 // ================= lagring & inställningar =================
 const $ = s => document.querySelector(s);
@@ -854,7 +859,7 @@ function diffDeep(base, cur){
   return jsonEq(base, cur) ? undefined : clone(cur);
 }
 const remote = { pend:{}, t:0, at:0, busy:false,
-  push(k, v){ if (REMOTE_IN) return; this.at = Date.now(); this.pend[k] = v === undefined ? null : v; this.later(500); },
+  push(k, v){ if (REMOTE_IN || PREVIEW) return; this.at = Date.now(); this.pend[k] = v === undefined ? null : v; this.later(500); },
   later(ms){ clearTimeout(this.t); this.t = setTimeout(() => this.flush(), ms); },
   async flush(){
     if (this.busy){ this.later(300); return; }
@@ -2860,6 +2865,11 @@ function renderBoard(){
 }
 // körs varje bildruta; returnerar vilken sida som ska visas just nu ("" när musik spelar)
 function boardStep(idle, now){
+  if (PREVIEW && PREV_PAGE){
+    if (PREV_PAGE === "musik"){ if (BOARD.page){ BOARD.page = ""; BOARD.idx = -1; renderBoard(); renderEdges(); } return ""; }
+    if (BOARD.page !== PREV_PAGE){ BOARD.page = PREV_PAGE; BOARD.until = Infinity; BOARD.newsUntil = now + 1e9; renderBoard(); renderEdges(); }
+    return BOARD.page;
+  }
   if (!idle){ if (BOARD.page){ BOARD.page = ""; BOARD.idx = -1; renderBoard(); renderEdges(); } return ""; }
   const pages = idlePages();
   if (BL.jump && pages.includes("buss")){ BL.jump = false; BOARD.idx = pages.indexOf("buss") - 1; BOARD.until = 0; }
@@ -3648,6 +3658,16 @@ function start(){
   } else { applyVizInput(); spStart(); }
 }
 $("#start").addEventListener("click", start);
+if (PREVIEW){
+  state.started = true; $("#start").classList.add("gone");
+  addEventListener("message", e => {
+    if (e.origin !== location.origin || !e.data || e.data.t !== "prev") return;
+    if (e.data.settings && isObj(e.data.settings)){ applyRemoteSettings(e.data.settings); try { measureEdges(); } catch(x){} }
+    if ("page" in e.data && e.data.page !== PREV_PAGE){ PREV_PAGE = String(e.data.page || ""); BOARD.page = ""; }
+    if (e.data.ask === "layout") parent.postMessage({ t:"prevLayout", layout: layoutNow() }, location.origin);
+  });
+  parent.postMessage({ t:"prevReady" }, location.origin);
+}
 
 // ================= styrning utifrån =================
 let cmdSince = -1;
@@ -3943,7 +3963,7 @@ function showIdlePage(name){
   if (idx < 0){ osd("Sidan är inte påslagen"); return; }
   BOARD.idx = idx - 1; BOARD.until = 0;   // boardStep tar nästa i tur vid nästa bildruta
 }
-if (!PANEL) setInterval(pollCmd, 300);
+if (!PANEL && !PREVIEW) setInterval(pollCmd, 300);
 
 // ================= panel och tangenter =================
 const panel = $("#panel");
@@ -4261,6 +4281,7 @@ function applyRemoteSettings(ns){
   } finally { REMOTE_IN = false; }
 }
 async function pollSettings(){
+  if (PREVIEW) return;          // appen skickar inställningarna själv
   try{
     const srv = await (await fetch("/api/state?t=" + Date.now(), { cache:"no-store" })).json();
     if (!isObj(srv.settings)) return;

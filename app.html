@@ -102,6 +102,10 @@ textarea.in{padding:10px 13px}
 .shot img{width:100%;height:100%;object-fit:contain;display:block}
 .shot .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--mut);font-size:13px;padding:20px}
 .hotlayer{position:absolute;inset:0}
+.prevBox{position:relative;width:100%;aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:#000;border:1px solid var(--line2)}
+.prevBox iframe{position:absolute;left:0;top:0;width:1280px;height:720px;border:0;transform-origin:0 0;pointer-events:none}
+.sheet.half{max-height:58vh}
+.sheetBg.clear{background:transparent}
 .miniShot{position:sticky;top:-10px;z-index:2;margin:0 -18px 8px;padding:6px 18px 8px;background:#16181c}
 .miniShot img{display:block;width:100%;max-width:420px;margin:0 auto;aspect-ratio:16/9;object-fit:contain;background:#000;border-radius:10px;border:1px solid var(--line2)}
 .hot{position:absolute;border:1.5px dashed rgba(232,163,61,.55);border-radius:6px;background:rgba(232,163,61,.06);padding:0;color:#fff;cursor:pointer;display:flex;align-items:flex-start;justify-content:flex-start;overflow:hidden}
@@ -638,6 +642,7 @@ function sset(path, val, quiet){
   p[ks[ks.length - 1]] = val;
   clearTimeout(SCR_SEND.t);
   SCR_SEND.t = setTimeout(scrFlush, 300);
+  if (!PREV_T) PREV_T = requestAnimationFrame(() => { PREV_T = 0; prevSend("layout"); });
   if (!quiet) setTimeout(() => shotTick(true), 900);
 }
 async function scrFlush(){
@@ -747,8 +752,11 @@ const SCR_MENU = [["edge","Datum och klocka","timer"],["wx","Vädret","sun"],["s
   ["photo","Foton","image"],["hem","Hemskärmen","home"],["info","Låten som spelas","music"],["viz","Kanal","wave"],["crt","Bildrör och färg","palette"],["text","Text och utseende","text"],["frame","Bildens plats","tv"]];
 function scrPart(k){
   const p = SCR_PARTS[k]; if (!p) return;
-  setTimeout(() => shotTick(true), 50);
-  openSheet(`<div class="grab"></div><div class="miniShot"><img id="shotImg2" alt="" ${D.shotAt ? `src="/api/screenshot?t=${D.shotAt}"` : ""}></div><h3>${esc(p[0])}</h3><div class="scrSheet">${p[1]()}</div><div class="hint" style="text-align:center">Ändringarna syns på skärmen direkt.</div>`);
+  if (TAB !== "skarm" && !NEST){ showTab("skarm"); }
+  PREV_FORCE = SCR_PART_PAGE[k] || ""; prevSend();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+  openSheet(`<div class="grab"></div><h3>${esc(p[0])}</h3><div class="scrSheet">${p[1]()}</div><div class="hint" style="text-align:center">Förhandsvisningen ovanför ändras direkt, skärmen i skåpet efter ett par sekunder.</div>`);
+  $("#sheet").classList.add("half"); $("#sheetBg").classList.add("clear");
 }
 async function scrStops(n){
   const q = ($("#stopQ" + n).value || "").trim(), box = $("#stopRes" + n); if (q.length < 2) return;
@@ -793,6 +801,31 @@ function scrFeed(k, el){
 function scrPreset(k){ const p = SCR_PRESETS[k]; Object.entries(p).forEach(([f, v]) => sset("fx." + f, v, true)); shotTick(true); scrPart("crt"); toast("Bildröret: " + { ren:"ren", ny:"som ny", sliten:"sliten", dalig:"dålig mottagning" }[k]); }
 function scrSignReset(){ const d = SCR_DEF.bus.sz; Object.entries(d).forEach(([f, v]) => sset("bus.sz." + f, v, true)); shotTick(true); scrPart("sign"); }
 
+// ---- förhandsvisningen: samma sida som skärmen, fast i appen och utan fördröjning ----
+const SCR_PART_PAGE = { sign:"wx", wx:"wx", wxDays:"wx", hours:"wx", table:"fotboll", photo:"foto", hem:"hem", plex:"plex", info:"musik", dial:"musik", viz:"musik" };
+let PREV_FORCE = "", PREV_T = 0;
+function prevPage(){ return PREV_FORCE || (D.layout && D.layout.page) || "wx"; }
+function prevSend(ask){
+  const f = $("#prevFrame"); if (!f || !f.contentWindow) return;
+  try { f.contentWindow.postMessage({ t:"prev", settings: D.S || {}, page: prevPage(), ask: ask || "" }, location.origin); } catch(e){}
+}
+function prevFit(){
+  const b = $("#prevBox"), f = $("#prevFrame"); if (!b || !f) return;
+  f.style.transform = "scale(" + (b.clientWidth / 1280).toFixed(4) + ")";
+}
+addEventListener("resize", prevFit);
+addEventListener("message", e => {
+  if (e.origin !== location.origin || !e.data) return;
+  if (e.data.t === "prevReady"){ prevFit(); prevSend("layout"); }
+  if (e.data.t === "prevLayout"){
+    const n = JSON.stringify(e.data.layout && e.data.layout.parts);
+    if (n !== JSON.stringify(D.prevLayout && D.prevLayout.parts)){ D.prevLayout = e.data.layout; const h = $("#shotHot"); if (h) h.innerHTML = scrHotHtml(); }
+  }
+});
+setInterval(() => { if (TAB === "skarm" && !document.hidden) prevSend("layout"); }, 1500);
+function scrReal(){ store.set("realShot", !store.get("realShot", false)); renderSkarm(); }
+function scrSheetClosed(){ $("#sheet").classList.remove("half"); $("#sheetBg").classList.remove("clear"); if (PREV_FORCE){ PREV_FORCE = ""; prevSend(); } }
+
 // ---- sidorna som visas i tur när inget spelar ----
 const SCR_PAGES = [["wx","Väder och buss","sun","idle.wx"],["news","Nyheter","news","idle.news"],["fotboll","Fotboll och hockey","ball","idle.fb"],["hem","Hemskärm","home","home.on"],
   ["foto","Foton","image","photo.on"],["plex","Film från Plex","film","idle.plex"],["test","Testbild","tv","idle.test"]];
@@ -807,13 +840,14 @@ function scrPagesHtml(){
 // ---- tryckytor ovanpå bilden av skärmen ----
 const SCR_PAGE_NAMES = { wx:"Väder och buss", news:"Nyheter", fotboll:"Fotboll", hockey:"Hockey", hem:"Hemskärm", foto:"Foton", plex:"Film", test:"Testbild", buss:"Bussen kommer", musik:"Musik" };
 function scrHotHtml(){
-  const L = D.layout; if (!L || !L.parts || !hubOnline()) return "";
+  const L = D.prevLayout || D.layout; if (!L || !L.parts) return "";
   return L.parts.filter(p => SCR_PARTS[p.k]).map(p => `<button class="hot" style="left:${(p.x * 100).toFixed(2)}%;top:${(p.y * 100).toFixed(2)}%;width:${(p.w * 100).toFixed(2)}%;height:${(p.h * 100).toFixed(2)}%" onclick="event.stopPropagation();scrPart('${p.k}')" aria-label="${esc(SCR_PARTS[p.k][0])}"><span>${esc(SCR_PARTS[p.k][0])}</span></button>`).join("");
 }
 async function scrLayoutTick(){
   try { const j = await getJ("/api/screenlayout"); if (j && j.parts){ const ch = JSON.stringify(j.parts) + j.page !== JSON.stringify((D.layout || {}).parts) + (D.layout || {}).page; D.layout = j; if (ch) scrRefresh(); } } catch(e){}
 }
 function scrRefresh(){
+  prevSend("layout");
   const h = $("#shotHot"); if (h) h.innerHTML = scrHotHtml();
   const pn = $("#scrPageNow"); if (pn) pn.textContent = D.layout && D.layout.page ? "Visar: " + (SCR_PAGE_NAMES[D.layout.page] || D.layout.page) : "";
   const pl = $("#scrPages"); if (pl && !pl.contains(document.activeElement)) pl.innerHTML = scrPagesHtml();
@@ -826,8 +860,10 @@ function renderSkarm(){
   const p = $("#p-skarm");
   p.innerHTML = `<div class="cols"><div>
     <div class="card"><div class="lbl">Just nu på skärmen <span class="mut" id="scrPageNow"></span></div>
-      <div class="shot" onclick="shotTick(true)"><img id="shotImg" alt="" ${D.shotAt ? `src="/api/screenshot?t=${D.shotAt}"` : ""}><div class="ph" id="shotPh">Hubben tar en bild av Blaupunkt-skärmen medan appen är öppen.</div><div class="hotlayer" id="shotHot">${scrHotHtml()}</div></div>
-      <div class="shotmeta" id="shotMeta"></div>
+      <div class="prevBox" id="prevBox"><iframe id="prevFrame" src="/?preview=1&rs=0.7&fps=30" tabindex="-1" title="Förhandsvisning av skärmen"></iframe><div class="hotlayer" id="shotHot">${scrHotHtml()}</div></div>
+      <div class="shotmeta"><span>Förhandsvisning – ändringar syns direkt</span><button class="more" onclick="scrReal()">${store.get("realShot", false) ? "Dölj" : "Visa"} bild från skåpet</button></div>
+      <div id="realShot" ${store.get("realShot", false) ? "" : "hidden"}><div class="shot" onclick="shotTick(true)" style="margin-top:8px"><img id="shotImg" alt="" ${D.shotAt ? `src="/api/screenshot?t=${D.shotAt}"` : ""}><div class="ph" id="shotPh">Hubben tar en bild av Blaupunkt-skärmen medan appen är öppen.</div></div>
+      <div class="shotmeta" id="shotMeta"></div></div>
       <div id="scrWarn"></div>
       <div class="hint" style="margin-top:6px">Tryck på en del av bilden för att ändra den, eller välj här:</div>
       <div class="chips scrMenu">${SCR_MENU.map(([k, t, i]) => `<button class="chip" onclick="scrPart('${k}')">${ic(i)}${esc(t)}</button>`).join("")}</div>
@@ -856,7 +892,7 @@ function renderSkarm(){
       ${store.get("pad", false) ? `<iframe class="padframe" src="/app-pad" title="Stream Controller"></iframe>` : `<div class="hint">Knapparna och vreden som på den riktiga kontrollen. Tryck Visa.</div>`}
     </div>
   </div></div>`;
-  renderSkarmLive(); renderShotMeta(); scrRefresh(); scrLayoutTick();
+  renderSkarmLive(); renderShotMeta(); scrRefresh(); scrLayoutTick(); prevFit();
 }
 function togglePad(){ store.set("pad", !store.get("pad", false)); renderSkarm(); }
 function setViz(n){ send("viz:" + n); D.S.viz = n; renderSkarm(); toast(VIZ[n]); }
@@ -1590,7 +1626,7 @@ window.addEventListener("message", e => { if (e.origin === location.origin && e.
 
 // ---------- bladet ----------
 function openSheet(html){ $("#sheetBody").innerHTML = html; $("#sheetBg").classList.add("on"); $("#sheet").classList.add("on"); }
-function closeSheet(){ $("#sheetBg").classList.remove("on"); $("#sheet").classList.remove("on"); }
+function closeSheet(){ $("#sheetBg").classList.remove("on"); $("#sheet").classList.remove("on"); scrSheetClosed(); }
 
 // ---------- Nest Hub: klockvyn när ingen rört skärmen på två minuter ----------
 let idleT = 0;
