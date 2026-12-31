@@ -600,7 +600,7 @@ const SCR_DEF = {
   edge: { date:true, week:true, clock:true, wx:true, steps:true, stepsGoal:10000, place:"Falun" },
   fx: { bright:50, contrast:55, sat:50, vsat:50, blur:15, persist:20, curve:50, vignette:55, glare:40, scan:45, flicker:20, snow:6, hum:18, jitter:8, wobble:0, roll:8, interf:12, ghost:8, chroma:0 },
   idle: { wx:true, news:true, test:true, secs:40, artSecs:15, richOnly:true, fb:true, plex:false, busLive:true, feeds:["svt-top"] },
-  bus: { on:true, signOrig:true, liveJump:true, liveWx:true, liveMusic:true, live2d:false, liveArea:3500, sz:{ size:100, head:100, line:100, dest:100, time:100, icon:100, pad:100, rows:4, fit:true, bHead:true, bLine:true, bDest:true, bTime:true } },
+  bus: { on:true, signOrig:true, liveJump:true, liveStay:true, liveWx:true, liveMusic:true, live2d:false, liveArea:3500, sz:{ size:100, head:100, line:100, dest:100, time:100, icon:100, pad:100, rows:4, fit:true, bHead:true, bLine:true, bDest:true, bTime:true } },
   foot: { src:"espn", mins:60 },
   photo: { on:true, secs:12, orig:false, albums:"" }, home: { on:true, clock:true, wx:true, bus:true, news:true, aik:true, photo:false },
   vizRot: { 1:true, 2:true, 3:true, 4:true, 5:true, 6:true, 7:true, 8:true },
@@ -727,6 +727,7 @@ const SCR_PARTS = {
            `<div class="row"><button class="btn pri" onclick="send('page:buss');toast('Visar bussen om den är på väg')">Visa bussen nu</button></div>` +
            fTog("idle.busLive", "Sidan Bussen kommer", "En egen sida med stor karta medan bussen är på väg") +
            fTog("bus.liveJump", "Hoppa dit automatiskt när bussen närmar sig") +
+           fTog("bus.liveStay", "Stanna på kartan tills bussen har passerat", "Av: kartan blir en av sidorna i turordningen") +
            fTog("bus.liveWx", "Kartan på vädersidan", "I stället för nyheten, medan bussen är på väg") +
            fTog("bus.liveMusic", "Liten karta när musik spelas", "Nere till höger bredvid ljusorgeln, i stället för kön") +
            fSeg("bus.live2d", "Karta", [["false","3D, snett ovanifrån"],["true","Platt"]]) +

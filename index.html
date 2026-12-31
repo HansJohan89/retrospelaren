@@ -2889,6 +2889,8 @@ function boardStep(idle, now){
   if (!idle){ if (BOARD.page){ BOARD.page = ""; BOARD.idx = -1; renderBoard(); renderEdges(); } return ""; }
   const pages = idlePages();
   if (BL.jump && pages.includes("buss")){ BL.jump = false; BOARD.idx = pages.indexOf("buss") - 1; BOARD.until = 0; }
+  // medan bussen är på väg står skärmen kvar på kartan (roterar inte vidare) tills bussen passerat
+  if (BOARD.page === "buss" && pages.includes("buss") && S.bus.liveStay !== false) BOARD.until = now + 5000;
   if (!BOARD.page || now > BOARD.until || !pages.includes(BOARD.page)){
     BOARD.idx = (BOARD.idx + 1) % pages.length;
     const next = pages[BOARD.idx];
