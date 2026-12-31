@@ -3086,7 +3086,12 @@ class Handler(SimpleHTTPRequestHandler):
                         pass
             fit = data.get("fit") if isinstance(data.get("fit"), dict) else {}
             SCREEN_LAYOUT.clear()
+            try:
+                vw, vh = int(data.get("vw") or 0), int(data.get("vh") or 0)
+            except (TypeError, ValueError):
+                vw = vh = 0
             SCREEN_LAYOUT.update({"page": str(data.get("page") or "")[:20], "parts": parts, "at": time.time(),
+                                  "vw": vw if 200 < vw < 8000 else 0, "vh": vh if 200 < vh < 8000 else 0,
                                   "fit": {str(k)[:20]: v for k, v in list(fit.items())[:10] if isinstance(v, (int, float, bool, str))}})
             return self._json({"ok": True})
         if path == "/api/hublog":

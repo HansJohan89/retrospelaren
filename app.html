@@ -103,7 +103,7 @@ textarea.in{padding:10px 13px}
 .shot .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--mut);font-size:13px;padding:20px}
 .hotlayer{position:absolute;inset:0}
 .prevBox{position:relative;width:100%;aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:#000;border:1px solid var(--line2)}
-.prevBox iframe{position:absolute;left:0;top:0;width:1280px;height:720px;border:0;transform-origin:0 0;pointer-events:none}
+.prevBox iframe{position:absolute;left:0;top:0;width:1920px;height:1080px;border:0;transform-origin:0 0;pointer-events:none}
 .sheet.half{max-height:58vh}
 .sheetBg.clear{background:transparent}
 .miniShot{position:sticky;top:-10px;z-index:2;margin:0 -18px 8px;padding:6px 18px 8px;background:#16181c}
@@ -706,7 +706,7 @@ const SCR_PARTS = {
   wx:    ["Vädret", () => fTog("idle.wx", "Visa vädersidan") + `<div class="setrow"><div><div class="t">Ort</div><div class="s" id="placeNow">${esc(sget("edge.place") || "–")}</div></div></div>` +
            `<div class="row" style="margin-top:0"><input class="in" id="placeQ" placeholder="Byt ort, t.ex. Borlänge" style="flex:1" onkeydown="if(event.key==='Enter')scrPlace()"><button class="btn" onclick="scrPlace()">Byt</button></div>` +
            fTog("edge.wx", "Vädret i nederkanten på andra sidor")],
-  sign:  ["Hållplatsskylten", () => { const z = (D.layout && D.layout.fit) || {};
+  sign:  ["Hållplatsskylten", () => { const z = ((D.prevLayout || D.layout) || {}).fit || {};
            return (z.signShown != null && z.signShown < Math.min(z.signWant, z.signAll || 99) ? `<div class="warnbox">Bara ${z.signShown} av ${z.signWant} avgångar får plats just nu. Minska datum och klocka, skyltens storlek eller luften mellan raderna.</div>` : "") +
            fTog("bus.on", "Visa skylten") + fStep("bus.sz.rows", "Avgångar", 1, 10) +
            fRng("bus.sz.size", "Hela skylten", 50, 200, " %") + fRng("bus.sz.head", "Hållplatsnamnet", 50, 200, " %") +
@@ -809,9 +809,14 @@ function prevSend(ask){
   const f = $("#prevFrame"); if (!f || !f.contentWindow) return;
   try { f.contentWindow.postMessage({ t:"prev", settings: D.S || {}, page: prevPage(), ask: ask || "" }, location.origin); } catch(e){}
 }
+// Förhandsvisningen ritas i exakt samma storlek som skärmen i skåpet och skalas ner, så att det
+// som får plats där också får plats här (annars kunde t.ex. skylten visa fler avgångar här)
 function prevFit(){
   const b = $("#prevBox"), f = $("#prevFrame"); if (!b || !f) return;
-  f.style.transform = "scale(" + (b.clientWidth / 1280).toFixed(4) + ")";
+  const L = D.layout || {}, vw = L.vw || 1920, vh = L.vh || 1080;
+  b.style.aspectRatio = vw + "/" + vh;
+  if (f.style.width !== vw + "px"){ f.style.width = vw + "px"; f.style.height = vh + "px"; }
+  f.style.transform = "scale(" + (b.clientWidth / vw).toFixed(4) + ")";
 }
 addEventListener("resize", prevFit);
 addEventListener("message", e => {
@@ -819,7 +824,8 @@ addEventListener("message", e => {
   if (e.data.t === "prevReady"){ prevFit(); prevSend("layout"); }
   if (e.data.t === "prevLayout"){
     const n = JSON.stringify(e.data.layout && e.data.layout.parts);
-    if (n !== JSON.stringify(D.prevLayout && D.prevLayout.parts)){ D.prevLayout = e.data.layout; const h = $("#shotHot"); if (h) h.innerHTML = scrHotHtml(); }
+    const f = JSON.stringify(e.data.layout && e.data.layout.fit), fo = JSON.stringify(D.prevLayout && D.prevLayout.fit);
+    if (n !== JSON.stringify(D.prevLayout && D.prevLayout.parts) || f !== fo){ D.prevLayout = e.data.layout; const h = $("#shotHot"); if (h) h.innerHTML = scrHotHtml(); scrWarn(); }
   }
 });
 setInterval(() => { if (TAB === "skarm" && !document.hidden) prevSend("layout"); }, 1500);
@@ -844,14 +850,17 @@ function scrHotHtml(){
   return L.parts.filter(p => SCR_PARTS[p.k]).map(p => `<button class="hot" style="left:${(p.x * 100).toFixed(2)}%;top:${(p.y * 100).toFixed(2)}%;width:${(p.w * 100).toFixed(2)}%;height:${(p.h * 100).toFixed(2)}%" onclick="event.stopPropagation();scrPart('${p.k}')" aria-label="${esc(SCR_PARTS[p.k][0])}"><span>${esc(SCR_PARTS[p.k][0])}</span></button>`).join("");
 }
 async function scrLayoutTick(){
-  try { const j = await getJ("/api/screenlayout"); if (j && j.parts){ const ch = JSON.stringify(j.parts) + j.page !== JSON.stringify((D.layout || {}).parts) + (D.layout || {}).page; D.layout = j; if (ch) scrRefresh(); } } catch(e){}
+  try { const j = await getJ("/api/screenlayout"); if (j && j.parts){ const ch = JSON.stringify(j.parts) + j.page !== JSON.stringify((D.layout || {}).parts) + (D.layout || {}).page; D.layout = j; prevFit(); if (ch) scrRefresh(); } } catch(e){}
 }
 function scrRefresh(){
   prevSend("layout");
   const h = $("#shotHot"); if (h) h.innerHTML = scrHotHtml();
   const pn = $("#scrPageNow"); if (pn) pn.textContent = D.layout && D.layout.page ? "Visar: " + (SCR_PAGE_NAMES[D.layout.page] || D.layout.page) : "";
   const pl = $("#scrPages"); if (pl && !pl.contains(document.activeElement)) pl.innerHTML = scrPagesHtml();
-  const w = $("#scrWarn"); if (w){ const z = (D.layout && D.layout.fit) || {};
+  scrWarn();
+}
+function scrWarn(){
+  const w = $("#scrWarn"); if (w){ const z = ((D.prevLayout || D.layout) || {}).fit || {};
     w.innerHTML = z.signShown != null && z.signShown < Math.min(z.signWant, z.signAll || 99) ? `<div class="warnbox" onclick="scrPart('sign')">Skylten visar bara ${z.signShown} av ${z.signWant} avgångar – tryck för att ändra</div>` : ""; }
 }
 
@@ -860,7 +869,7 @@ function renderSkarm(){
   const p = $("#p-skarm");
   p.innerHTML = `<div class="cols"><div>
     <div class="card"><div class="lbl">Just nu på skärmen <span class="mut" id="scrPageNow"></span></div>
-      <div class="prevBox" id="prevBox"><iframe id="prevFrame" src="/?preview=1&rs=0.7&fps=30" tabindex="-1" title="Förhandsvisning av skärmen"></iframe><div class="hotlayer" id="shotHot">${scrHotHtml()}</div></div>
+      <div class="prevBox" id="prevBox"><iframe id="prevFrame" src="/?preview=1&pi=1&rs=0.7&fps=30" tabindex="-1" title="Förhandsvisning av skärmen"></iframe><div class="hotlayer" id="shotHot">${scrHotHtml()}</div></div>
       <div class="shotmeta"><span>Förhandsvisning – ändringar syns direkt</span><button class="more" onclick="scrReal()">${store.get("realShot", false) ? "Dölj" : "Visa"} bild från skåpet</button></div>
       <div id="realShot" ${store.get("realShot", false) ? "" : "hidden"}><div class="shot" onclick="shotTick(true)" style="margin-top:8px"><img id="shotImg" alt="" ${D.shotAt ? `src="/api/screenshot?t=${D.shotAt}"` : ""}><div class="ph" id="shotPh">Hubben tar en bild av Blaupunkt-skärmen medan appen är öppen.</div></div>
       <div class="shotmeta" id="shotMeta"></div></div>

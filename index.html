@@ -2990,7 +2990,7 @@ function frame(nowMs){
   if (HL.on){ fxFrame(nowMs); return; }        // ett klipp visas: bara bildrörseffekterna ritas
   const t = nowMs/1000;
   computeLevels(t);
-  if (LITE) organSend(nowMs);
+  if (LITE && !PREVIEW) organSend(nowMs);
   // interpolerad position
   state.progressNow = state.playing && !state.live ? state.progress + (Date.now() - state.polledAt) : state.progress;
   if (state.playing) state.lastActive = nowMs;
@@ -3697,7 +3697,7 @@ async function pollCmd(){
 }
 // Skärmens egna fel och händelser till serverns logg (felsökning på distans). Bara skärmen i skåpet.
 function scrLog(msg){
-  if (!LITE) return;
+  if (!LITE || PREVIEW) return;
   try { fetch("/api/hublog", { method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify({ src:"skärm", lines:[String(msg).slice(0, 380)] }), keepalive:true }).catch(() => {}); } catch(e){}
 }
 let NEWVER = false;
@@ -4508,7 +4508,7 @@ function hideHighlights(quick, keepAudio){
 // alltid har den senaste utan att någon behöver röra den. Det väntar tills det passar: inte mitt
 // i väckningen, och inte medan radion spelar i den här webbläsaren (då skulle ljudet avbrytas).
 // livstecken från skärmen i skåpet: kraschar Chromium (Aw, Snap!) slutar det, och hubben startar om webbläsaren
-if (LITE) setInterval(() => { fetch("/api/screenbeat?ping=1&fps=" + PERF.fps + "&low=" + (PERF.low ? 1 : 0), { cache:"no-store" }).catch(() => {}); }, 20000);
+if (LITE && !PREVIEW) setInterval(() => { fetch("/api/screenbeat?ping=1&fps=" + PERF.fps + "&low=" + (PERF.low ? 1 : 0), { cache:"no-store" }).catch(() => {}); }, 20000);
 // Appens tryck-och-ändra: skärmen i skåpet talar om vilken sida som visas och var delarna sitter
 // (andelar av skärmen), så att appen kan lägga tryckytor ovanpå sin bild av skärmen.
 const LAYOUT_PARTS = [
@@ -4532,9 +4532,9 @@ function layoutNow(){
   const sign = document.querySelector("#board .pg.on .sign ul");
   const fit = sign ? { signShown: sign.children.length, signWant: (S.bus.sz && S.bus.sz.rows) || 4,
     signAll: (DEP.items || []).length, tight: !!document.querySelector("#pgWx.on.tight") } : {};
-  return { page: BOARD.page || (state.playing ? "musik" : ""), parts, fit };
+  return { page: BOARD.page || (state.playing ? "musik" : ""), parts, fit, vw: W0, vh: H0 };
 }
-if (LITE) setInterval(() => {
+if (LITE && !PREVIEW) setInterval(() => {
   const j = JSON.stringify(layoutNow());
   if (j === layoutNow.last && Date.now() - (layoutNow.at || 0) < 30000) return;
   layoutNow.last = j; layoutNow.at = Date.now();
