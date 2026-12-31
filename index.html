@@ -215,7 +215,8 @@ body.hidecursor,body.hidecursor *{cursor:none!important}
   font-family:Arial,"Helvetica Neue",Helvetica,sans-serif;font-weight:700;box-shadow:0 .8vh 2.4vh rgba(0,0,0,.55);min-height:0}
 .sign.pal{filter:var(--cover-filter) var(--sign-dim) var(--sign-fx,drop-shadow(0 0 0 transparent))}
 .sign .sh{flex:none;background:var(--dt);color:#fff;display:flex;align-items:center;justify-content:space-between;gap:1.5vh;padding:calc(1.5vh * var(--sgP,1)) 3.4vh calc(1.5vh * var(--sgP,1)) 2vh;font-size:calc(1.95em * var(--sgH,1));font-weight:var(--sgWH,700);line-height:1.1}
-.sign .sh .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sign .sh .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.sign .sh .nm .to{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sign .sh .to{display:block;font-size:.55em;font-weight:400;opacity:.95;margin-top:.2em}
 .sign .sh img{height:1.35em;flex:none;margin:-.15em 0;filter:var(--logo-fx,none)}
 .sign .bdg svg{filter:var(--logo-fx,none)}
@@ -2233,15 +2234,21 @@ function renderBus(max){
   if (!b.id) return wrap(`<div class="msg">Välj hållplats under S → När inget spelar.</div>`);
   if (DEP.err) return wrap(`<div class="msg">${DEP.nokey ? "RESROBOT_API_KEY saknas på servern." : esc(DEP.err)}</div>`);
   const now = Date.now();
-  const rows = DEP.items.filter(d => depTime(d).getTime() > now - 30e3).slice(0, max).map(d => {
+  const list = DEP.items.filter(d => depTime(d).getTime() > now - 30e3).slice(0, max);
+  // Går alla avgångar till samma ställe står det en gång i namnfältet i stället för på varje rad
+  // (raden fick annars bara plats med "Falu…")
+  const dsOf = d => b.to ? stopName(b.toName) : stopName(d.dest);
+  const one = list.length > 1 && list.every(d => dsOf(d) === dsOf(list[0]));
+  const rows = list.map(d => {
     const t = depTime(d), min = Math.round((t.getTime() - now)/60e3);
     const other = t.toDateString() !== new Date().toDateString();
     const when = d.canceled ? "Inställd" : min <= 0 ? "Nu" : min <= 15 ? `${min} min` : (other ? DAYS_SHORT[t.getDay()].toLowerCase() + " " : "") + hhmm(t);
     const late = !d.canceled && d.rt && d.sched && new Date(d.rt) - new Date(d.sched) >= 120e3 ? ` <small>(${hhmm(new Date(d.sched))})</small>` : "";
     // Med vald hållplats att åka till står den hållplatsen på raden, annars vart bussen går; till höger bara avgångstiden
     const ds = b.to ? esc(stopName(b.toName)) : esc(stopName(d.dest));
-    return `<li class="${d.canceled ? "x" : min <= 3 ? "soon" : ""}">${busBadge(d.mode)}<span class="ln">${esc(d.line)}</span><span class="ds">${ds}</span><span class="tm">${when}${late}</span></li>`;
+    return `<li class="${d.canceled ? "x" : min <= 3 ? "soon" : ""}">${busBadge(d.mode)}<span class="ln">${esc(d.line)}</span><span class="ds">${one ? "" : ds}</span><span class="tm">${when}${late}</span></li>`;
   });
+  if (one) return wrap(rows.length ? `<ul>${rows.join("")}</ul>` : "").replace('</span>' + logo + '</div>', `<span class="to">mot ${esc(dsOf(list[0]))}</span></span>${logo}</div>`);
   return wrap(rows.length ? `<ul>${rows.join("")}</ul>` : `<div class="msg">${DEP.at ? (b.to ? "Inga resor hittades." : "Inga avgångar de närmaste tolv timmarna.") : "Hämtar avgångar..."}</div>`);
 }
 // Dalatrafiks logotyp: läggs som fil i mappen assets (dalatrafik-logo.svg eller .png); visas i skyltens namnfält om den finns
@@ -2756,13 +2763,24 @@ function fitSign(sign){
   const cs = getComputedStyle(ul), pad = () => parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
   const rowsH = () => { let h = pad(); for (let i = 0; i < need; i++) h += ul.children[i].getBoundingClientRect().height; return h; };
   let k = 1;
-  while (rowsH() > ul.clientHeight + 1 && k > 0.6){ k -= 0.04; sign.style.fontSize = (fs * k).toFixed(1) + "px"; }
+  while (rowsH() > ul.clientHeight + 1 && k > 0.45){ k -= 0.04; sign.style.fontSize = (fs * k).toFixed(1) + "px"; }
   sign.style.height = ""; sign.classList.add("fill");
+  const nm = sign.querySelector(".sh .nm");
+  if (nm){ nm.style.fontSize = ""; let q = 1; while (nm.scrollWidth > nm.clientWidth + 1 && q > 0.6){ q -= 0.05; nm.style.fontSize = q.toFixed(2) + "em"; } }
 }
 
 
 function fitLists(el){
   el.querySelectorAll(".bus.sign").forEach(fitSign);
+  el.querySelectorAll(".wxB .art .d, .tile .art .d").forEach(d => {
+    d.style.webkitLineClamp = ""; d.style.display = "";
+    const tx = d.closest(".tx"), m = tx && tx.querySelector(".m"); if (!tx) return;
+    const lh = parseFloat(getComputedStyle(d).lineHeight) || 20;
+    const box = (tx.closest(".art") || tx).getBoundingClientRect();
+    const avail = box.bottom - d.getBoundingClientRect().top - (m ? m.getBoundingClientRect().height + 8 : 0);
+    const n = Math.floor(avail / lh);
+    if (n < 2) d.style.display = "none"; else d.style.webkitLineClamp = String(Math.min(8, n));
+  });
   el.querySelectorAll(".bus ul").forEach(ul => {
     while (ul.children.length > 1 && ul.scrollHeight > ul.clientHeight + 1) ul.lastElementChild.remove();
   });
