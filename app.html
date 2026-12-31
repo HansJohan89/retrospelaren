@@ -697,7 +697,9 @@ const SCR_PARTS = {
            fHint("Ju större datum och klocka är, desto mindre plats blir det kvar åt resten av sidan.")],
   edgeB: ["Nederkanten", () => fTog("edge.wx", "Vädret nederst") + fTog("edge.steps", "Stegräknaren") +
            `<div class="sub">Stegmål</div><input class="in" type="number" step="500" min="1000" value="${+sget("edge.stepsGoal")}" onchange="sset('edge.stepsGoal',+this.value)">`],
-  wx:    ["Vädret", () => fTog("idle.wx", "Visa vädersidan") + `<div class="setrow"><div><div class="t">Ort</div><div class="s">${esc(sget("edge.place") || "–")}</div></div></div>` + fMore("idle:vader,kanter", "Byt ort")],
+  wx:    ["Vädret", () => fTog("idle.wx", "Visa vädersidan") + `<div class="setrow"><div><div class="t">Ort</div><div class="s" id="placeNow">${esc(sget("edge.place") || "–")}</div></div></div>` +
+           `<div class="row" style="margin-top:0"><input class="in" id="placeQ" placeholder="Byt ort, t.ex. Borlänge" style="flex:1" onkeydown="if(event.key==='Enter')scrPlace()"><button class="btn" onclick="scrPlace()">Byt</button></div>` +
+           fTog("edge.wx", "Vädret i nederkanten på andra sidor")],
   sign:  ["Hållplatsskylten", () => { const z = (D.layout && D.layout.fit) || {};
            return (z.signShown != null && z.signShown < Math.min(z.signWant, z.signAll || 99) ? `<div class="warnbox">Bara ${z.signShown} av ${z.signWant} avgångar får plats just nu. Minska datum och klocka, skyltens storlek eller luften mellan raderna.</div>` : "") +
            fTog("bus.on", "Visa skylten") + fStep("bus.sz.rows", "Avgångar", 1, 10) +
@@ -706,7 +708,9 @@ const SCR_PARTS = {
            fRng("bus.sz.line", "Linjenumret", 50, 250, " %") + fRng("bus.sz.icon", "Bussikonen", 0, 250, " %") + fRng("bus.sz.pad", "Luft mellan raderna", 30, 250, " %") +
            fTog("bus.sz.fit", "Krymp texten så att alla avgångar får plats") + fTog("bus.signOrig", "Dalatrafiks färger", "Av: skylten följer bildrörets färgläge") +
            `<div class="setrow"><div><div class="t">Hållplats</div><div class="s">${esc(sget("bus.name") || "Ingen vald")}${sget("bus.toName") ? " → " + esc(sget("bus.toName")) : ""}</div></div></div>` +
-           fMore("idle:buss", "Byt hållplats") +
+           `<div class="sub">Byt hållplats</div><div class="row" style="margin-top:0"><input class="in" id="stopQ" placeholder="Sök, t.ex. Gamla Herrhagen" style="flex:1" onkeydown="if(event.key==='Enter')scrStops('')"><button class="btn" onclick="scrStops('')">Sök</button></div><div id="stopRes"></div>` +
+           `<div class="sub">Bara resor till (valfritt)</div><div class="row" style="margin-top:0"><input class="in" id="stopQ2" placeholder="t.ex. Falun Knutpunkten" style="flex:1" onkeydown="if(event.key==='Enter')scrStops('2')"><button class="btn" onclick="scrStops('2')">Sök</button></div><div id="stopRes2"></div>` +
+           (sget("bus.to") ? `<div class="row"><button class="btn" onclick="sset('bus.to','');sset('bus.toName','');scrPart('sign')">Visa alla avgångar igen</button></div>` : "") +
            `<div class="row"><button class="btn" onclick="scrSignReset()">Återställ skylten</button></div>`; }],
   news:  ["Nyheterna", () => fTog("idle.news", "Visa nyhetssidan") + fRng("idle.artSecs", "Byt artikel efter", 6, 60, " s") +
            fTog("idle.richOnly", "Bara artiklar med bild och text") + `<div class="sub">Källor</div>` + scrFeeds() + fMore("idle:nyheter", "Egna källor")],
@@ -738,6 +742,28 @@ function scrPart(k){
   const p = SCR_PARTS[k]; if (!p) return;
   setTimeout(() => shotTick(true), 50);
   openSheet(`<div class="grab"></div><div class="miniShot"><img id="shotImg2" alt="" ${D.shotAt ? `src="/api/screenshot?t=${D.shotAt}"` : ""}></div><h3>${esc(p[0])}</h3><div class="scrSheet">${p[1]()}</div><div class="hint" style="text-align:center">Ändringarna syns på skärmen direkt.</div>`);
+}
+async function scrStops(n){
+  const q = ($("#stopQ" + n).value || "").trim(), box = $("#stopRes" + n); if (q.length < 2) return;
+  box.innerHTML = `<div class="hint">Söker…</div>`;
+  try {
+    const j = await getJ("/api/stops?q=" + encodeURIComponent(q));
+    if (!Array.isArray(j) || !j.length){ box.innerHTML = `<div class="hint">${esc((j && j.error) || "Hittade ingen hållplats.")}</div>`; return; }
+    box.innerHTML = j.slice(0, 8).map(x => `<div class="setrow" onclick="scrPickStop('${n}','${esc(x.id)}',this.dataset.n)" data-n="${esc(x.name)}"><div class="t">${esc(x.name)}</div>${ic("check")}</div>`).join("");
+  } catch(e){ box.innerHTML = `<div class="hint">Sökningen svarar inte.</div>`; }
+}
+function scrPickStop(n, id, name){
+  if (n) { sset("bus.to", id); sset("bus.toName", name); } else { sset("bus.id", id); sset("bus.name", name); }
+  toast(n ? "Bara resor till " + name : "Hållplats: " + name); scrPart("sign");
+}
+async function scrPlace(){
+  const q = ($("#placeQ").value || "").trim(); if (q.length < 2) return;
+  try {
+    const j = await (await fetch("https://geocoding-api.open-meteo.com/v1/search?count=1&language=sv&name=" + encodeURIComponent(q))).json();
+    const r = j.results && j.results[0]; if (!r){ toast("Hittade ingen ort som heter så"); return; }
+    sset("edge.place", r.name, true); sset("edge.lat", r.latitude, true); sset("edge.lon", r.longitude);
+    $("#placeNow").textContent = r.name; toast("Vädret för " + r.name);
+  } catch(e){ toast("Ortsökningen svarar inte"); }
 }
 function scrFeeds(){
   const on = new Set(sget("idle.feeds") || []);
