@@ -107,6 +107,28 @@ class Sonos:
         return names + [n for n in getattr(self, "_zones", []) if n.lower() not in {x.lower() for x in names}]
 
     def device(self, room):
+        dev = self._device(room)
+        if dev is None:
+            return None
+        # Ett rum med surround (Arc + Symfonisk) har flera högtalare med samma namn. Satelliterna är osynliga
+        # och har ingen egen grupp ("'NoneType' object has no attribute 'coordinator'"): byt till den synliga.
+        try:
+            if dev.is_visible and dev.group is not None:
+                return dev
+            name = dev.player_name
+            vis = next((z for z in dev.all_zones if z.is_visible and z.player_name.strip().lower() == name.strip().lower()), None)
+            if vis is not None and vis.group is not None:
+                for k, v in list(self.devices.items()):
+                    if v is dev:
+                        self.devices[k] = vis
+                if vis.ip_address != getattr(dev, "ip_address", None):
+                    self.log("  Sonos: \"%s\" styrs via %s (den synliga högtalaren i rummet)" % (name, vis.ip_address))
+                return vis
+        except Exception as e:
+            self.log("  (varning: Sonos: kunde inte kolla högtalarens grupp: %s)" % e)
+        return dev
+
+    def _device(self, room):
         if not HAVE_SOCO:
             self.log("  (varning: soco är inte installerat, Sonos hoppas över)")
             return None
@@ -132,7 +154,8 @@ class Sonos:
         # ett rum som inte står i hub_config.json: fråga en högtalare vi redan känner om de andra
         for known_ip in [v for v in self.rooms.values() if v]:
             try:
-                dev = next((z for z in soco.SoCo(known_ip).all_zones if z.player_name.strip().lower() == key.lower()), None)
+                zs = [z for z in soco.SoCo(known_ip).all_zones if z.player_name.strip().lower() == key.lower()]
+                dev = next((z for z in zs if z.is_visible), zs[0] if zs else None)
                 if dev is not None:
                     self.devices[key] = dev
                     return dev
