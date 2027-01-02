@@ -636,9 +636,16 @@ class Lights:
                 o["groups"].append(e["name"])
         return sorted(out.values(), key=lambda i: i["name"].lower())
 
+    def groups_with_moods(self):
+        with self.ids_lock:
+            return [e["name"].lower() for e in self.ids.values() if e.get("moods")]
+
     def group_mood(self, group_name):
         """Namnet på gruppens aktiva Trådfri-scen (gemener), "" om ingen, None om det inte gick att läsa."""
-        entry = self._lookup(group_name)[0]
+        with self.ids_lock:      # gatewayens egen grupp (en egen ljusgrupp med samma namn har inga scener)
+            entry = self.ids.get((group_name or "").strip().lower())
+        if entry is None:
+            entry = self._lookup(group_name)[0]
         api = self._get_api()
         if entry is None or api is None or entry.get("id") is None:
             return None

@@ -116,6 +116,12 @@ textarea.in{padding:10px 13px}
 .warnbox{background:rgba(255,90,79,.12);border:1px solid rgba(255,90,79,.35);color:#ffb3ad;border-radius:12px;padding:10px 12px;font-size:13.5px;margin:10px 0 4px;cursor:pointer}
 .nowtag{font-size:11px;font-weight:700;color:var(--accInk);background:var(--acc);border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:1px}
 .pgname{display:flex;align-items:center;gap:12px;min-width:0;flex:1;cursor:pointer}.pgname .ic{width:22px;height:22px;flex:none;color:var(--mut)}
+.fjCard{margin:6px 0 14px}.fjCard .btn .ic{width:18px;height:18px;margin-right:6px}
+.fjPulse{display:grid;place-items:center;height:70px}.fjPulse span{width:22px;height:22px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 0 rgba(232,163,61,.6);animation:fjp 1.4s infinite}
+@keyframes fjp{to{box-shadow:0 0 0 26px rgba(232,163,61,0)}}
+.fjHit{display:flex;gap:12px;align-items:center;background:rgba(232,163,61,.1);border:1px solid rgba(232,163,61,.4);border-radius:12px;padding:12px}.fjHit .ic{width:26px;height:26px;color:var(--acc)}
+.fjRow{border:1px solid var(--line2);border-radius:12px;padding:10px 12px;margin:8px 0}.fjHead .t{font-weight:700}.fjHead .s{font-size:12.5px;color:var(--mut)}.fjHead .s.bad{color:#ff8a80}
+.fjEv{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px}.fjEv span{font-size:14px;flex:none}.fjEv select{max-width:62%}
 .boldrow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0}.boldrow>span{font-size:14.5px}.boldrow .chips{flex-wrap:nowrap}
 .feedg{margin:6px 0 10px}.feedg>span{display:block;font-size:12.5px;color:var(--mut);margin-bottom:5px}.feedg .chips{flex-wrap:wrap}
 .scrSheet .sub{margin-top:14px}.scrSheet .slab{margin-top:12px}.scrSheet .chips{flex-wrap:wrap}
@@ -895,6 +901,114 @@ function scrWarn(){
     w.innerHTML = z.signShown != null && z.signShown < Math.min(z.signWant, z.signAll || 99) ? `<div class="warnbox" onclick="scrPart('sign')">Skylten visar bara ${z.signShown} av ${z.signWant} avgångar – tryck för att ändra</div>` : ""; }
 }
 
+// ======================================================================
+// FJÄRRKONTROLLER OCH KNAPPAR: "Lyssna efter en knapp" – hubben talar om vilken fjärrkontroll,
+// genvägsknapp eller sensor som användes, och här väljer man vad den ska göra. Sparas i samma
+// inställning (deck.inputs) som redigeraren alltid använt, så allt som redan är inställt finns kvar.
+// ======================================================================
+const FJ_EV = ev => ({ on:"Tänder lamporna", off:"Släcker lamporna", run:"Startar scenen", "motion:on":"Rörelse", "motion:off":"Ingen rörelse längre",
+  "contact:open":"Öppnas", "contact:close":"Stängs" }[ev]) || (String(ev).startsWith("action:") ? "Knapp: " + ev.slice(7).replace(/_/g, " ") : ev);
+const fjUid = () => Math.random().toString(36).slice(2, 10);
+const fjCtl = a => ({ id: fjUid(), states: [{ a, look: {} }] });
+function fjGroups(){ return [...new Set([...(D.deck.lightGroups || []).map(g => g.name), ...((D.st.groups || []).map(g => g.name || g))].filter(Boolean))]; }
+// åtgärderna man kan välja: [värde, text, åtgärd]
+function fjActions(){
+  const out = [["Scener", (D.deck.scenes || []).map(s => ["scene:" + s.id, s.name, { t:"scene", id: s.id }])]];
+  out.push(["Musik", [["sp:toggle","Spela / pausa",{ t:"sp", op:"toggle" }],["sp:next","Nästa låt",{ t:"sp", op:"next" }],["sp:prev","Föregående låt",{ t:"sp", op:"prev" }],
+    ["sonos:vol+","Höj volymen i Vardagsrum",{ t:"sonos", op:"vol-rel", room:"Vardagsrum", value:5 }],["sonos:vol-","Sänk volymen i Vardagsrum",{ t:"sonos", op:"vol-rel", room:"Vardagsrum", value:-5 }]]]);
+  out.push(["Ljus", fjGroups().flatMap(g => [["light:" + g + ":toggle", g + ": tänd / släck", { t:"light", group: g, op:"toggle" }],
+    ["light:" + g + ":on", g + ": tänd", { t:"light", group: g, op:"on" }], ["light:" + g + ":off", g + ": släck", { t:"light", group: g, op:"off" }]])]);
+  out.push(["Blaupunkt-skärmen", [["page:next","Nästa sida",{ t:"page", p:"next" }],["page:buss","Visa bussen",{ t:"page", p:"buss" }],["page:wx","Visa vädret",{ t:"page", p:"wx" }],
+    ["viz:next","Nästa kanal",{ t:"bp", c:"viz:next" }]]]);
+  return out;
+}
+function fjKeyOf(a){
+  if (!a) return "";
+  if (a.t === "scene") return "scene:" + a.id;
+  if (a.t === "sp") return "sp:" + a.op;
+  if (a.t === "sonos" && a.op === "vol-rel") return "sonos:vol" + (a.value > 0 ? "+" : "-");
+  if (a.t === "light") return "light:" + a.group + ":" + a.op;
+  if (a.t === "page") return "page:" + a.p;
+  if (a.t === "bp") return a.c === "viz:next" ? "viz:next" : "";
+  return "";
+}
+function fjName(ctl){
+  const a = ctl && ctl.states && ctl.states[0] && ctl.states[0].a; if (!a) return "Inget";
+  for (const [, list] of fjActions()) for (const [v, t] of list) if (v === fjKeyOf(a)) return t;
+  return a.t === "multi" ? "Flera saker (inställt i redigeraren)" : "Inställt i redigeraren";
+}
+function fjSelect(cur, onpick){
+  const a = cur && cur.states && cur.states[0] && cur.states[0].a, k = fjKeyOf(a);
+  const id = "fjs" + fjUid();
+  setTimeout(() => { const s = document.getElementById(id); if (s) s.onchange = () => onpick(s.value); }, 0);
+  return `<select class="in" id="${id}"><option value="">Inget</option>${a && !k ? `<option value="keep" selected>${esc(fjName(cur))}</option>` : ""}` +
+    fjActions().filter(([, l]) => l.length).map(([g, l]) => `<optgroup label="${esc(g)}">${l.map(([v, t]) => `<option value="${esc(v)}"${v === k ? " selected" : ""}>${esc(t)}</option>`).join("")}</optgroup>`).join("") + `</select>`;
+}
+function fjAction(v){ for (const [, l] of fjActions()) for (const [k, , a] of l) if (k === v) return a; return null; }
+async function fjSave(key, ev, v, name){
+  if (v === "keep") return;
+  const inputs = JSON.parse(JSON.stringify(D.deck.inputs || {}));
+  const o = inputs[key] = inputs[key] || { name: name || key, events: {} };
+  if (name) o.name = name;
+  if (!v) delete o.events[ev]; else o.events[ev] = fjCtl(fjAction(v));
+  if (!Object.keys(o.events).length) delete inputs[key];
+  if (await saveDeck({ inputs })){ D.deck.inputs = inputs; toast(v ? "Sparat – " + FJ_EV(ev).toLowerCase() + " gör nu: " + fjName(o.events[ev]) : "Borttaget"); }
+}
+
+// ---- lyssna efter en knapp ----
+const FJ = { t: 0, until: 0, since: 0 };
+async function fjListen(){
+  FJ.since = Date.now() / 1000 - 1; FJ.until = Date.now() + 45000;
+  send("input-learn");
+  fjDrawListen();
+  clearInterval(FJ.t);
+  FJ.t = setInterval(async () => {
+    const box = $("#fjListen"); if (!box){ clearInterval(FJ.t); send("input-learn-stop"); return; }
+    if (Date.now() > FJ.until){ clearInterval(FJ.t); box.innerHTML = `<div class="hint">Hörde ingen knapp. Prova igen – tryck på en knapp som tänder eller släcker lampor, eller en genvägsknapp.</div><div class="row"><button class="btn pri" onclick="fjListen()">Lyssna igen</button></div>`; return; }
+    const sec = Math.ceil((FJ.until - Date.now()) / 1000), cd = $("#fjCd"); if (cd) cd.textContent = sec;
+    try {
+      const j = await getJ("/api/input-learn");
+      if (j && j.at > FJ.since && j.key){ clearInterval(FJ.t); fjFound(j); }
+    } catch(e){}
+  }, 1000);
+}
+function fjDrawListen(){
+  const box = $("#fjListen"); if (!box) return;
+  box.innerHTML = `<div class="fjPulse"><span></span></div><div style="text-align:center;font-size:17px;font-weight:700;margin-top:10px">Tryck på knappen nu</div>
+    <div class="hint" style="text-align:center">Lyssnar i <b id="fjCd">45</b> s. Fjärrkontroller märks när de tänder eller släcker lamporna, genvägsknappar när de startar en scen.</div>
+    <div class="row" style="justify-content:center"><button class="btn" onclick="FJ.until=0;send('input-learn-stop')">Avbryt</button></div>`;
+}
+function fjFound(j){
+  const box = $("#fjListen"); if (!box) return;
+  const cur = ((D.deck.inputs || {})[j.key] || {}).events || {};
+  box.innerHTML = `<div class="fjHit">${ic(j.key.startsWith("mood:") ? "sparkles" : "grid")}<div><div class="t">${esc(j.name)}</div><div class="s">${esc(FJ_EV(j.event))}${j.groups && j.groups.length ? " · styr " + esc(j.groups.join(", ")) : ""}</div></div></div>` +
+    (j.also && j.also.length ? `<div class="hint">Det kan också ha varit ${j.also.map(a => esc(a.name)).join(" eller ")} – de styr samma lampor, så hubben kan inte skilja dem åt.</div>` : "") +
+    `<div class="sub">Vad ska hända när den ${esc(FJ_EV(j.event).toLowerCase())}?</div>${fjSelect(cur[j.event], v => fjSave(j.key, j.event, v, j.name).then(() => fjRedraw()))}` +
+    (j.key.startsWith("tradfri:") ? `<div class="sub">Och när den ${esc(FJ_EV(j.event === "on" ? "off" : "on").toLowerCase())}?</div>${fjSelect(cur[j.event === "on" ? "off" : "on"], v => fjSave(j.key, j.event === "on" ? "off" : "on", v, j.name).then(() => fjRedraw()))}` : "") +
+    `<div class="row"><button class="btn" onclick="fjListen()">Lyssna efter en till</button></div>`;
+}
+function fjRedraw(){ const l = $("#fjList"); if (l) l.innerHTML = fjListHtml(); }
+
+// ---- alla fjärrkontroller, knappar och sensorer ----
+function fjListHtml(){
+  const cfg = D.deck.inputs || {}, known = D.st.inputs || [], seen = new Set();
+  const rows = [];
+  known.forEach(i => { seen.add(i.key);
+    const evs = i.src === "tradfri" ? ["on", "off"] : (i.events || []);
+    rows.push({ key: i.key, name: i.name, sub: [i.model, i.groups && i.groups.length ? "styr " + i.groups.join(", ") : "", i.battery != null ? "batteri " + i.battery + " %" : ""].filter(Boolean).join(" · "), evs, low: i.battery != null && i.battery <= 15 }); });
+  Object.entries(cfg).forEach(([k, c]) => { if (seen.has(k)) return; rows.push({ key: k, name: c.name || k, sub: k.startsWith("mood:") ? "genvägsknapp / Trådfri-scen" : "finns inte hos hubben just nu", evs: Object.keys(c.events || {}) }); });
+  if (!rows.length) return `<div class="hint">Inga fjärrkontroller än. Tryck på "Lyssna efter en knapp" ovan.</div>`;
+  return rows.map(r => `<div class="fjRow"><div class="fjHead"><div class="t">${esc(r.name)}</div><div class="s${r.low ? " bad" : ""}">${esc(r.sub)}</div></div>` +
+    r.evs.map(ev => `<div class="fjEv"><span>${esc(FJ_EV(ev))}</span>${fjSelect(((cfg[r.key] || {}).events || {})[ev], v => fjSave(r.key, ev, v, r.name))}</div>`).join("") + `</div>`).join("");
+}
+function fjOpen(){
+  openSheet(`<div class="grab"></div><h3>Fjärrkontroller och knappar</h3>
+    <div class="card fjCard" id="fjListen"><div class="hint" style="margin-top:0">Vet du inte vilken fjärrkontroll som är vilken? Tryck på knappen nedan och sedan på fjärrkontrollen, så talar hubben om vilken det var och du väljer vad den ska göra.</div>
+      <div class="row"><button class="btn pri" onclick="fjListen()">${ic("search")}Lyssna efter en knapp</button></div></div>
+    <div class="sub">Alla fjärrkontroller, knappar och sensorer</div><div id="fjList">${fjListHtml()}</div>
+    <div class="hint">IKEA-fjärrkontrollerna gör fortfarande det de är parade till i IKEA-appen (tänder och släcker sin grupp). Det du väljer här händer dessutom. Genvägsknappar kopplar du till en scen i IKEA-appen – här väljer du vad som ska hända när den scenen startas.</div>`);
+}
+
 function renderSkarm(){
   const S = D.S || {};
   const p = $("#p-skarm");
@@ -1461,6 +1575,7 @@ const SETP = [
   ["Hemmet", [
     ["ljusgrupper", "bulb", "Ljusgrupper", "Gruppera lamporna själv", "", "ljus grupper lampor rum trådfri gruppera belysning"],
     ["scener", "sparkles", "Scener, tider och lampregler", "Bygg i deck-redigeraren", "", "scener tider schema lampregler"],
+    ["fjarr", "grid", "Fjärrkontroller och knappar", "Ta reda på vilken som är vilken och vad de ska göra", "", "fjärrkontroll fjärrkontroller genvägsknapp knapp styrbar rodret sensor rörelse identifiera"],
     ["knappar", "grid", "Knappar (Stream Controller)", "Knapparnas utseende och funktion", "", "knappar stream controller deck vred"],
     ["nest", "cast", "Nest Hub", "Appen på Nest Hub", "", "nest hub google cast"],
     ["plexvanner", "film", "Nedladdningar (Plex)", "qBittorrent av/på, hur långt det kommit, länkar till andra", "", "plex vänner torrent magnet skicka länk nedladdning qbittorrent stäng av"],
@@ -1586,6 +1701,7 @@ async function pvShare(k){ const g = PV.guests.find(x => x.key === k); if (!g) r
   try { await navigator.clipboard.writeText(text + " " + url); toast("Länken är kopierad"); } catch(e){ prompt("Kopiera länken:", url); } }
 const INST_TO_PART = { vader:"wx", buss:"sign", nyheter:"news", sport:"table", plex:"plex", foton:"photo", bildror:"crt", utseende:"text", skarm:"frame", kanal:"viz" };
 function openInst(id){
+  if (id === "fjarr"){ fjOpen(); return; }
   if (id === "sidor"){ showTab("skarm"); setTimeout(() => { const e = $("#scrPages"); if (e) e.scrollIntoView({ behavior:"smooth", block:"center" }); }, 200); return; }
   if (INST_TO_PART[id] && !NEST){ scrPart(INST_TO_PART[id]); return; }
   SETPAGE = id; if (TAB !== "inst") showTab("inst"); else renderInst(); window.scrollTo(0, 0); }

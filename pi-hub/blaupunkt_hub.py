@@ -101,6 +101,7 @@ class Hub:
         if getattr(self.lights, "tapo", None) is not None:
             self.lights.tapo.on_new = self.refresh_evt.set      # ny Tapo-lampa: skicka lamplistan till apparna
         self.z2m_devices = {}                # givare parade med Zigbee2MQTT (nyckel "z2m:<namn>")
+        self.learn_until = 0                 # appens "Lyssna efter en knapp": till och med den här tiden
         # scener med tidslinje, schemalagda scener och lampregler (se timeline.py)
         self.clip_audio = ClipAudio(self.sonos, log)    # (äldre: klippens ljud via AirPlay)
         self.nest = NestCast(self, log)                  # Nest Hub som visningsskärm
@@ -436,6 +437,12 @@ class Hub:
                 log('  Att titta på: %s (%s). Projektorn är inte inkopplad än.' % (w.get("title") or "?", w.get("src") or "?"))
             elif cmd == "tradfri-refresh":
                 self.refresh_evt.set()
+            elif cmd == "input-learn":
+                # appen: nästa fjärrkontroll, genvägsknapp eller sensor som används rapporteras tillbaka
+                self.learn_until = time.time() + 45
+                log("  Lyssnar efter en fjärrkontroll eller knapp i 45 s (appen)")
+            elif cmd == "input-learn-stop":
+                self.learn_until = 0
             elif origin != "queue":
                 self.out_q.put(cmd)
         except ValueError:
@@ -694,6 +701,17 @@ class Hub:
     def input_list(self):
         return self.lights.input_list() + list(self.z2m_devices.values())
 
+    def learned(self, key, event, name, groups=None, also=None):
+        """Under "Lyssna efter en knapp": berätta för appen vilken givare som användes."""
+        if time.time() > self.learn_until:
+            return
+        self.learn_until = 0
+        log('  Hittade: %s (%s)' % (name, event))
+        try:
+            self.post_json("/api/input-learn", {"key": key, "event": event, "name": name, "groups": groups or [], "also": also or []})
+        except Exception as e:
+            log("(varning: kunde inte skicka knappen till appen: %s)" % e)
+
     def fire_input(self, key, event, cfg=None):
         """En fjärrkontroll eller sensor har gjort något: kör det som är inställt för det på webbsidan."""
         try:
@@ -714,18 +732,24 @@ class Hub:
         något inställt på webbsidan."""
         cfg, cfg_at, last, last_mood = {}, 0, {}, {}
         while True:
-            time.sleep(float(self.cfg.get("inputs_poll_s", 1.5)))
+            time.sleep(2.0 if time.time() < self.learn_until else float(self.cfg.get("inputs_poll_s", 1.5)))
             try:
                 if time.time() - cfg_at > float(self.cfg.get("inputs_cfg_s", 20)):
                     cfg_at = time.time()
                     cfg = self._scenes().get("inputs") or {}
                 watch = {}                                        # gruppnamn -> [givarens nyckel]
                 by_key = {i["key"]: i for i in self.lights.input_list()}
+                learning = time.time() < self.learn_until
                 for key, c in cfg.items():
                     ev = (c or {}).get("events") or {}
                     if key in by_key and (ev.get("on") or ev.get("off")):
                         for g in by_key[key]["groups"]:
                             watch.setdefault(g, []).append(key)
+                if learning:                                      # alla grupper som någon fjärrkontroll styr
+                    for key, i in by_key.items():
+                        for g in i["groups"]:
+                            if key not in watch.setdefault(g, []):
+                                watch[g].append(key)
                 for g in [g for g in last if g not in watch]:
                     del last[g]
                 for g, keys in watch.items():
@@ -736,6 +760,11 @@ class Hub:
                     if g in last and on != last[g] and not own:
                         for key in keys:
                             self.fire_input(key, "on" if on else "off", cfg)
+                        if learning:
+                            ks = [k for k in keys if k in by_key]
+                            if ks:
+                                self.learned(ks[0], "on" if on else "off", by_key[ks[0]]["name"], [g],
+                                             [{"key": k, "name": by_key[k]["name"]} for k in ks[1:]])
                     last[g] = on
                 # Trådfri-scener som startas utifrån (t.ex. av en genvägsknapp som i IKEA-appen är
                 # kopplad till scenen): gruppens aktiva scen byts utan att hubben gjorde det.
@@ -745,6 +774,9 @@ class Hub:
                     if key.startswith("mood:") and ((c or {}).get("events") or {}).get("run"):
                         _, g, mname = key.split(":", 2)
                         mood_groups.setdefault(g, set()).add(mname)
+                if learning:                                      # alla grupper med Trådfri-scener
+                    for g in self.lights.groups_with_moods():
+                        mood_groups.setdefault(g, set())
                 for g in [g for g in last_mood if g not in mood_groups]:
                     del last_mood[g]
                 for g, names in mood_groups.items():
@@ -754,6 +786,8 @@ class Hub:
                     own = time.time() - self.lights.own_at < 6
                     if g in last_mood and cur != last_mood[g] and not own and cur in names:
                         self.fire_input("mood:%s:%s" % (g, cur), "run", cfg)
+                    if learning and g in last_mood and cur != last_mood[g] and not own and cur:
+                        self.learned("mood:%s:%s" % (g, cur), "run", "Trådfri-scenen \"%s\" i %s" % (cur, g), [g])
                     last_mood[g] = cur
             except Exception as e:
                 if "timed out" not in str(e):          # servern som startar om: tyst nytt försök
@@ -795,9 +829,11 @@ class Hub:
                 key, st = "z2m:" + topic, state.setdefault(topic, {})
                 if data.get("action"):
                     threading.Thread(target=self.fire_input, args=(key, "action:" + str(data["action"])), daemon=True).start()
+                    threading.Thread(target=self.learned, args=(key, "action:" + str(data["action"]), topic), daemon=True).start()
                 for field, ev_on, ev_off in (("occupancy", "motion:on", "motion:off"), ("contact", "contact:close", "contact:open")):
                     if field in data and st.get(field) is not None and bool(data[field]) != st[field]:
                         threading.Thread(target=self.fire_input, args=(key, ev_on if data[field] else ev_off), daemon=True).start()
+                        threading.Thread(target=self.learned, args=(key, ev_on if data[field] else ev_off, topic), daemon=True).start()
                     if field in data:
                         st[field] = bool(data[field])
                 if "battery" in data and key in self.z2m_devices:
