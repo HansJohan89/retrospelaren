@@ -831,13 +831,19 @@ class Hem3D {
     const lines = [], W = this.gl.clientWidth, Hh = this.gl.clientHeight, lift = this.opt.big ? 55 : 45;
     this._marks = [];
     const curR = this._room && this.rooms().find(r => r.getUuid() === this._room), curP = curR && curR.corners.map(c => ({ x: c.x, y: c.y }));
-    if (curR) this.items().forEach(it => {
+    // En lampa i två delar (t.ex. en ljuslist under och inuti Blaupunkt-skåpet) får en ikon, och ikoner som
+    // skulle hamna på varandra (lampan sitter i samma möbel som skåpet) läggs bredvid varandra i stället.
+    const seenRefs = new Set(), placed = [], gap = this.opt.big ? 40 : 32;
+    if (curR) this.items().slice().sort((p, q) => ((q.metadata.extra || {}).dev === "blaupunkt") - ((p.metadata.extra || {}).dev === "blaupunkt")).forEach(it => {
       const ex = it.metadata.extra || {}, proj = /\/m-(duk|projektor)\.glb/.test(it.metadata.modelUrl || "");
       if (!proj && !["lamp", "speaker", "blaupunkt"].includes(ex.dev)) return;
       if (!pip(it.position.x, it.position.z, curP)) return;
+      if (ex.dev === "lamp"){ const key = refsOf(ex).filter(Boolean).sort().join(","); if (key && seenRefs.has(key)) return; if (key) seenRefs.add(key); }
       const top = it.position.y + (it.halfSize ? it.halfSize.y : 20);
       const a = t.projectVector(new THREE.Vector3(it.position.x, top, it.position.z), true), m = t.projectVector(new THREE.Vector3(it.position.x, top + lift, it.position.z), true);
       if (m.x < -40 || m.y < -40 || m.x > W + 40 || m.y > Hh + 40) return;
+      for (let k = 1, x0 = m.x; k < 8 && placed.some(p => Math.abs(p.x - m.x) < gap && Math.abs(p.y - m.y) < gap); k++) m.x = x0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * gap;
+      placed.push({ x: m.x, y: m.y });
       let cls = "", col = "", icon = "bulb";
       if (ex.dev === "lamp"){
         const refs = [...new Set(refsOf(ex).filter(id => this.lamp(id)))], st = refs.map(id => this.lampState(id)), onS = st.find(x => x.on);
