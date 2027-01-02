@@ -10,6 +10,7 @@ Kommandon:
 """
 import base64
 import json
+import os
 import queue
 import re
 import threading
@@ -33,6 +34,15 @@ class Sonos:
         self.log = log
         self.on_vals = on_vals or (lambda vals: None)
         self.rooms = dict(self.cfg.get("rooms") or {})      # rumsnamn -> IP (tom sträng = sök på nätet)
+        # adresserna där rummen hittades senast (sparas, så att hubben inte behöver söka efter Sonos varje gång)
+        self._ipfile = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sonos_ips.json")
+        try:
+            with open(self._ipfile, encoding="utf-8") as f:
+                for k, v in (json.load(f) or {}).items():
+                    if not self.rooms.get(k):
+                        self.rooms[k] = v
+        except Exception:
+            pass
         self.devices = {}
         self.q = queue.Queue()
         threading.Thread(target=self._worker, name="sonos", daemon=True).start()
@@ -121,6 +131,7 @@ class Sonos:
                 for k, v in list(self.devices.items()):
                     if v is dev:
                         self.devices[k] = vis
+                self._remember(next((k for k, v in self.devices.items() if v is vis), name), vis)
                 if vis.ip_address != getattr(dev, "ip_address", None):
                     self.log("  Sonos: \"%s\" styrs via %s (den synliga högtalaren i rummet)" % (name, vis.ip_address))
                 return vis
@@ -165,12 +176,34 @@ class Sonos:
             dev = soco.discovery.by_name(key)
         except Exception as e:
             self.log("  (varning: Sonos-sökningen misslyckades: %s)" % e)
-            return None
+            dev = None
+        if dev is None:
+            # sökningen på nätet (multicast) svarade inte: fråga varje adress i hemnätet direkt
+            try:
+                zs = soco.discovery.scan_network(include_invisible=True, max_threads=64, scan_timeout=1.0) or set()
+                m = [z for z in zs if z.player_name.strip().lower() == key.lower()]
+                dev = next((z for z in m if z.is_visible), m[0] if m else None)
+                if dev is not None:
+                    self.log('  Sonos: hittade "%s" på %s genom att söka igenom hemnätet' % (key, dev.ip_address))
+            except Exception as e:
+                self.log("  (varning: genomsökningen efter Sonos misslyckades: %s)" % e)
         if dev is None:
             self.log('  (varning: hittar inget Sonos-rum som heter "%s")' % key)
             return None
         self.devices[key] = dev
+        self._remember(key, dev)
         return dev
+
+    def _remember(self, key, dev):
+        try:
+            ip = dev.ip_address
+            if self.rooms.get(key) == ip:
+                return
+            self.rooms[key] = ip
+            with open(self._ipfile, "w", encoding="utf-8") as f:
+                json.dump({k: v for k, v in self.rooms.items() if v}, f)
+        except Exception:
+            pass
 
     # ---- kö: kommandon körs i ordning, snabba volymsteg slås ihop ----
     def submit(self, cmd):
