@@ -833,7 +833,7 @@ class Hem3D {
     const curR = this._room && this.rooms().find(r => r.getUuid() === this._room), curP = curR && curR.corners.map(c => ({ x: c.x, y: c.y }));
     // En lampa i två delar (t.ex. en ljuslist under och inuti Blaupunkt-skåpet) får en ikon, och ikoner som
     // skulle hamna på varandra (lampan sitter i samma möbel som skåpet) läggs bredvid varandra i stället.
-    const seenRefs = new Set(), placed = [], gap = this.opt.big ? 40 : 32;
+    const seenRefs = new Set(), placed = [], gap = this.opt.big ? 46 : 38;
     if (curR) this.items().slice().sort((p, q) => ((q.metadata.extra || {}).dev === "blaupunkt") - ((p.metadata.extra || {}).dev === "blaupunkt")).forEach(it => {
       const ex = it.metadata.extra || {}, proj = /\/m-(duk|projektor)\.glb/.test(it.metadata.modelUrl || "");
       if (!proj && !["lamp", "speaker", "blaupunkt"].includes(ex.dev)) return;
